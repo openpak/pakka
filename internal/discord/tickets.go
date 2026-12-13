@@ -290,8 +290,14 @@ type ticketCategorySpec struct {
 }
 
 var ticketCategorySpecs = []ticketCategorySpec{
+	{Slug: "wii-ds", Label: "Wii / DS", Description: "Wii or Nintendo DS WFC setup, patching, or games", TagName: "Wii / DS"},
+	{Slug: "wiiu-3ds", Label: "Wii U / 3DS", Description: "Wii U or 3DS setup, NNID, eShop, or games", TagName: "Wii U / 3DS"},
 	{Slug: "switch", Label: "Nintendo Switch", Description: "Switch patcher, online play, eShop, or error codes", TagName: "Switch"},
-	{Slug: "wiiu-3ds", Label: "Wii U / 3DS", Description: "Wii U or 3DS setup, NNID, or games", TagName: "Wii U / 3DS"},
+	{Slug: "ps3", Label: "PlayStation 3", Description: "PS3 sign-in, trophies, store, or online games", TagName: "PS3"},
+	{Slug: "ps4", Label: "PlayStation 4", Description: "PS4 network setup, account, or online play", TagName: "PS4"},
+	{Slug: "ps5", Label: "PlayStation 5", Description: "PS5 network setup, account, or online play", TagName: "PS5"},
+	{Slug: "xbox", Label: "Original Xbox", Description: "Original Xbox Live setup or games", TagName: "Original Xbox"},
+	{Slug: "xbox360", Label: "Xbox 360", Description: "Xbox 360 Live setup, profile, or games", TagName: "Xbox 360"},
 	{Slug: "emulator", Label: "Emulators (Harbor / Azahar / etc.)", Description: "Harbor, Azahar, melonDS, Quay, or Marina issues", TagName: "Emulator"},
 	{Slug: "network", Label: "Network & Online", Description: "Connection problems, NAT, matchmaking, or outages", TagName: "Network"},
 	{Slug: "account", Label: "OpenPak Account", Description: "Sign-in, lockout, password, or profile help", TagName: "Account"},
@@ -302,7 +308,10 @@ var ticketCategorySpecs = []ticketCategorySpec{
 
 var wantedForumTags = []string{
 	"Open", "Waiting", "Closed",
-	"Switch", "Wii U / 3DS", "Emulator", "Network", "Account", "Saves", "App", "Other", "Takedown",
+	"Wii / DS", "Wii U / 3DS", "Switch",
+	"PS3", "PS4", "PS5",
+	"Original Xbox", "Xbox 360",
+	"Emulator", "Network", "Account", "Saves", "App", "Other", "Takedown",
 }
 
 func categoryLabel(slug string) string {
