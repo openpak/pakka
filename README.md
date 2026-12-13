@@ -275,3 +275,21 @@ development only, `PAKKA_ALLOW_FILE_STORE=1` keeps state in JSON files under `PA
 Tests that need Postgres read `PAKKA_TEST_DATABASE_URL` and run with `-p 1`.
 
 See [Fair play](docs/fair-play.md) for the optional server-side moderation queue.
+
+### Game network diagnostics
+
+Staff in a configured ops channel can use `!pakka network mario-kart-8-deluxe`.
+Set `PAKKA_NETWORK_TARGETS` to a JSON map of exact title slugs to trusted HTTPS
+origins or loopback HTTP listeners, for example
+`{"mario-kart-8-deluxe":"http://127.0.0.1:22152"}`. Set
+`PAKKA_NETWORK_DIAGNOSTICS_KEY` to the same dedicated secret as
+`SWITCH_NEX_DIAGNOSTICS_KEY` on those servers (at least 32 bytes).
+Only aggregate counters are returned. Lobby age and traversal reports do
+not establish gameplay duration or explain an individual player's disconnect.
+
+The same command reads Wii U/3DS NEX (`NEX_DIAGNOSTICS_KEY`), NPLN
+(`NPLN_DIAGNOSTICS_KEY`) and Wii/DS NATNEG (`WFC_DIAGNOSTICS_KEY`, slug
+`wfc-natneg`) when configured with the matching read-only secret. The title
+must match the server response exactly. NPLN reports ICE credential issuance,
+Wii/DS reports NATNEG results across games, and legacy NEX reports client
+traversal verdicts. All values reset on service restart.
