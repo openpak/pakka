@@ -273,3 +273,5 @@ diagnostics-only status box, needs no database). On start, JSON files found in `
 copied in once (existing rows are never overwritten and each file is then renamed `<name>.imported-20261104` so an erased row cannot come back at the next start). For local
 development only, `PAKKA_ALLOW_FILE_STORE=1` keeps state in JSON files under `PAKKA_STATE_DIR`.
 Tests that need Postgres read `PAKKA_TEST_DATABASE_URL` and run with `-p 1`.
+
+See [Fair play](docs/fair-play.md) for the optional server-side moderation queue.

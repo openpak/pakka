@@ -20,15 +20,16 @@ import (
 
 // Service is the chat HTTP API.
 type Service struct {
-	cfg      Config
-	store    *Store
-	consents *Consents
-	limits   *Limiter
-	agent    *Agent
-	sem      chan struct{}
-	busy     sync.Map // conversation id -> struct{}
-	onUser   func(accountID, convID, text string)
-	log      *slog.Logger
+	EraseFairPlay func(string) error
+	cfg           Config
+	store         *Store
+	consents      *Consents
+	limits        *Limiter
+	agent         *Agent
+	sem           chan struct{}
+	busy          sync.Map // conversation id -> struct{}
+	onUser        func(accountID, convID, text string)
+	log           *slog.Logger
 }
 
 // SetModerationHook registers a non-blocking callback invoked with sanitized
@@ -177,6 +178,12 @@ func (s *Service) withdraw(w http.ResponseWriter, _ *http.Request, rc reqCtx) {
 // eraseAccount is the website's erasure step: all of the account's
 // conversations and its consent record go. Safe to repeat.
 func (s *Service) eraseAccount(w http.ResponseWriter, _ *http.Request, rc reqCtx) {
+	if s.EraseFairPlay != nil {
+		if err := s.EraseFairPlay(rc.account); err != nil {
+			http.Error(w, "account erasure incomplete", 503)
+			return
+		}
+	}
 	n := s.store.EraseAccount(rc.account)
 	s.consents.Withdraw(rc.account)
 	s.limits.Forget(rc.account)

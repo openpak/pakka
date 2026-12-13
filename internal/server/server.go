@@ -27,6 +27,7 @@ const maxBody = 64 << 10
 // intake then reports disabled. Lander may be nil; landings then report
 // disabled. Relay may be nil; the announce relay then reports disabled.
 type Options struct {
+	FairPlay         http.Handler
 	Runner           *diagnostics.Runner
 	Investigator     *investigate.Investigator
 	Model            investigate.Model
@@ -47,6 +48,7 @@ type Options struct {
 
 // Server is the harness HTTP API.
 type Server struct {
+	fairPlay         http.Handler
 	runner           *diagnostics.Runner
 	investigator     *investigate.Investigator
 	model            investigate.Model
@@ -72,6 +74,7 @@ func New(opts Options) *Server {
 		maxRuns = 1
 	}
 	return &Server{
+		fairPlay:         opts.FairPlay,
 		runner:           opts.Runner,
 		investigator:     opts.Investigator,
 		model:            opts.Model,
@@ -94,6 +97,9 @@ func New(opts Options) *Server {
 // Handler returns the routed handler.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	if s.fairPlay != nil {
+		mux.Handle("POST /v1/fair-play", s.fairPlay)
+	}
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /readyz", s.healthz)
 	mux.HandleFunc("POST /v1/runs", s.createRun)

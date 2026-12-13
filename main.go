@@ -25,6 +25,7 @@ import (
 	"pakka/internal/discord"
 	"pakka/internal/discordgate"
 	"pakka/internal/eshop"
+	"pakka/internal/fairplay"
 	"pakka/internal/investigate"
 	"pakka/internal/moderation"
 	"pakka/internal/news"
@@ -130,9 +131,21 @@ func run() error {
 	modSvc := startModeration(ctx, cfg, bot, chatSvc, monitorClient, decisionClient, st, log)
 	ticketBridge := startTickets(cfg, bot, log)
 	startTriage(ctx, cfg, bot, ticketBridge, runner, decisionClient, st, log)
+	fp, err := fairplay.New(st)
+	if err != nil {
+		return err
+	}
+	var fpHandler http.Handler
+	if fp != nil {
+		fpHandler = fp
+		if chatSvc != nil {
+			chatSvc.EraseFairPlay = fp.Erase
+		}
+	}
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: server.New(server.Options{
+			FairPlay:         fpHandler,
 			Runner:           runner,
 			Investigator:     investigator,
 			Model:            model,
