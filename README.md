@@ -252,7 +252,7 @@ never nag; state persists in Postgres (`PAKKA_DATABASE_URL`).
 ## Community
 
 - [OpenPak](https://openpak.org)
-- [Discord](https://discord.gg/U8S8eApwq)
+- [Discord](https://discord.gg/dmztkueT5u)
 
 ## Docs
 
