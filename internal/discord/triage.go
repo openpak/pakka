@@ -1,10 +1,18 @@
 package discord
 
 import (
+	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +22,7 @@ import (
 	"pakka/internal/agy"
 	"pakka/internal/diagnostics"
 	"pakka/internal/investigate"
+	"pakka/internal/store"
 )
 
 const (
@@ -24,6 +33,8 @@ const (
 	defaultTriageQueue      = 64
 	defaultTriageWorkers    = 2
 	triageMinChars          = 6
+	triageBugStoreDoc       = "triage-bugs"
+	triageMaxStoredBugs     = 200
 )
 
 // DocsSearcher searches public OpenPak documentation (implemented by *chat.Docs).
@@ -31,10 +42,107 @@ type DocsSearcher interface {
 	Search(ctx context.Context, query string) string
 }
 
+// T3Trigger opens a new top-level T3 Code thread for a staff-approved bug report.
+type T3Trigger interface {
+	OpenThread(ctx context.Context, report TriageBugReport, approvedBy string) error
+}
+
+// WebhookT3Trigger POSTs a signed JSON payload to a T3 Code webhook trigger URL.
+type WebhookT3Trigger struct {
+	webhookURL string
+	secret     string
+	client     *http.Client
+}
+
+// NewWebhookT3Trigger constructs a T3 webhook trigger, returning nil when webhookURL is empty.
+func NewWebhookT3Trigger(webhookURL, secret string) *WebhookT3Trigger {
+	webhookURL = strings.TrimSpace(webhookURL)
+	if webhookURL == "" {
+		return nil
+	}
+	return &WebhookT3Trigger{
+		webhookURL: webhookURL,
+		secret:     strings.TrimSpace(secret),
+		client:     &http.Client{Timeout: 15 * time.Second},
+	}
+}
+
+// OpenThread signs and POSTs the approved bug report to T3 Code's webhook endpoint.
+func (w *WebhookT3Trigger) OpenThread(ctx context.Context, report TriageBugReport, approvedBy string) error {
+	if w == nil || w.webhookURL == "" {
+		return fmt.Errorf("T3 webhook is not configured")
+	}
+	payload := map[string]any{
+		"event":          "bug_report_approved",
+		"report_id":      report.ID,
+		"approved_by":    approvedBy,
+		"channel_id":     report.ChannelID,
+		"guild_id":       report.GuildID,
+		"message_id":     report.MessageID,
+		"jump_url":       report.JumpURL,
+		"author_id":      report.AuthorID,
+		"author":         report.AuthorName,
+		"staff_summary":  report.StaffSummary,
+		"message":        report.Content,
+		"attachments":    report.Attachments,
+		"recent_context": report.RecentContext,
+		"triage_reply":   report.TriageReply,
+		"created_at":     report.CreatedAt.UTC().Format(time.RFC3339),
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("marshal T3 payload: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.webhookURL, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("build T3 webhook request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if w.secret != "" {
+		mac := hmac.New(sha256.New, []byte(w.secret))
+		mac.Write(body)
+		req.Header.Set("X-Pakka-Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+	}
+	resp, err := w.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("T3 webhook request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("T3 webhook returned HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(msg)))
+	}
+	return nil
+}
+
+// TriageBugReport is a Neon-validated bug report stored for staff follow-up
+// (opening a T3 Code thread or dismissing from #alerts).
+type TriageBugReport struct {
+	ID             string    `json:"id"`
+	Status         string    `json:"status"` // open | opened | dismissed
+	ChannelID      string    `json:"channel_id"`
+	GuildID        string    `json:"guild_id"`
+	MessageID      string    `json:"message_id"`
+	JumpURL        string    `json:"jump_url"`
+	AuthorID       string    `json:"author_id"`
+	AuthorName     string    `json:"author_name"`
+	Content        string    `json:"content"`
+	Attachments    []string  `json:"attachments,omitempty"`
+	RecentContext  []string  `json:"recent_context,omitempty"`
+	StaffSummary   string    `json:"staff_summary"`
+	TriageReply    string    `json:"triage_reply"`
+	AlertChannelID string    `json:"alert_channel_id,omitempty"`
+	AlertMessageID string    `json:"alert_message_id,omitempty"`
+	ActedBy        string    `json:"acted_by,omitempty"`
+	ActedAt        time.Time `json:"acted_at,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
 // TriageReplier sends replies to Discord messages and optional staff summaries.
 type TriageReplier interface {
 	Reply(channelID, guildID, replyToMessageID, content string) error
-	PostStaff(channelID, content string) error
+	PostStaff(channelID, content string, components []discordgo.MessageComponent) (string, error)
+	UpdateStaff(channelID, messageID, content string, components []discordgo.MessageComponent) error
 }
 
 type sessionTriageReplier struct {
@@ -56,8 +164,28 @@ func (r sessionTriageReplier) Reply(channelID, guildID, replyToMessageID, conten
 	return err
 }
 
-func (r sessionTriageReplier) PostStaff(channelID, content string) error {
-	_, err := r.s.ChannelMessageSend(channelID, truncate(RedactWith(content, r.redact)))
+func (r sessionTriageReplier) PostStaff(channelID, content string, components []discordgo.MessageComponent) (string, error) {
+	msg, err := r.s.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{
+		Content:    truncate(RedactWith(content, r.redact)),
+		Components: components,
+	})
+	if err != nil {
+		return "", err
+	}
+	return msg.ID, nil
+}
+
+func (r sessionTriageReplier) UpdateStaff(channelID, messageID, content string, components []discordgo.MessageComponent) error {
+	text := truncate(RedactWith(content, r.redact))
+	if components == nil {
+		components = []discordgo.MessageComponent{}
+	}
+	_, err := r.s.ChannelMessageEditComplex(&discordgo.MessageEdit{
+		Channel:    channelID,
+		ID:         messageID,
+		Content:    &text,
+		Components: &components,
+	})
 	return err
 }
 
@@ -85,6 +213,8 @@ type TriageOptions struct {
 	Watcher       *LogWatcher
 	Runner        *diagnostics.Runner
 	Replier       TriageReplier
+	T3            T3Trigger
+	Store         *store.Store
 	Cooldown      time.Duration
 	Steps         int
 	Log           *slog.Logger
@@ -104,13 +234,17 @@ type TriageMonitor struct {
 	watcher       *LogWatcher
 	runner        *diagnostics.Runner
 	replier       TriageReplier
+	t3            T3Trigger
+	store         *store.Store
 	cooldown      time.Duration
 	steps         int
 	log           *slog.Logger
 
 	mu        sync.Mutex
-	history   map[string][]Incoming // channelID -> rolling recent messages
-	lastUntil map[string]time.Time  // author/channel -> cooldown expiry
+	history   map[string][]Incoming      // channelID -> rolling recent messages
+	lastUntil map[string]time.Time       // author/channel -> cooldown expiry
+	bugs      map[string]TriageBugReport // bug report ID -> persisted report
+	inFlight  map[string]bool            // bug report IDs currently triggering T3
 	queue     chan Incoming
 	wg        sync.WaitGroup
 }
@@ -130,7 +264,7 @@ func NewTriageMonitor(opts TriageOptions) *TriageMonitor {
 	if opts.Log == nil {
 		opts.Log = slog.Default()
 	}
-	return &TriageMonitor{
+	tm := &TriageMonitor{
 		model:         opts.Model,
 		modelLabel:    opts.ModelLabel,
 		helpChannel:   opts.HelpChannel,
@@ -141,13 +275,19 @@ func NewTriageMonitor(opts TriageOptions) *TriageMonitor {
 		watcher:       opts.Watcher,
 		runner:        opts.Runner,
 		replier:       opts.Replier,
+		t3:            opts.T3,
+		store:         opts.Store,
 		cooldown:      opts.Cooldown,
 		steps:         opts.Steps,
 		log:           opts.Log,
 		history:       map[string][]Incoming{},
 		lastUntil:     map[string]time.Time{},
+		bugs:          map[string]TriageBugReport{},
+		inFlight:      map[string]bool{},
 		queue:         make(chan Incoming, defaultTriageQueue),
 	}
+	tm.loadBugs()
+	return tm
 }
 
 // Watches reports whether channelID is monitored by the triage agent.
@@ -340,12 +480,16 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 			return outcome, false
 		}
 		if outcome.Action == "valid_bug" && t.alertsChannel != "" && outcome.StaffSummary != "" {
-			note := fmt.Sprintf("[Bug report] <@%s> in <#%s>: %s", in.AuthorID, in.ChannelID, outcome.StaffSummary)
-			if in.GuildID != "" && in.MessageID != "" {
-				note += fmt.Sprintf("\nhttps://discord.com/channels/%s/%s/%s", in.GuildID, in.ChannelID, in.MessageID)
-			}
-			if err := t.replier.PostStaff(t.alertsChannel, note); err != nil {
+			rep := t.newBugReport(in, recent, outcome)
+			card := formatBugAlertCard(rep)
+			components := bugAlertComponents(rep, t.t3 != nil)
+			msgID, err := t.replier.PostStaff(t.alertsChannel, card, components)
+			if err != nil {
 				t.log.Warn("triage staff bug mirror failed", "err", err)
+			} else {
+				rep.AlertChannelID = t.alertsChannel
+				rep.AlertMessageID = msgID
+				t.saveBug(rep)
 			}
 		}
 	}
@@ -539,4 +683,237 @@ func (b *Bot) SetTriage(tm *TriageMonitor) {
 // TriageReplier returns a redacting Discord replier backed by the bot's session.
 func (b *Bot) TriageReplier() TriageReplier {
 	return sessionTriageReplier{s: b.session, redact: b.redactExtra}
+}
+
+// HandleTriageButton handles staff clicks on #alerts bug-report action buttons
+// (pakka:triage:t3:<id> and pakka:triage:dismiss:<id>).
+func (b *Bot) HandleTriageButton(ctx context.Context, guildID, authorID string, roles []string, customID string) string {
+	if b.triage == nil {
+		return "Bug triage is not configured."
+	}
+	if !b.isMod(guildID, authorID, roles) {
+		return "Only moderators can act on triaged bug reports."
+	}
+	parts := strings.Split(customID, ":")
+	if len(parts) != 4 || parts[0] != "pakka" || parts[1] != "triage" {
+		return "Unknown bug triage action."
+	}
+	return b.triage.ActBugReport(ctx, parts[2], parts[3], authorID)
+}
+
+// ActBugReport executes a staff action ("t3" or "dismiss") on a stored bug report.
+func (t *TriageMonitor) ActBugReport(ctx context.Context, action, id, actorID string) string {
+	t.mu.Lock()
+	rep, ok := t.bugs[id]
+	if !ok {
+		t.mu.Unlock()
+		return fmt.Sprintf("Bug report `%s` not found (it may be too old).", id)
+	}
+	if rep.Status != "open" {
+		t.mu.Unlock()
+		return fmt.Sprintf("Bug report `%s` is already `%s` (by <@%s>).", id, rep.Status, rep.ActedBy)
+	}
+	if t.inFlight[id] {
+		t.mu.Unlock()
+		return fmt.Sprintf("Bug report `%s` is already being processed.", id)
+	}
+	if action == "t3" {
+		if t.t3 == nil {
+			t.mu.Unlock()
+			return "T3 Code webhook is not configured (`PAKKA_T3_WEBHOOK_URL`)."
+		}
+		t.inFlight[id] = true
+	}
+	t.mu.Unlock()
+
+	switch action {
+	case "t3":
+		err := t.t3.OpenThread(ctx, rep, actorID)
+		t.mu.Lock()
+		delete(t.inFlight, id)
+		if err != nil {
+			t.mu.Unlock()
+			t.log.Warn("triage T3 thread trigger failed", "report_id", id, "actor", actorID, "err", err)
+			return fmt.Sprintf("Failed to open T3 thread for `%s`: %v", id, err)
+		}
+		rep.Status = "opened"
+		rep.ActedBy = actorID
+		rep.ActedAt = time.Now().UTC()
+		t.bugs[id] = rep
+		t.persistBugsLocked()
+		t.mu.Unlock()
+		t.updateBugCard(rep)
+		t.log.Info("triage T3 thread opened", "report_id", id, "actor", actorID)
+		return fmt.Sprintf("Opened a new T3 Code thread for `%s`.", id)
+
+	case "dismiss":
+		t.mu.Lock()
+		rep.Status = "dismissed"
+		rep.ActedBy = actorID
+		rep.ActedAt = time.Now().UTC()
+		t.bugs[id] = rep
+		t.persistBugsLocked()
+		t.mu.Unlock()
+		t.updateBugCard(rep)
+		t.log.Info("triage bug report dismissed", "report_id", id, "actor", actorID)
+		return fmt.Sprintf("Dismissed `%s`.", id)
+
+	default:
+		return "Unknown bug triage action."
+	}
+}
+
+func (t *TriageMonitor) newBugReport(in Incoming, recent []Incoming, outcome TriageOutcome) TriageBugReport {
+	var jump string
+	if in.GuildID != "" && in.MessageID != "" {
+		jump = fmt.Sprintf("https://discord.com/channels/%s/%s/%s", in.GuildID, in.ChannelID, in.MessageID)
+	}
+	var atts []string
+	for _, a := range in.Attachments {
+		if a.Filename != "" {
+			atts = append(atts, a.Filename)
+		}
+	}
+	var ctxLines []string
+	for _, m := range recent {
+		name := m.AuthorName
+		if name == "" {
+			name = m.AuthorID
+		}
+		ctxLines = append(ctxLines, fmt.Sprintf("[%s]: %s", name, clipTriage(m.Content, 300)))
+	}
+	authorName := in.AuthorName
+	if authorName == "" {
+		authorName = in.AuthorID
+	}
+	return TriageBugReport{
+		ID:            newBugReportID(),
+		Status:        "open",
+		ChannelID:     in.ChannelID,
+		GuildID:       in.GuildID,
+		MessageID:     in.MessageID,
+		JumpURL:       jump,
+		AuthorID:      in.AuthorID,
+		AuthorName:    authorName,
+		Content:       clipTriage(in.Content, 1500),
+		Attachments:   atts,
+		RecentContext: ctxLines,
+		StaffSummary:  outcome.StaffSummary,
+		TriageReply:   outcome.Reply,
+		CreatedAt:     time.Now().UTC(),
+	}
+}
+
+func formatBugAlertCard(r TriageBugReport) string {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, ":bug: **[Bug report]** `%s`\n", r.ID)
+	fmt.Fprintf(&sb, "Reporter: <@%s> in <#%s>\n", r.AuthorID, r.ChannelID)
+	fmt.Fprintf(&sb, "Summary: %s\n", r.StaffSummary)
+	if len(r.Attachments) > 0 {
+		fmt.Fprintf(&sb, "Attachments: `%s`\n", strings.Join(r.Attachments, "`, `"))
+	}
+	if r.JumpURL != "" {
+		fmt.Fprintf(&sb, "Link: %s\n", r.JumpURL)
+	}
+	switch r.Status {
+	case "opened":
+		fmt.Fprintf(&sb, "**T3 Thread:** opened by <@%s>", r.ActedBy)
+	case "dismissed":
+		fmt.Fprintf(&sb, "**Dismissed** by <@%s>", r.ActedBy)
+	}
+	return strings.TrimSpace(sb.String())
+}
+
+func bugAlertComponents(r TriageBugReport, t3Enabled bool) []discordgo.MessageComponent {
+	if !t3Enabled || r.Status != "open" {
+		return nil
+	}
+	return []discordgo.MessageComponent{
+		discordgo.ActionsRow{
+			Components: []discordgo.MessageComponent{
+				discordgo.Button{
+					Label:    "Open T3 Thread",
+					Style:    discordgo.PrimaryButton,
+					CustomID: "pakka:triage:t3:" + r.ID,
+				},
+				discordgo.Button{
+					Label:    "Dismiss",
+					Style:    discordgo.SecondaryButton,
+					CustomID: "pakka:triage:dismiss:" + r.ID,
+				},
+			},
+		},
+	}
+}
+
+func (t *TriageMonitor) updateBugCard(r TriageBugReport) {
+	if t.replier == nil || r.AlertChannelID == "" || r.AlertMessageID == "" {
+		return
+	}
+	if err := t.replier.UpdateStaff(r.AlertChannelID, r.AlertMessageID, formatBugAlertCard(r), nil); err != nil {
+		t.log.Warn("triage alert card update failed", "report_id", r.ID, "err", err)
+	}
+}
+
+func (t *TriageMonitor) saveBug(r TriageBugReport) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.bugs[r.ID] = r
+	t.pruneBugsLocked()
+	t.persistBugsLocked()
+}
+
+func (t *TriageMonitor) pruneBugsLocked() {
+	if len(t.bugs) <= triageMaxStoredBugs {
+		return
+	}
+	list := make([]TriageBugReport, 0, len(t.bugs))
+	for _, r := range t.bugs {
+		list = append(list, r)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].CreatedAt.After(list[j].CreatedAt) })
+	trimmed := make(map[string]TriageBugReport, triageMaxStoredBugs)
+	for _, r := range list[:triageMaxStoredBugs] {
+		trimmed[r.ID] = r
+	}
+	t.bugs = trimmed
+}
+
+func (t *TriageMonitor) loadBugs() {
+	if t.store == nil {
+		return
+	}
+	var loaded []TriageBugReport
+	if err := t.store.Doc(triageBugStoreDoc).Load(&loaded); err != nil {
+		t.log.Warn("triage bug store load failed", "err", err)
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, r := range loaded {
+		if r.ID != "" {
+			t.bugs[r.ID] = r
+		}
+	}
+}
+
+func (t *TriageMonitor) persistBugsLocked() {
+	if t.store == nil {
+		return
+	}
+	list := make([]TriageBugReport, 0, len(t.bugs))
+	for _, r := range t.bugs {
+		list = append(list, r)
+	}
+	if err := t.store.Doc(triageBugStoreDoc).Save(list); err != nil {
+		t.log.Warn("triage bug store save failed", "err", err)
+	}
+}
+
+func newBugReportID() string {
+	var b [4]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return fmt.Sprintf("bug-%x", time.Now().UnixNano()&0xffffffff)
+	}
+	return "bug-" + hex.EncodeToString(b[:])
 }

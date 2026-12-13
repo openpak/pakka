@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -219,6 +220,10 @@ func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate
 		b.handleTicketInteraction(s, i)
 		return
 	}
+	if strings.HasPrefix(cid, "pakka:triage:") {
+		b.handleTriageInteraction(s, i, cid)
+		return
+	}
 	if !strings.HasPrefix(cid, "pakka:mod:") {
 		return
 	}
@@ -239,6 +244,32 @@ func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate
 			Content: reply,
 			Flags:   discordgo.MessageFlagsEphemeral,
 		},
+	})
+}
+
+func (b *Bot) handleTriageInteraction(s *discordgo.Session, i *discordgo.InteractionCreate, cid string) {
+	var authorID string
+	var roles []string
+	if i.Member != nil {
+		if i.Member.User != nil {
+			authorID = i.Member.User.ID
+		}
+		roles = i.Member.Roles
+	} else if i.User != nil {
+		authorID = i.User.ID
+	}
+	// Defer immediately because firing a T3 webhook does an outbound HTTPS POST.
+	_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+		Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
+		Data: &discordgo.InteractionResponseData{
+			Flags: discordgo.MessageFlagsEphemeral,
+		},
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	reply := RedactWith(b.HandleTriageButton(ctx, i.GuildID, authorID, roles, cid), b.redactExtra)
+	_, _ = s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{
+		Content: &reply,
 	})
 }
 

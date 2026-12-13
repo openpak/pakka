@@ -66,6 +66,8 @@ func RedactExtras(cfg config.Config) []string {
 	if u, err := url.Parse(cfg.HealthURL); err == nil && u.Host != "" {
 		add(u.Host)
 	}
+	add(cfg.T3WebhookURL)
+	add(cfg.T3WebhookSecret)
 	if h, err := os.Hostname(); err == nil {
 		add(h)
 	}

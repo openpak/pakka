@@ -129,7 +129,7 @@ func run() error {
 	chatSvc := startChat(ctx, cfg, investigator, decisionClient, model, st, log)
 	modSvc := startModeration(ctx, cfg, bot, chatSvc, monitorClient, decisionClient, st, log)
 	ticketBridge := startTickets(cfg, bot, log)
-	startTriage(ctx, cfg, bot, runner, decisionClient, log)
+	startTriage(ctx, cfg, bot, runner, decisionClient, st, log)
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: server.New(server.Options{
@@ -541,7 +541,7 @@ func startTickets(cfg config.Config, b *discord.Bot, log *slog.Logger) *discord.
 // startTriage monitors #help and #bug-reports on Discord using the Neon
 // decision/triage model, validating each post against docs and live service
 // status and replying inline.
-func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, runner *diagnostics.Runner, decisionClient *agy.Client, log *slog.Logger) {
+func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, runner *diagnostics.Runner, decisionClient *agy.Client, st *store.Store, log *slog.Logger) {
 	if b == nil || !cfg.DiscordGateway || !cfg.DiscordTriageEnabled || decisionClient == nil {
 		log.Info("support triage monitor disabled: needs discord gateway, agy CLI, PAKKA_DISCORD_TRIAGE, and help/bug channels")
 		return
@@ -552,6 +552,7 @@ func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, runner 
 	}
 	triageClient := decisionClient.WithModel(cfg.AgyTriageModel, cfg.AgyTriageEffort)
 	ccfg := chat.LoadConfig("")
+	t3Trigger := discord.NewWebhookT3Trigger(cfg.T3WebhookURL, cfg.T3WebhookSecret)
 	tm := discord.NewTriageMonitor(discord.TriageOptions{
 		Model:         investigate.ClientModel{Client: triageClient},
 		ModelLabel:    triageClient.ModelName(),
@@ -563,6 +564,8 @@ func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, runner 
 		Watcher:       b.AgentWatcher(),
 		Runner:        runner,
 		Replier:       b.TriageReplier(),
+		T3:            t3Trigger,
+		Store:         st,
 		Cooldown:      cfg.TriageCooldown,
 		Log:           log,
 	})
@@ -576,6 +579,7 @@ func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, runner 
 		"help_channel", cfg.SupportSetupChannel,
 		"bug_channel", cfg.SupportBugChannel,
 		"alerts_channel", cfg.AlertsChannel,
+		"t3_webhook", t3Trigger != nil,
 		"cooldown", cfg.TriageCooldown.String())
 }
 

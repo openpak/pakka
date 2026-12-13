@@ -2,12 +2,20 @@ package discord
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/bwmarrin/discordgo"
 
 	"pakka/internal/agy"
 	"pakka/internal/config"
@@ -52,16 +60,19 @@ func (d *fakeDocsSearcher) Search(_ context.Context, query string) string {
 }
 
 type recordedReply struct {
-	channelID string
-	guildID   string
-	replyTo   string
-	content   string
+	channelID  string
+	guildID    string
+	replyTo    string
+	messageID  string
+	content    string
+	components []discordgo.MessageComponent
 }
 
 type fakeTriageReplier struct {
 	mu      sync.Mutex
 	replies []recordedReply
 	staff   []recordedReply
+	updates []recordedReply
 }
 
 func (r *fakeTriageReplier) Reply(channelID, guildID, replyToMessageID, content string) error {
@@ -76,12 +87,27 @@ func (r *fakeTriageReplier) Reply(channelID, guildID, replyToMessageID, content 
 	return nil
 }
 
-func (r *fakeTriageReplier) PostStaff(channelID, content string) error {
+func (r *fakeTriageReplier) PostStaff(channelID, content string, components []discordgo.MessageComponent) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	id := "staff-msg-" + string(rune('1'+len(r.staff)))
 	r.staff = append(r.staff, recordedReply{
-		channelID: channelID,
-		content:   content,
+		channelID:  channelID,
+		messageID:  id,
+		content:    content,
+		components: components,
+	})
+	return id, nil
+}
+
+func (r *fakeTriageReplier) UpdateStaff(channelID, messageID, content string, components []discordgo.MessageComponent) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.updates = append(r.updates, recordedReply{
+		channelID:  channelID,
+		messageID:  messageID,
+		content:    content,
+		components: components,
 	})
 	return nil
 }
@@ -397,5 +423,138 @@ func TestBotRoutesWatchedHelpAndBugToTriageWithoutDoubleReply(t *testing.T) {
 	})
 	if len(sender.posts) != 1 {
 		t.Fatalf("expected !pakka command to still work in #help, got %d replies", len(sender.posts))
+	}
+}
+
+func TestTriageStaffButtonOpensSignedT3WebhookAndUpdatesCard(t *testing.T) {
+	const secret = "test-hmac-secret-123"
+	var gotSig string
+	var gotBody []byte
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		gotSig = r.Header.Get("X-Pakka-Signature")
+		gotBody, _ = io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer srv.Close()
+
+	model := &fakeTriageModel{
+		replies: []agy.Message{
+			{
+				Role:    agy.RoleAssistant,
+				Content: `{"action":"valid_bug","valid":true,"reply":"Confirmed bug — flagged for staff.","staff_summary":"Harbor crashes on eShop boot"}`,
+			},
+		},
+	}
+	rep := &fakeTriageReplier{}
+	tm := NewTriageMonitor(TriageOptions{
+		Model:         model,
+		HelpChannel:   "help-ch",
+		BugChannel:    "bug-ch",
+		AlertsChannel: "alerts-ch",
+		Replier:       rep,
+		T3:            NewWebhookT3Trigger(srv.URL, secret),
+	})
+	bot := &Bot{
+		modRoles: map[string]bool{"mod-role": true},
+		log:      slog.Default(),
+	}
+	bot.SetTriage(tm)
+
+	out, replied := tm.Process(context.Background(), Incoming{
+		AuthorID:   "u20",
+		AuthorName: "player1",
+		GuildID:    "g1",
+		ChannelID:  "bug-ch",
+		MessageID:  "m500",
+		Content:    "Harbor v0.3.17 crashes when launching eShop on Windows x64",
+	})
+	if !replied || out.Action != "valid_bug" {
+		t.Fatalf("unexpected triage outcome: %+v replied=%v", out, replied)
+	}
+	if len(rep.staff) != 1 || len(rep.staff[0].components) != 1 {
+		t.Fatalf("expected 1 staff alert card with action row, got %+v", rep.staff)
+	}
+	row := rep.staff[0].components[0].(discordgo.ActionsRow)
+	openBtn := row.Components[0].(discordgo.Button)
+	if !strings.HasPrefix(openBtn.CustomID, "pakka:triage:t3:bug-") {
+		t.Fatalf("unexpected open button custom id: %q", openBtn.CustomID)
+	}
+
+	// Non-mod click is rejected.
+	denied := bot.HandleTriageButton(context.Background(), "g1", "random-user", nil, openBtn.CustomID)
+	if !strings.Contains(denied, "Only moderators") || calls != 0 {
+		t.Fatalf("expected non-mod rejection, got %q calls=%d", denied, calls)
+	}
+
+	// Mod click fires the signed T3 webhook and updates the card in place.
+	okMsg := bot.HandleTriageButton(context.Background(), "g1", "staff-1", []string{"mod-role"}, openBtn.CustomID)
+	if !strings.Contains(okMsg, "Opened a new T3 Code thread") || calls != 1 {
+		t.Fatalf("expected T3 webhook call, got %q calls=%d", okMsg, calls)
+	}
+
+	// Verify HMAC-SHA256 signature and payload fields.
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(gotBody)
+	wantSig := "sha256=" + hex.EncodeToString(mac.Sum(nil))
+	if gotSig != wantSig {
+		t.Fatalf("signature mismatch: got %q want %q", gotSig, wantSig)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(gotBody, &payload); err != nil {
+		t.Fatalf("invalid webhook json: %v", err)
+	}
+	if payload["event"] != "bug_report_approved" || payload["approved_by"] != "staff-1" || payload["staff_summary"] != "Harbor crashes on eShop boot" {
+		t.Fatalf("unexpected webhook payload: %+v", payload)
+	}
+
+	// Staff card updated and buttons removed.
+	if len(rep.updates) != 1 || !strings.Contains(rep.updates[0].content, "opened by <@staff-1>") || len(rep.updates[0].components) != 0 {
+		t.Fatalf("expected staff card updated without buttons, got %+v", rep.updates)
+	}
+
+	// Second click is rejected as already opened (no duplicate webhook call).
+	dup := bot.HandleTriageButton(context.Background(), "g1", "staff-1", []string{"mod-role"}, openBtn.CustomID)
+	if !strings.Contains(dup, "already `opened`") || calls != 1 {
+		t.Fatalf("expected duplicate click guard, got %q calls=%d", dup, calls)
+	}
+}
+
+func TestTriageStaffDismissButton(t *testing.T) {
+	model := &fakeTriageModel{
+		replies: []agy.Message{
+			{Role: agy.RoleAssistant, Content: `{"action":"valid_bug","valid":true,"reply":"Flagged.","staff_summary":"Minor UI glitch"}`},
+		},
+	}
+	rep := &fakeTriageReplier{}
+	tm := NewTriageMonitor(TriageOptions{
+		Model:         model,
+		BugChannel:    "bug-ch",
+		AlertsChannel: "alerts-ch",
+		Replier:       rep,
+		T3:            NewWebhookT3Trigger("https://example.invalid/hook", "sec"),
+	})
+	bot := &Bot{
+		modRoles: map[string]bool{"mod-role": true},
+		log:      slog.Default(),
+	}
+	bot.SetTriage(tm)
+
+	tm.Process(context.Background(), Incoming{
+		AuthorID:  "u21",
+		GuildID:   "g1",
+		ChannelID: "bug-ch",
+		MessageID: "m501",
+		Content:   "Small visual overlap in account settings page on mobile",
+	})
+	row := rep.staff[0].components[0].(discordgo.ActionsRow)
+	dismissBtn := row.Components[1].(discordgo.Button)
+	msg := bot.HandleTriageButton(context.Background(), "g1", "staff-2", []string{"mod-role"}, dismissBtn.CustomID)
+	if !strings.Contains(msg, "Dismissed") {
+		t.Fatalf("expected dismiss confirmation, got %q", msg)
+	}
+	if len(rep.updates) != 1 || !strings.Contains(rep.updates[0].content, "Dismissed** by <@staff-2>") {
+		t.Fatalf("expected dismissed card update, got %+v", rep.updates)
 	}
 }

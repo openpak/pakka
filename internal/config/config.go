@@ -112,6 +112,10 @@ type Config struct {
 	DiscordTriageEnabled bool
 	// TriageCooldown paces repeat triage replies per (author, channel).
 	TriageCooldown time.Duration
+	// T3WebhookURL and T3WebhookSecret trigger a new T3 Code thread when
+	// staff clicks "Open T3 Thread" on a validated bug card in #alerts.
+	T3WebhookURL    string
+	T3WebhookSecret string
 	// DiscordTicketsForum is the staff-only Discord Forum channel where every
 	// website, app, and Discord support ticket becomes one post (empty = disabled).
 	DiscordTicketsForum string
@@ -285,6 +289,8 @@ func Load() Config {
 		SupportBugChannel:         supportBugChannel,
 		DiscordTriageEnabled:      getenvBool("PAKKA_DISCORD_TRIAGE", discordTriageDefault),
 		TriageCooldown:            getenvDuration("PAKKA_TRIAGE_COOLDOWN", 2*time.Minute),
+		T3WebhookURL:              strings.TrimSpace(os.Getenv("PAKKA_T3_WEBHOOK_URL")),
+		T3WebhookSecret:           strings.TrimSpace(os.Getenv("PAKKA_T3_WEBHOOK_SECRET")),
 		DiscordTicketsForum:       strings.TrimSpace(os.Getenv("PAKKA_DISCORD_TICKETS_FORUM")),
 		DiscordTicketPanelChannel: strings.TrimSpace(os.Getenv("PAKKA_DISCORD_TICKET_PANEL_CHANNEL")),
 		TicketsWebsiteURL:         ticketsWebsiteURL,
