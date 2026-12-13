@@ -475,6 +475,8 @@ func (b *Bot) runCommand(ctx context.Context, sender Sender, in Incoming, args [
 	switch args[0] {
 	case "help":
 		out = usage(b.prefix)
+	case "network":
+		out = b.cmdNetwork(ctx, in, args[1:])
 	case "run":
 		out = b.cmdRun(ctx, args[1:])
 	case "investigate":
@@ -545,7 +547,7 @@ func (b *Bot) routeText(in Incoming, content string) (string, bool) {
 // isCommand reports whether name is a built-in command.
 func isCommand(name string) bool {
 	switch name {
-	case "help", "run", "investigate", "eshop", "shop", "publish", "mod", "tickets", "ack", "unack":
+	case "help", "network", "run", "investigate", "eshop", "shop", "publish", "mod", "tickets", "ack", "unack":
 		return true
 	}
 	return false
@@ -553,6 +555,7 @@ func isCommand(name string) bool {
 
 func usage(prefix string) string {
 	return fmt.Sprintf("**Pakka** — connection diagnostics\n"+
+		"`%s network <title-slug>` — game network counters (ops staff only)\n"+
 		"`%s run [scenario] [fixture|live]` — run checks (default: all-pass fixture)\n"+
 		"`%s investigate [fixture [scenario]|live] <symptoms>` — diagnose a problem (ops channels only)\n"+
 		"`%s eshop` — eShop update watch status\n"+
@@ -561,7 +564,7 @@ func usage(prefix string) string {
 		"`%s mod list|show|dismiss|silence|kick|ban` — chat moderation review queue (staff only)\n"+
 		"`%s tickets panel|setup-tags|list` — unified Discord + website support tickets (staff only)\n"+
 		"`%s ack|unack [service] [duration]` — silence DOWN alerts (default 1h); bare `ack` lists",
-		prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix)
+		prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix)
 }
 
 // cmdRun executes a diagnostic suite: `run [scenario] [fixture|live]`.
