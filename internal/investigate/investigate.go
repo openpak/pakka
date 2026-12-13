@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"pakka/internal/agy"
 	"pakka/internal/config"
 	"pakka/internal/diagnostics"
 	"pakka/internal/evidence"
-	"pakka/internal/meta"
 )
 
 // Diagnosis is the investigation outcome.
@@ -47,16 +47,16 @@ type Finding struct {
 
 // Model answers one loop turn: tool calls and/or a final message.
 type Model interface {
-	Complete(ctx context.Context, messages []meta.Message, tools []meta.Tool) (meta.Message, error)
+	Complete(ctx context.Context, messages []agy.Message, tools []agy.Tool) (agy.Message, error)
 }
 
-// ClientModel adapts a Meta API client to Model.
+// ClientModel adapts an agy CLI client to Model.
 type ClientModel struct {
-	Client *meta.Client
+	Client *agy.Client
 }
 
 // Complete implements Model.
-func (m ClientModel) Complete(ctx context.Context, messages []meta.Message, tools []meta.Tool) (meta.Message, error) {
+func (m ClientModel) Complete(ctx context.Context, messages []agy.Message, tools []agy.Tool) (agy.Message, error) {
 	return m.Client.Chat(ctx, messages, tools)
 }
 
@@ -78,12 +78,12 @@ var registry = []ToolDef{
 }
 
 // Tools returns the model tool definitions.
-func Tools() []meta.Tool {
-	out := make([]meta.Tool, 0, len(registry))
+func Tools() []agy.Tool {
+	out := make([]agy.Tool, 0, len(registry))
 	for _, td := range registry {
-		out = append(out, meta.Tool{
+		out = append(out, agy.Tool{
 			Type: "function",
-			Function: meta.FunctionDef{
+			Function: agy.FunctionDef{
 				Name:        td.Name,
 				Description: td.Description,
 				Parameters:  map[string]any{"type": "object", "properties": map[string]any{}},
@@ -133,9 +133,9 @@ func NewInvestigator(cfg config.Config) *Investigator {
 // Run investigates symptoms with model, returning the validated finding plus
 // every collected check result.
 func (in *Investigator) Run(ctx context.Context, model Model, symptoms string) (Finding, []evidence.Result, error) {
-	messages := []meta.Message{
-		{Role: meta.RoleSystem, Content: systemPrompt},
-		{Role: meta.RoleUser, Content: symptoms},
+	messages := []agy.Message{
+		{Role: agy.RoleSystem, Content: systemPrompt},
+		{Role: agy.RoleUser, Content: symptoms},
 	}
 	var results []evidence.Result
 	executed := map[string]bool{}
@@ -154,7 +154,7 @@ func (in *Investigator) Run(ctx context.Context, model Model, symptoms string) (
 				results = append(results, *res)
 				executed[res.CheckID] = true
 			}
-			messages = append(messages, meta.Message{Role: meta.RoleTool, ToolCallID: tc.ID, Content: content})
+			messages = append(messages, agy.Message{Role: agy.RoleTool, ToolCallID: tc.ID, Content: content})
 		}
 	}
 	return Finding{
@@ -164,7 +164,7 @@ func (in *Investigator) Run(ctx context.Context, model Model, symptoms string) (
 	}, results, nil
 }
 
-func (in *Investigator) executeTool(ctx context.Context, tc meta.ToolCall) (string, *evidence.Result) {
+func (in *Investigator) executeTool(ctx context.Context, tc agy.ToolCall) (string, *evidence.Result) {
 	checkID, ok := checkForTool(tc.Function.Name)
 	if !ok {
 		return `{"error":"unknown tool"}`, nil

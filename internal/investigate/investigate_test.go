@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"pakka/internal/agy"
 	"pakka/internal/diagnostics"
 	"pakka/internal/evidence"
-	"pakka/internal/meta"
 )
 
 type stubCheck struct {
@@ -38,12 +38,12 @@ func stubInvestigator(steps int) *Investigator {
 }
 
 type fakeModel struct {
-	replies []meta.Message
+	replies []agy.Message
 }
 
-func (f *fakeModel) Complete(_ context.Context, _ []meta.Message, _ []meta.Tool) (meta.Message, error) {
+func (f *fakeModel) Complete(_ context.Context, _ []agy.Message, _ []agy.Tool) (agy.Message, error) {
 	if len(f.replies) == 0 {
-		return meta.Message{}, errors.New("no more replies")
+		return agy.Message{}, errors.New("no more replies")
 	}
 	r := f.replies[0]
 	f.replies = f.replies[1:]
@@ -52,7 +52,7 @@ func (f *fakeModel) Complete(_ context.Context, _ []meta.Message, _ []meta.Tool)
 
 func TestRunToolThenFinding(t *testing.T) {
 	in := stubInvestigator(5)
-	model := &fakeModel{replies: []meta.Message{
+	model := &fakeModel{replies: []agy.Message{
 		toolReply("1", "dns_resolve"),
 		finalReply(`{"diagnosis":"local-failure","summary":"dns broken","evidence":["dns.resolve"],"recommended_next":"fix dns"}`),
 	}}
@@ -73,7 +73,7 @@ func TestRunToolThenFinding(t *testing.T) {
 
 func TestRunUnknownTool(t *testing.T) {
 	in := stubInvestigator(5)
-	model := &fakeModel{replies: []meta.Message{
+	model := &fakeModel{replies: []agy.Message{
 		toolReply("1", "bogus"),
 		finalReply(`{"diagnosis":"insufficient-evidence","summary":"no tools ran","evidence":[]}`),
 	}}
@@ -91,7 +91,7 @@ func TestRunUnknownTool(t *testing.T) {
 
 func TestRunBadCitationDowngrades(t *testing.T) {
 	in := stubInvestigator(5)
-	model := &fakeModel{replies: []meta.Message{
+	model := &fakeModel{replies: []agy.Message{
 		toolReply("1", "dns_resolve"),
 		finalReply(`{"diagnosis":"service-outage","summary":"outage","evidence":["http.health"]}`),
 	}}
@@ -106,9 +106,9 @@ func TestRunBadCitationDowngrades(t *testing.T) {
 
 func TestRunGarbageFinalDowngrades(t *testing.T) {
 	in := stubInvestigator(5)
-	model := &fakeModel{replies: []meta.Message{
+	model := &fakeModel{replies: []agy.Message{
 		toolReply("1", "dns_resolve"),
-		{Role: meta.RoleAssistant, Content: "not json"},
+		{Role: agy.RoleAssistant, Content: "not json"},
 	}}
 	finding, _, err := in.Run(context.Background(), model, "x")
 	if err != nil {
@@ -121,7 +121,7 @@ func TestRunGarbageFinalDowngrades(t *testing.T) {
 
 func TestRunExhaustion(t *testing.T) {
 	in := stubInvestigator(2)
-	model := &fakeModel{replies: []meta.Message{
+	model := &fakeModel{replies: []agy.Message{
 		toolReply("1", "dns_resolve"),
 		toolReply("2", "tcp_connect"),
 		toolReply("3", "http_health"),

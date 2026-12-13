@@ -2,13 +2,13 @@ package discord
 
 import (
 	"errors"
-	"net/http"
-	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"pakka/internal/meta"
+	"pakka/internal/agy"
 )
 
 func TestScoped(t *testing.T) {
@@ -49,23 +49,22 @@ func TestClassify(t *testing.T) {
 	}
 }
 
-func scriptedClassifier(t *testing.T, reply string, status int) ModelClassifier {
+func scriptedClassifier(t *testing.T, streamLine string, exitCode int) ModelClassifier {
 	t.Helper()
-	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/chat/completions" {
-			t.Errorf("path = %q", r.URL.Path)
-		}
-		w.WriteHeader(status)
-		_, _ = w.Write([]byte(reply))
-	}))
-	t.Cleanup(stub.Close)
-	return ModelClassifier{Client: meta.NewClient(stub.URL, "k", "m", 5*time.Second)}
+	bin := filepath.Join(t.TempDir(), "agy")
+	script := "#!/bin/sh\ncat >/dev/null\ncat <<'EOF'\n" + streamLine + "\nEOF\n"
+	if exitCode != 0 {
+		script += "exit 1\n"
+	}
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return ModelClassifier{Client: agy.NewClient(agy.Options{Bin: bin, Timeout: 5 * time.Second})}
 }
 
 func TestModelClassifier(t *testing.T) {
 	m := scriptedClassifier(t,
-		`{"choices":[{"message":{"role":"assistant","content":"{\"intent\":\"bug\"}"},"finish_reason":"stop"}]}`,
-		http.StatusOK)
+		`{"event":"result","result":{"status":"SUCCESS","structured_output":{"intent":"bug"}}}`, 0)
 	intent, err := m.Classify("it crashes")
 	if err != nil || intent != IntentBug {
 		t.Errorf("intent = %q, err = %v", intent, err)
@@ -74,11 +73,11 @@ func TestModelClassifier(t *testing.T) {
 
 func TestModelClassifierInvalid(t *testing.T) {
 	for name, reply := range map[string]string{
-		"prose":   `{"choices":[{"message":{"role":"assistant","content":"looks like a bug"},"finish_reason":"stop"}]}`,
-		"unknown": `{"choices":[{"message":{"role":"assistant","content":"{\"intent\":\"unknown\"}"},"finish_reason":"stop"}]}`,
-		"bogus":   `{"choices":[{"message":{"role":"assistant","content":"{\"intent\":\"nope\"}"},"finish_reason":"stop"}]}`,
+		"prose":   `{"event":"result","result":{"status":"SUCCESS","response":"looks like a bug"}}`,
+		"unknown": `{"event":"result","result":{"status":"SUCCESS","structured_output":{"intent":"unknown"}}}`,
+		"bogus":   `{"event":"result","result":{"status":"SUCCESS","structured_output":{"intent":"nope"}}}`,
 	} {
-		m := scriptedClassifier(t, reply, http.StatusOK)
+		m := scriptedClassifier(t, reply, 0)
 		intent, err := m.Classify("x")
 		if err != nil || intent != "" {
 			t.Errorf("%s: intent = %q, err = %v", name, intent, err)
@@ -87,9 +86,9 @@ func TestModelClassifierInvalid(t *testing.T) {
 }
 
 func TestModelClassifierError(t *testing.T) {
-	m := scriptedClassifier(t, `{"error":"bad"}`, http.StatusUnauthorized)
+	m := scriptedClassifier(t, `{"event":"result","result":{"status":"ERROR","error":"auth required"}}`, 1)
 	if _, err := m.Classify("x"); err == nil {
-		t.Error("want error for 401, got nil")
+		t.Error("want error for failed agy run, got nil")
 	}
 }
 

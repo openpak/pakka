@@ -30,7 +30,7 @@ to `PAKKA_CHAT_DIAGNOSES_PER_HOUR` (3). Conversations live under
 Postgres (`pakka_chat_conversations`) for `PAKKA_CHAT_RETENTION` (30 days); at most
 `PAKKA_CHAT_MAX_CONVERSATIONS` (30) per account. Counters are in memory.
 
-Model: `PAKKA_CHAT_META_API_KEY` (optional) gives chat its own Meta credentials, and `PAKKA_CHAT_META_MODEL` its own model id; otherwise chat uses the process model.
+Model: `PAKKA_CHAT_AGY_ENABLED` / `PAKKA_CHAT_AGY_MODEL` / `PAKKA_CHAT_AGY_EFFORT` (optional) gives chat its own `agy` CLI model profile; otherwise chat uses the process decision model. Every player message is also screened asynchronously by the conversation moderation monitor when enabled.
 
 Tools: `docs_search` (docs.openpak.org search index), `service_status`,
 `my_consoles`, `my_friends`, `my_rewards`, `diagnose_connection` (existing

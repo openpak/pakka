@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0 - 2026-12-13
+
+- Replaced the Meta Model API (`muse-spark-1.3-contributor`, `internal/meta`) with the Google Antigravity CLI (`agy`, `internal/agy`) in headless `stream-json` mode with all built-in CLI tools denied via `--settings` and `--disable-slash-commands`. Bundles the verified target-arch musl `agy` binary (`amd64`/`arm64`) in the Alpine image.
+- Multi-model tiering: `PAKKA_AGY_MONITOR_MODEL`/`EFFORT` for lightweight monitoring and support routing, `PAKKA_AGY_DECISION_MODEL`/`EFFORT` for investigations, `@pakka` moderator agent, chat/publisher defaults, and second-pass moderation confirmation (`PAKKA_AGY_MODEL` defaults unset to use `agy`'s configured default).
+- Chat moderation monitor (`internal/moderation`, `internal/discord/moderation.go`, `POST /v1/moderation/messages`): monitors conversations across Discord, player chat, and external chat services, confirms flagged items with the decision model when distinct, and posts human-moderator review cards to Discord with Dismiss / Silence 1h / Silence 24h / Kick / Ban buttons and `!pakka mod` commands. Never enforces autonomously.
+- Unified Discord + website tickets (`openpak/prds#210`): Discord `#tickets` forum console, `[Open a Support Ticket]` modal, Modmail DMs, and bidirectional sync via `POST /v1/tickets/events` without requiring Discord account linking.
+- Bumped chat consent `NoticeVersion` to `2026-12-13` and updated data-use notices from Meta to Google Antigravity CLI.
+
 ## 0.15.0 - 2026-11-06
 
 - `news.publish` takes an optional `image_url` (same own-host JPEG rules as posts): Pakka fetches it and uploads it as the article's banner image before publishing. Used by `clients/tools/announce-feature.sh`.

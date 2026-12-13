@@ -13,6 +13,7 @@ import (
 	"pakka/internal/discord"
 	"pakka/internal/eshop"
 	"pakka/internal/investigate"
+	"pakka/internal/moderation"
 	"pakka/internal/news"
 	"pakka/internal/publisher"
 )
@@ -20,40 +21,48 @@ import (
 // maxBody caps run requests; targets never come from the body.
 const maxBody = 64 << 10
 
-// Options wires the server dependencies. Model may be nil when no API key
-// is configured; live investigations then report unavailable. LogWatcher
+// Options wires the server dependencies. Model may be nil when agy CLI is
+// not enabled; live investigations then report unavailable. LogWatcher
 // may be nil; log intake then reports disabled. Shops may be empty; broken
 // intake then reports disabled. Lander may be nil; landings then report
 // disabled. Relay may be nil; the announce relay then reports disabled.
 type Options struct {
-	Runner       *diagnostics.Runner
-	Investigator *investigate.Investigator
-	Model        investigate.Model
-	LogWatcher   *discord.LogWatcher
-	Publisher    *publisher.Service // nil = publisher API off
-	Writer       publisher.Writer   // drafts the weekly highlights; nil = plain list
-	Chat         *chat.Service
-	Shops        map[string]*eshop.BrokenTracker // console -> broken tracker
-	Lander       *news.Lander
-	Relay        discord.Sender
-	MaxRuns      int
-	Log          *slog.Logger
+	Runner           *diagnostics.Runner
+	Investigator     *investigate.Investigator
+	Model            investigate.Model
+	LogWatcher       *discord.LogWatcher
+	Publisher        *publisher.Service // nil = publisher API off
+	Writer           publisher.Writer   // drafts the weekly highlights; nil = plain list
+	Chat             *chat.Service
+	Moderation       *moderation.Service // nil = moderation message ingest off
+	ModIngestKey     string
+	Tickets          *discord.TicketBridge // nil = unified ticket events off
+	TicketsIngestKey string
+	Shops            map[string]*eshop.BrokenTracker // console -> broken tracker
+	Lander           *news.Lander
+	Relay            discord.Sender
+	MaxRuns          int
+	Log              *slog.Logger
 }
 
 // Server is the harness HTTP API.
 type Server struct {
-	runner       *diagnostics.Runner
-	investigator *investigate.Investigator
-	model        investigate.Model
-	logWatcher   *discord.LogWatcher
-	publisher    *publisher.Service
-	writer       publisher.Writer
-	chat         *chat.Service
-	shops        map[string]*eshop.BrokenTracker
-	lander       *news.Lander
-	relay        discord.Sender
-	sem          chan struct{}
-	log          *slog.Logger
+	runner           *diagnostics.Runner
+	investigator     *investigate.Investigator
+	model            investigate.Model
+	logWatcher       *discord.LogWatcher
+	publisher        *publisher.Service
+	writer           publisher.Writer
+	chat             *chat.Service
+	moderation       *moderation.Service
+	modIngestKey     string
+	tickets          *discord.TicketBridge
+	ticketsIngestKey string
+	shops            map[string]*eshop.BrokenTracker
+	lander           *news.Lander
+	relay            discord.Sender
+	sem              chan struct{}
+	log              *slog.Logger
 }
 
 // New builds the server.
@@ -63,18 +72,22 @@ func New(opts Options) *Server {
 		maxRuns = 1
 	}
 	return &Server{
-		runner:       opts.Runner,
-		investigator: opts.Investigator,
-		model:        opts.Model,
-		logWatcher:   opts.LogWatcher,
-		publisher:    opts.Publisher,
-		writer:       opts.Writer,
-		chat:         opts.Chat,
-		shops:        opts.Shops,
-		lander:       opts.Lander,
-		relay:        opts.Relay,
-		sem:          make(chan struct{}, maxRuns),
-		log:          opts.Log,
+		runner:           opts.Runner,
+		investigator:     opts.Investigator,
+		model:            opts.Model,
+		logWatcher:       opts.LogWatcher,
+		publisher:        opts.Publisher,
+		writer:           opts.Writer,
+		chat:             opts.Chat,
+		moderation:       opts.Moderation,
+		modIngestKey:     opts.ModIngestKey,
+		tickets:          opts.Tickets,
+		ticketsIngestKey: opts.TicketsIngestKey,
+		shops:            opts.Shops,
+		lander:           opts.Lander,
+		relay:            opts.Relay,
+		sem:              make(chan struct{}, maxRuns),
+		log:              opts.Log,
 	}
 }
 
@@ -86,6 +99,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/runs", s.createRun)
 	mux.HandleFunc("POST /v1/investigations", s.createInvestigation)
 	mux.HandleFunc("POST /v1/log-events", s.createLogEvent)
+	mux.HandleFunc("POST /v1/moderation/messages", s.createModerationMessage)
+	mux.HandleFunc("POST /v1/tickets/events", s.createTicketEvent)
 	s.registerPublisher(mux)
 	if s.chat != nil && s.chat.Enabled() {
 		s.chat.Mount(mux)
@@ -187,7 +202,7 @@ func (s *Server) createInvestigation(w http.ResponseWriter, r *http.Request) {
 		model = script
 	case diagnostics.ModeLive:
 		if s.model == nil {
-			writeError(w, http.StatusServiceUnavailable, "meta API key not configured")
+			writeError(w, http.StatusServiceUnavailable, "agy CLI model not configured")
 			return
 		}
 		model = s.model

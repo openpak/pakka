@@ -1,0 +1,160 @@
+package agy
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// writeFakeAgy writes an executable shell script that records argv, stdin, and
+// GEMINI_API_KEY to a sidecar file, then prints scriptOut and exits with code.
+func writeFakeAgy(t *testing.T, scriptOut string, exitCode int) (bin, recordPath string) {
+	t.Helper()
+	dir := t.TempDir()
+	bin = filepath.Join(dir, "agy")
+	recordPath = filepath.Join(dir, "record.txt")
+	body := "#!/bin/sh\n" +
+		"{\n" +
+		"  printf 'ARGS: %s\\n' \"$*\"\n" +
+		"  printf 'GEMINI_API_KEY=%s\\n' \"$GEMINI_API_KEY\"\n" +
+		"  printf 'STDIN: '\n" +
+		"  cat\n" +
+		"} > " + quoteSH(recordPath) + "\n" +
+		"cat <<'EOF'\n" + scriptOut + "\nEOF\n" +
+		"exit " + itoa(exitCode) + "\n"
+	if err := os.WriteFile(bin, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return bin, recordPath
+}
+
+func quoteSH(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"
+}
+
+func itoa(n int) string {
+	b, _ := json.Marshal(n)
+	return string(b)
+}
+
+func TestChatPlainTextAndSecurityFlags(t *testing.T) {
+	out := `{"event":"init","conversation_id":"c1"}
+{"event":"result","result":{"conversation_id":"c1","status":"SUCCESS","response":"All systems green.\n"}}`
+	bin, rec := writeFakeAgy(t, out, 0)
+
+	c := NewClient(Options{
+		Bin:          bin,
+		Model:        "gemini-4-hydrogen-low",
+		Effort:       "low",
+		GeminiAPIKey: "secret-key",
+		WorkDir:      t.TempDir(),
+		Timeout:      10 * time.Second,
+	})
+	msg, err := c.Chat(context.Background(), []Message{
+		{Role: RoleSystem, Content: "Be brief."},
+		{Role: RoleUser, Content: "Status?"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg.Role != RoleAssistant || msg.Content != "All systems green." {
+		t.Fatalf("got %+v", msg)
+	}
+	raw, err := os.ReadFile(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(raw)
+	for _, want := range []string{
+		"--input-format stream-json",
+		"--output-format stream-json",
+		"--disable-slash-commands",
+		"--model gemini-4-hydrogen-low",
+		"--effort low",
+		`"toolPermission":"strict"`,
+		`"command(*)"`,
+		`"modelProvider":"gemini"`,
+		"GEMINI_API_KEY=secret-key",
+		"Status?",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in invocation record:\n%s", want, got)
+		}
+	}
+}
+
+func TestChatToolCallsStructuredOutput(t *testing.T) {
+	out := `{"event":"result","result":{"status":"SUCCESS","response":"ignored dup","structured_output":{"content":"","tool_calls":[{"name":"service_status","arguments":"{}"},{"name":"recent_alerts","arguments":{"n":5}}]}}}`
+	bin, rec := writeFakeAgy(t, out, 0)
+
+	c := NewClient(Options{Bin: bin})
+	msg, err := c.Chat(context.Background(), []Message{
+		{Role: RoleUser, Content: "Check status"},
+	}, []Tool{
+		{Type: "function", Function: FunctionDef{Name: "service_status", Description: "Status"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msg.ToolCalls) != 2 {
+		t.Fatalf("tool calls = %+v", msg.ToolCalls)
+	}
+	if msg.ToolCalls[0].ID != "call-1" || msg.ToolCalls[0].Function.Name != "service_status" || msg.ToolCalls[0].Function.Arguments != "{}" {
+		t.Errorf("tc[0] = %+v", msg.ToolCalls[0])
+	}
+	if msg.ToolCalls[1].ID != "call-2" || msg.ToolCalls[1].Function.Name != "recent_alerts" || msg.ToolCalls[1].Function.Arguments != `{"n":5}` {
+		t.Errorf("tc[1] = %+v", msg.ToolCalls[1])
+	}
+	raw, _ := os.ReadFile(rec)
+	if !strings.Contains(string(raw), "--json-schema") || !strings.Contains(string(raw), "service_status") {
+		t.Errorf("expected --json-schema and tool list in record:\n%s", string(raw))
+	}
+}
+
+func TestChatJSON(t *testing.T) {
+	out := `{"event":"result","result":{"status":"SUCCESS","structured_output":{"flag":true,"severity":"high","reason":"harassment"}}}`
+	bin, _ := writeFakeAgy(t, out, 0)
+	c := NewClient(Options{Bin: bin})
+	var got struct {
+		Flag     bool   `json:"flag"`
+		Severity string `json:"severity"`
+		Reason   string `json:"reason"`
+	}
+	err := c.ChatJSON(context.Background(), []Message{{Role: RoleUser, Content: "check"}}, map[string]any{"type": "object"}, &got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Flag || got.Severity != "high" || got.Reason != "harassment" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestChatErrorStatus(t *testing.T) {
+	out := `{"event":"result","result":{"status":"ERROR","error":"authentication required"}}`
+	bin, _ := writeFakeAgy(t, out, 1)
+	c := NewClient(Options{Bin: bin})
+	_, err := c.Chat(context.Background(), []Message{{Role: RoleUser, Content: "hi"}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "authentication required") {
+		t.Fatalf("got err = %v", err)
+	}
+}
+
+func TestWithModelAndEqualProfile(t *testing.T) {
+	base := NewClient(Options{Bin: "agy", Model: "gemini-4-carbon-medium"})
+	fast := base.WithModel("gemini-4-hydrogen-low", "low")
+	strong := base.WithModel("gemini-4-neon-high", "high")
+	if base.EqualProfile(fast) || fast.EqualProfile(strong) {
+		t.Fatalf("profiles should differ: %s / %s / %s", base.ModelName(), fast.ModelName(), strong.ModelName())
+	}
+	same := fast.WithModel("", "")
+	if !fast.EqualProfile(same) {
+		t.Fatalf("expected equal profile: %s vs %s", fast.ModelName(), same.ModelName())
+	}
+	if def := NewClient(Options{}).ModelName(); def != "default" {
+		t.Fatalf("default ModelName = %q", def)
+	}
+}

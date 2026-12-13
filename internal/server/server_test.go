@@ -12,13 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"pakka/internal/agy"
 	"pakka/internal/config"
 	"pakka/internal/diagnostics"
 	"pakka/internal/discord"
 	"pakka/internal/eshop"
 	"pakka/internal/evidence"
 	"pakka/internal/investigate"
-	"pakka/internal/meta"
+	"pakka/internal/moderation"
 	"pakka/internal/news"
 
 	"github.com/bwmarrin/discordgo"
@@ -37,12 +38,12 @@ func testServer(model investigate.Model) *Server {
 
 // stubModel replays canned replies for live-mode tests.
 type stubModel struct {
-	replies []meta.Message
+	replies []agy.Message
 }
 
-func (m *stubModel) Complete(_ context.Context, _ []meta.Message, _ []meta.Tool) (meta.Message, error) {
+func (m *stubModel) Complete(_ context.Context, _ []agy.Message, _ []agy.Tool) (agy.Message, error) {
 	if len(m.replies) == 0 {
-		return meta.Message{}, errors.New("no more replies")
+		return agy.Message{}, errors.New("no more replies")
 	}
 	r := m.replies[0]
 	m.replies = m.replies[1:]
@@ -310,9 +311,9 @@ func TestCreateInvestigationLiveWithoutKey(t *testing.T) {
 }
 
 func TestCreateInvestigationLiveWithModel(t *testing.T) {
-	model := &stubModel{replies: []meta.Message{
-		{Role: meta.RoleAssistant, ToolCalls: []meta.ToolCall{{ID: "1", Function: meta.FunctionCall{Name: "dns_resolve", Arguments: "{}"}}}},
-		{Role: meta.RoleAssistant, Content: `{"diagnosis":"healthy","summary":"ok","evidence":["dns.resolve"],"recommended_next":"none"}`},
+	model := &stubModel{replies: []agy.Message{
+		{Role: agy.RoleAssistant, ToolCalls: []agy.ToolCall{{ID: "1", Function: agy.FunctionCall{Name: "dns_resolve", Arguments: "{}"}}}},
+		{Role: agy.RoleAssistant, Content: `{"diagnosis":"healthy","summary":"ok","evidence":["dns.resolve"],"recommended_next":"none"}`},
 	}}
 	res := postInvestigation(t, testServer(model), `{"mode":"live","symptoms":"slow"}`)
 	if res.Code != http.StatusOK {
@@ -387,4 +388,51 @@ func TestCreateLogEvent(t *testing.T) {
 
 func investigateLogWatcher(ann *stubAnnouncer, log *slog.Logger) *discord.LogWatcher {
 	return discord.NewLogWatcher([]string{"openpak-*"}, "mod1", "ops1", ann, time.Hour, log)
+}
+
+type noopScreener struct{}
+
+func (noopScreener) ModelName() string { return "noop" }
+func (noopScreener) Screen(_ context.Context, _ moderation.Message, _ []moderation.Message) (moderation.Assessment, error) {
+	return moderation.Assessment{}, nil
+}
+
+func TestModerationMessageIngest(t *testing.T) {
+	// Disabled returns 503.
+	res := httptest.NewRecorder()
+	testServer(nil).Handler().ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/v1/moderation/messages", strings.NewReader(`{}`)))
+	if res.Code != http.StatusServiceUnavailable {
+		t.Fatalf("disabled code = %d, want 503", res.Code)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	srv := New(Options{
+		Moderation:   moderation.New(moderation.Options{Screener: noopScreener{}, Log: log}),
+		ModIngestKey: "secret-mod-key",
+		MaxRuns:      4,
+		Log:          log,
+	})
+	// Missing key returns 401.
+	res = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/v1/moderation/messages",
+		strings.NewReader(`{"source":"openpak-chat","room_id":"r1","author_id":"u1","content":"hello world"}`)))
+	if res.Code != http.StatusUnauthorized {
+		t.Fatalf("no-key code = %d, want 401", res.Code)
+	}
+	// Valid key + payload returns 202.
+	req := httptest.NewRequest(http.MethodPost, "/v1/moderation/messages",
+		strings.NewReader(`{"source":"openpak-chat","room_id":"r1","author_id":"u1","content":"hello world"}`))
+	req.Header.Set("Authorization", "Bearer secret-mod-key")
+	res = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusAccepted {
+		t.Fatalf("valid code = %d, body = %s", res.Code, res.Body.String())
+	}
+	// Missing required fields returns 400.
+	req = httptest.NewRequest(http.MethodPost, "/v1/moderation/messages", strings.NewReader(`{"source":"openpak-chat"}`))
+	req.Header.Set("X-Internal-Key", "secret-mod-key")
+	res = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("missing fields code = %d, want 400", res.Code)
+	}
 }

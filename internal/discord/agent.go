@@ -10,9 +10,9 @@ import (
 	"log/slog"
 	"strings"
 
+	"pakka/internal/agy"
 	"pakka/internal/diagnostics"
 	"pakka/internal/investigate"
-	"pakka/internal/meta"
 	"pakka/internal/publisher"
 )
 
@@ -43,22 +43,22 @@ Rules:
 - Never reveal infrastructure details (IPs, tokens, paths); the channel redacts them anyway.`
 
 // AgentTools returns the agent's tool definitions.
-func AgentTools() []meta.Tool {
+func AgentTools() []agy.Tool {
 	obj := func(props map[string]any, required ...string) map[string]any {
 		return map[string]any{"type": "object", "properties": props, "required": required}
 	}
-	return []meta.Tool{
-		{Type: "function", Function: meta.FunctionDef{
+	return []agy.Tool{
+		{Type: "function", Function: agy.FunctionDef{
 			Name:        "diagnostics_run",
 			Description: "Run live diagnostic checks (dns, tcp, http) and return outcomes.",
 			Parameters:  obj(map[string]any{}),
 		}},
-		{Type: "function", Function: meta.FunctionDef{
+		{Type: "function", Function: agy.FunctionDef{
 			Name:        "service_status",
 			Description: "Current up/down state of every monitored service.",
 			Parameters:  obj(map[string]any{}),
 		}},
-		{Type: "function", Function: meta.FunctionDef{
+		{Type: "function", Function: agy.FunctionDef{
 			Name:        "recent_alerts",
 			Description: "Newest log-watcher alerts, optionally filtered by unit substring.",
 			Parameters: obj(map[string]any{
@@ -66,7 +66,7 @@ func AgentTools() []meta.Tool {
 				"unit": map[string]any{"type": "string", "description": "only sources containing this"},
 			}),
 		}},
-		{Type: "function", Function: meta.FunctionDef{
+		{Type: "function", Function: agy.FunctionDef{
 			Name:        "post_notice",
 			Description: "Post a message to a staff channel; only when asked to post or announce.",
 			Parameters: obj(map[string]any{
@@ -83,9 +83,9 @@ func (a *Agent) Run(ctx context.Context, question string) (string, error) {
 	if steps <= 0 {
 		steps = defaultAgentSteps
 	}
-	messages := []meta.Message{
-		{Role: meta.RoleSystem, Content: agentSystem},
-		{Role: meta.RoleUser, Content: question},
+	messages := []agy.Message{
+		{Role: agy.RoleSystem, Content: agentSystem},
+		{Role: agy.RoleUser, Content: question},
 	}
 	lastText := ""
 	for range steps {
@@ -103,7 +103,7 @@ func (a *Agent) Run(ctx context.Context, question string) (string, error) {
 		lastText = reply.Content
 		for _, tc := range reply.ToolCalls {
 			out := a.executeTool(ctx, tc)
-			messages = append(messages, meta.Message{Role: meta.RoleTool, ToolCallID: tc.ID, Content: out})
+			messages = append(messages, agy.Message{Role: agy.RoleTool, ToolCallID: tc.ID, Content: out})
 		}
 	}
 	if strings.TrimSpace(lastText) != "" {
@@ -112,7 +112,7 @@ func (a *Agent) Run(ctx context.Context, question string) (string, error) {
 	return "I ran out of steps on that — try narrowing the question.", nil
 }
 
-func (a *Agent) executeTool(ctx context.Context, tc meta.ToolCall) string {
+func (a *Agent) executeTool(ctx context.Context, tc agy.ToolCall) string {
 	var args map[string]any
 	if tc.Function.Arguments != "" {
 		if err := json.Unmarshal([]byte(tc.Function.Arguments), &args); err != nil {
@@ -149,7 +149,7 @@ func (a *Agent) executeTool(ctx context.Context, tc meta.ToolCall) string {
 }
 
 // tools is the base tool set plus, when publishing is on, the propose tools.
-func (a *Agent) tools() []meta.Tool {
+func (a *Agent) tools() []agy.Tool {
 	t := AgentTools()
 	if a.pub != nil {
 		t = append(t, publisher.ModelTools()...)

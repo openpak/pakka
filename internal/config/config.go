@@ -26,12 +26,49 @@ type Config struct {
 	CheckTimeout time.Duration
 	// MaxRuns bounds concurrent diagnostic runs.
 	MaxRuns int
-	// MetaAPIKey is the Meta Model API credential, server-side only.
-	MetaAPIKey string
-	// MetaAPIBase overrides the Meta Model API base URL.
-	MetaAPIBase string
-	// MetaModel selects the investigation model.
-	MetaModel string
+	// AgyEnabled turns on the agy CLI model backend. Defaults to true when any
+	// model/provider/key override is configured; explicit PAKKA_AGY_ENABLED
+	// always wins.
+	AgyEnabled bool
+	// AgyBin is the agy executable name or path (default "agy").
+	AgyBin string
+	// AgyModel is the default --model slug (empty = agy's configured default).
+	AgyModel string
+	// AgyEffort is the default --effort level (empty = agy's default).
+	AgyEffort string
+	// AgyMonitorModel and AgyMonitorEffort pin a lightweight/fast model for
+	// high-volume monitoring and classification (chat moderation screening,
+	// support channel routing). Empty inherits AgyModel / AgyEffort.
+	AgyMonitorModel  string
+	AgyMonitorEffort string
+	// AgyDecisionModel and AgyDecisionEffort pin a stronger model for
+	// reasoning and decision making (investigations, moderator agent,
+	// second-pass moderation confirmation). Empty inherits AgyModel / AgyEffort.
+	AgyDecisionModel  string
+	AgyDecisionEffort string
+	// AgyProvider optionally sets agy's modelProvider (e.g. "gemini").
+	AgyProvider string
+	// AgyGeminiAPIKey optionally sets GEMINI_API_KEY for agy (server-side only).
+	AgyGeminiAPIKey string
+	// AgyWorkDir is an empty directory used as cmd.Dir for agy subprocesses.
+	AgyWorkDir string
+	// AgyTimeout bounds a single agy invocation (default 120s).
+	AgyTimeout time.Duration
+	// ModMonitorEnabled enables chat conversation monitoring and moderation
+	// flagging across Discord, player chat, and /v1/moderation/messages.
+	ModMonitorEnabled bool
+	// ModReviewChannel receives flagged chat cases with moderator action buttons
+	// (defaults to LogModChannel).
+	ModReviewChannel string
+	// ModChannels optionally restricts which Discord channel IDs are monitored
+	// (empty = all non-staff channels in allowed guilds).
+	ModChannels []string
+	// ModCooldown suppresses repeat moderation flags per (source, room, author).
+	ModCooldown time.Duration
+	// ModMinSeverity filters flags below this level (low|medium|high).
+	ModMinSeverity string
+	// ModIngestKey optionally secures POST /v1/moderation/messages.
+	ModIngestKey string
 	// InvestigateSteps bounds model turns per investigation.
 	InvestigateSteps int
 	// DiscordToken is the bot token, server-side only.
@@ -65,6 +102,20 @@ type Config struct {
 	SupportConnectionChannel string
 	// SupportBugChannel scopes bug reports.
 	SupportBugChannel string
+	// DiscordTicketsForum is the staff-only Discord Forum channel where every
+	// website, app, and Discord support ticket becomes one post (empty = disabled).
+	DiscordTicketsForum string
+	// DiscordTicketPanelChannel is the default public channel for the
+	// "Open a Support Ticket" button panel.
+	DiscordTicketPanelChannel string
+	// TicketsWebsiteURL and TicketsWebsiteKey reach website's /internal/tickets/*
+	// endpoints (defaulting to PAKKA_DISCORD_GATE_URL / PAKKA_DISCORD_GATE_KEY).
+	TicketsWebsiteURL string
+	TicketsWebsiteKey string
+	// TicketsPublicURL is the public website origin used for /admin/tickets links.
+	TicketsPublicURL string
+	// TicketsIngestKey secures POST /v1/tickets/events (defaults to TicketsWebsiteKey).
+	TicketsIngestKey string
 	// LogModChannel receives moderation signals (empty = disabled).
 	LogModChannel string
 	// LogOpsChannel receives service errors/warnings (empty = disabled).
@@ -158,59 +209,96 @@ func getenvFirst(def string, keys ...string) string {
 // present (plain environment variables take precedence).
 func Load() Config {
 	loadDotEnv(".")
+	agyModel := strings.TrimSpace(os.Getenv("PAKKA_AGY_MODEL"))
+	agyEffort := strings.TrimSpace(os.Getenv("PAKKA_AGY_EFFORT"))
+	agyMonitorModel := getenv("PAKKA_AGY_MONITOR_MODEL", agyModel)
+	agyMonitorEffort := getenv("PAKKA_AGY_MONITOR_EFFORT", agyEffort)
+	agyDecisionModel := getenv("PAKKA_AGY_DECISION_MODEL", agyModel)
+	agyDecisionEffort := getenv("PAKKA_AGY_DECISION_EFFORT", agyEffort)
+	agyProvider := strings.TrimSpace(os.Getenv("PAKKA_AGY_PROVIDER"))
+	agyGeminiKey := strings.TrimSpace(os.Getenv("PAKKA_AGY_GEMINI_API_KEY"))
+	agyDefaultEnabled := agyModel != "" || agyMonitorModel != "" || agyDecisionModel != "" || agyProvider != "" || agyGeminiKey != ""
+	agyEnabled := getenvBool("PAKKA_AGY_ENABLED", agyDefaultEnabled)
+	logModChannel := os.Getenv("PAKKA_DISCORD_MODLOG_CHANNEL")
+	modReviewChannel := getenv("PAKKA_DISCORD_MOD_REVIEW_CHANNEL", logModChannel)
+	modMonitorDefault := agyEnabled && modReviewChannel != ""
+	ticketsWebsiteURL := getenvFirst("http://openpak-website:20010", "PAKKA_TICKETS_WEBSITE_URL", "PAKKA_DISCORD_GATE_URL")
+	ticketsWebsiteKey := strings.TrimSpace(getenvFirst("", "PAKKA_TICKETS_WEBSITE_KEY", "PAKKA_DISCORD_GATE_KEY"))
+	ticketsIngestKey := strings.TrimSpace(getenvFirst(ticketsWebsiteKey, "PAKKA_TICKETS_INGEST_KEY"))
 	return Config{
-		Addr:                     getenv("PAKKA_ADDR", "127.0.0.1:24800"),
-		DNSHost:                  getenv("PAKKA_DNS_HOST", "localhost"),
-		TCPAddr:                  os.Getenv("PAKKA_TCP_ADDR"),
-		HealthURL:                os.Getenv("PAKKA_HEALTH_URL"),
-		CheckTimeout:             getenvDuration("PAKKA_CHECK_TIMEOUT", 5*time.Second),
-		MaxRuns:                  getenvInt("PAKKA_MAX_RUNS", 4),
-		MetaAPIKey:               getenvFirst("", "PAKKA_META_API_KEY", "META_API_KEY"),
-		MetaAPIBase:              getenvFirst("https://api.meta.ai/v1", "PAKKA_META_API_BASE", "META_API_BASE"),
-		MetaModel:                getenv("PAKKA_META_MODEL", "muse-spark-1.3-contributor"),
-		InvestigateSteps:         getenvInt("PAKKA_INVESTIGATE_STEPS", 5),
-		DiscordToken:             os.Getenv("PAKKA_DISCORD_TOKEN"),
-		DiscordGuilds:            splitCSV(os.Getenv("PAKKA_DISCORD_GUILDS")),
-		DiscordPrefix:            getenv("PAKKA_DISCORD_PREFIX", "!pakka"),
-		DiscordGateway:           getenvBool("PAKKA_DISCORD_GATEWAY", true),
-		DiscordChannels:          splitCSV(os.Getenv("PAKKA_DISCORD_CHANNELS")),
-		DiscordOpsChannels:       splitCSV(os.Getenv("PAKKA_DISCORD_OPS_CHANNELS")),
-		DiscordModRoles:          splitCSV(os.Getenv("PAKKA_DISCORD_MOD_ROLES")),
-		DiscordStatusChannel:     os.Getenv("PAKKA_DISCORD_STATUS_CHANNEL"),
-		DiscordWelcomeChannel:    os.Getenv("PAKKA_DISCORD_WELCOME_CHANNEL"),
-		DiscordWelcomeInterval:   getenvDuration("PAKKA_DISCORD_WELCOME_INTERVAL", 15*time.Minute),
-		StatusTargetsRaw:         os.Getenv("PAKKA_STATUS_TARGETS"),
-		StatusInterval:           getenvDuration("PAKKA_STATUS_INTERVAL", time.Minute),
-		SupportSetupChannel:      os.Getenv("PAKKA_DISCORD_SETUP_CHANNEL"),
-		SupportConnectionChannel: os.Getenv("PAKKA_DISCORD_CONNECTION_CHANNEL"),
-		SupportBugChannel:        os.Getenv("PAKKA_DISCORD_BUG_CHANNEL"),
-		LogModChannel:            os.Getenv("PAKKA_DISCORD_MODLOG_CHANNEL"),
-		LogOpsChannel:            os.Getenv("PAKKA_DISCORD_OPS_ALERTS_CHANNEL"),
-		LogWatchUnits:            splitCSVDefault(os.Getenv("PAKKA_LOG_WATCH_UNITS"), "openpak-*"),
-		EshopAPIBase:             os.Getenv("PAKKA_ESHOP_API_BASE"),
-		EshopInternalKey:         os.Getenv("PAKKA_ESHOP_INTERNAL_KEY"),
-		EshopSources:             os.Getenv("PAKKA_ESHOP_SOURCES"),
-		EshopInterval:            getenvDuration("PAKKA_ESHOP_INTERVAL", time.Hour),
-		GitHubToken:              getenvFirst("", "PAKKA_GITHUB_TOKEN", "GITHUB_TOKEN"),
-		EshopSyncCommand:         os.Getenv("PAKKA_ESHOP_SYNC_COMMAND"),
-		EshopSyncTimeout:         getenvDuration("PAKKA_ESHOP_SYNC_TIMEOUT", 2*time.Hour),
-		EshopSyncCooldown:        getenvDuration("PAKKA_ESHOP_SYNC_COOLDOWN", 6*time.Hour),
-		AlertsChannel:            os.Getenv("PAKKA_DISCORD_ALERTS_CHANNEL"),
-		EshopAnnounceChannel:     os.Getenv("PAKKA_DISCORD_ANNOUNCE_CHANNEL"),
-		EshopDigestInterval:      getenvDuration("PAKKA_ESHOP_DIGEST_INTERVAL", 168*time.Hour),
-		EshopBrokenAfter:         getenvDuration("PAKKA_ESHOP_BROKEN_AFTER", 168*time.Hour),
-		ShopConsoles:             getenv("PAKKA_SHOP_CONSOLES", "switch"),
-		ShopCoreURL:              os.Getenv("PAKKA_SHOP_CORE_URL"),
-		ShopCoreKey:              os.Getenv("PAKKA_SHOP_CORE_KEY"),
-		StateDir:                 os.Getenv("PAKKA_STATE_DIR"),
-		MatchmakingChannel:       os.Getenv("PAKKA_DISCORD_MATCHMAKING_CHANNEL"),
-		MatchmakingMaxAge:        getenvDuration("PAKKA_MATCHMAKING_MAX_AGE", 24*time.Hour),
-		StatusDownAfter:          getenvInt("PAKKA_STATUS_DOWN_AFTER", 3),
-		StatusDependsRaw:         os.Getenv("PAKKA_STATUS_DEPENDS"),
-		NewsAdminBase:            getenv("PAKKA_NEWS_ADMIN_BASE", "http://openpak-news-experiment:20043"),
-		NewsAdminKey:             os.Getenv("PAKKA_NEWS_ADMIN_KEY"),
-		ReleaseWatch:             os.Getenv("PAKKA_RELEASE_WATCH"),
-		ReleaseStaleAfter:        getenvDuration("PAKKA_RELEASE_STALE_AFTER", 72*time.Hour),
+		Addr:                      getenv("PAKKA_ADDR", "127.0.0.1:24800"),
+		DNSHost:                   getenv("PAKKA_DNS_HOST", "localhost"),
+		TCPAddr:                   os.Getenv("PAKKA_TCP_ADDR"),
+		HealthURL:                 os.Getenv("PAKKA_HEALTH_URL"),
+		CheckTimeout:              getenvDuration("PAKKA_CHECK_TIMEOUT", 5*time.Second),
+		MaxRuns:                   getenvInt("PAKKA_MAX_RUNS", 4),
+		AgyEnabled:                agyEnabled,
+		AgyBin:                    getenv("PAKKA_AGY_BIN", "agy"),
+		AgyModel:                  agyModel,
+		AgyEffort:                 agyEffort,
+		AgyMonitorModel:           agyMonitorModel,
+		AgyMonitorEffort:          agyMonitorEffort,
+		AgyDecisionModel:          agyDecisionModel,
+		AgyDecisionEffort:         agyDecisionEffort,
+		AgyProvider:               agyProvider,
+		AgyGeminiAPIKey:           agyGeminiKey,
+		AgyWorkDir:                strings.TrimSpace(os.Getenv("PAKKA_AGY_WORKDIR")),
+		AgyTimeout:                getenvDuration("PAKKA_AGY_TIMEOUT", 120*time.Second),
+		ModMonitorEnabled:         getenvBool("PAKKA_MOD_MONITOR", modMonitorDefault),
+		ModReviewChannel:          modReviewChannel,
+		ModChannels:               splitCSV(os.Getenv("PAKKA_MOD_CHANNELS")),
+		ModCooldown:               getenvDuration("PAKKA_MOD_COOLDOWN", 5*time.Minute),
+		ModMinSeverity:            strings.ToLower(getenv("PAKKA_MOD_MIN_SEVERITY", "low")),
+		ModIngestKey:              strings.TrimSpace(os.Getenv("PAKKA_MOD_INGEST_KEY")),
+		InvestigateSteps:          getenvInt("PAKKA_INVESTIGATE_STEPS", 5),
+		DiscordToken:              os.Getenv("PAKKA_DISCORD_TOKEN"),
+		DiscordGuilds:             splitCSV(os.Getenv("PAKKA_DISCORD_GUILDS")),
+		DiscordPrefix:             getenv("PAKKA_DISCORD_PREFIX", "!pakka"),
+		DiscordGateway:            getenvBool("PAKKA_DISCORD_GATEWAY", true),
+		DiscordChannels:           splitCSV(os.Getenv("PAKKA_DISCORD_CHANNELS")),
+		DiscordOpsChannels:        splitCSV(os.Getenv("PAKKA_DISCORD_OPS_CHANNELS")),
+		DiscordModRoles:           splitCSV(os.Getenv("PAKKA_DISCORD_MOD_ROLES")),
+		DiscordStatusChannel:      os.Getenv("PAKKA_DISCORD_STATUS_CHANNEL"),
+		DiscordWelcomeChannel:     os.Getenv("PAKKA_DISCORD_WELCOME_CHANNEL"),
+		DiscordWelcomeInterval:    getenvDuration("PAKKA_DISCORD_WELCOME_INTERVAL", 15*time.Minute),
+		StatusTargetsRaw:          os.Getenv("PAKKA_STATUS_TARGETS"),
+		StatusInterval:            getenvDuration("PAKKA_STATUS_INTERVAL", time.Minute),
+		SupportSetupChannel:       os.Getenv("PAKKA_DISCORD_SETUP_CHANNEL"),
+		SupportConnectionChannel:  os.Getenv("PAKKA_DISCORD_CONNECTION_CHANNEL"),
+		SupportBugChannel:         os.Getenv("PAKKA_DISCORD_BUG_CHANNEL"),
+		DiscordTicketsForum:       strings.TrimSpace(os.Getenv("PAKKA_DISCORD_TICKETS_FORUM")),
+		DiscordTicketPanelChannel: strings.TrimSpace(os.Getenv("PAKKA_DISCORD_TICKET_PANEL_CHANNEL")),
+		TicketsWebsiteURL:         ticketsWebsiteURL,
+		TicketsWebsiteKey:         ticketsWebsiteKey,
+		TicketsPublicURL:          getenv("PAKKA_TICKETS_PUBLIC_URL", "https://openpak.org"),
+		TicketsIngestKey:          ticketsIngestKey,
+		LogModChannel:             logModChannel,
+		LogOpsChannel:             os.Getenv("PAKKA_DISCORD_OPS_ALERTS_CHANNEL"),
+		LogWatchUnits:             splitCSVDefault(os.Getenv("PAKKA_LOG_WATCH_UNITS"), "openpak-*"),
+		EshopAPIBase:              os.Getenv("PAKKA_ESHOP_API_BASE"),
+		EshopInternalKey:          os.Getenv("PAKKA_ESHOP_INTERNAL_KEY"),
+		EshopSources:              os.Getenv("PAKKA_ESHOP_SOURCES"),
+		EshopInterval:             getenvDuration("PAKKA_ESHOP_INTERVAL", time.Hour),
+		GitHubToken:               getenvFirst("", "PAKKA_GITHUB_TOKEN", "GITHUB_TOKEN"),
+		EshopSyncCommand:          os.Getenv("PAKKA_ESHOP_SYNC_COMMAND"),
+		EshopSyncTimeout:          getenvDuration("PAKKA_ESHOP_SYNC_TIMEOUT", 2*time.Hour),
+		EshopSyncCooldown:         getenvDuration("PAKKA_ESHOP_SYNC_COOLDOWN", 6*time.Hour),
+		AlertsChannel:             os.Getenv("PAKKA_DISCORD_ALERTS_CHANNEL"),
+		EshopAnnounceChannel:      os.Getenv("PAKKA_DISCORD_ANNOUNCE_CHANNEL"),
+		EshopDigestInterval:       getenvDuration("PAKKA_ESHOP_DIGEST_INTERVAL", 168*time.Hour),
+		EshopBrokenAfter:          getenvDuration("PAKKA_ESHOP_BROKEN_AFTER", 168*time.Hour),
+		ShopConsoles:              getenv("PAKKA_SHOP_CONSOLES", "switch"),
+		ShopCoreURL:               os.Getenv("PAKKA_SHOP_CORE_URL"),
+		ShopCoreKey:               os.Getenv("PAKKA_SHOP_CORE_KEY"),
+		StateDir:                  os.Getenv("PAKKA_STATE_DIR"),
+		MatchmakingChannel:        os.Getenv("PAKKA_DISCORD_MATCHMAKING_CHANNEL"),
+		MatchmakingMaxAge:         getenvDuration("PAKKA_MATCHMAKING_MAX_AGE", 24*time.Hour),
+		StatusDownAfter:           getenvInt("PAKKA_STATUS_DOWN_AFTER", 3),
+		StatusDependsRaw:          os.Getenv("PAKKA_STATUS_DEPENDS"),
+		NewsAdminBase:             getenv("PAKKA_NEWS_ADMIN_BASE", "http://openpak-news-experiment:20043"),
+		NewsAdminKey:              os.Getenv("PAKKA_NEWS_ADMIN_KEY"),
+		ReleaseWatch:              os.Getenv("PAKKA_RELEASE_WATCH"),
+		ReleaseStaleAfter:         getenvDuration("PAKKA_RELEASE_STALE_AFTER", 72*time.Hour),
 	}
 }
 

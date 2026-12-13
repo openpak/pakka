@@ -3,7 +3,7 @@
 // A Discord identity is not an OpenPak account until the person linked it on
 // openpak.org (Account > Linked platforms). The gate asks the website's
 // internal lookup (GET /internal/discord/{discord_id}) and applies the same
-// rules as the web: the Meta data-use notice must be accepted, child accounts
+// rules as the web: the Pakka data-use notice must be accepted, child accounts
 // are never answered, and anything that cannot be verified is refused. It
 // fails closed on every error, malformed answer and missing field.
 //
@@ -36,7 +36,7 @@ const (
 	NotLinked
 	// Child: the account is supervised or under 18 (or its age is unknown).
 	Child
-	// NoticeRequired: linked adult who has not accepted the Meta data-use notice.
+	// NoticeRequired: linked adult who has not accepted the data-use notice.
 	NoticeRequired
 	// Allowed: may use Pakka. Decision.AccountID is set.
 	Allowed
@@ -182,9 +182,9 @@ func envOr(k, def string) string {
 	return def
 }
 
-// NoticeText is the Meta data-use notice shown before the first answer. The
+// NoticeText is the data-use notice shown before the first answer. The
 // website's copy is authoritative; keep the substance the same.
-const NoticeText = "Pakka runs on a Meta model. What you write to Pakka may be used by Meta to train and improve its models. " +
+const NoticeText = "Pakka runs on AI models through Google Antigravity CLI (agy). What you write to Pakka is sent to Google to generate replies and is handled under Google Antigravity's terms and Google's privacy policy. " +
 	"OpenPak does not train on your chats. Do not share passwords or personal details."
 
 // Check decides for one Discord user. A nil Gate, a nil Lookup, a bad id or

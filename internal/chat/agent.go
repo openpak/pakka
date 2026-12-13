@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
+	"pakka/internal/agy"
 	"pakka/internal/discord"
 	"pakka/internal/investigate"
-	"pakka/internal/meta"
 )
 
 const maxSteps = 5
@@ -33,17 +33,17 @@ What you must not do:
 Keep answers short; use plain text with short lists when helpful. Say plainly when you don't know.`
 
 // tools are the model-visible definitions. None takes an account argument.
-func tools() []meta.Tool {
+func tools() []agy.Tool {
 	obj := func(props map[string]any, req ...string) map[string]any {
 		if req == nil {
 			req = []string{} // the API rejects "required": null
 		}
 		return map[string]any{"type": "object", "properties": props, "required": req}
 	}
-	def := func(name, desc string, params map[string]any) meta.Tool {
-		return meta.Tool{Type: "function", Function: meta.FunctionDef{Name: name, Description: desc, Parameters: params}}
+	def := func(name, desc string, params map[string]any) agy.Tool {
+		return agy.Tool{Type: "function", Function: agy.FunctionDef{Name: name, Description: desc, Parameters: params}}
 	}
-	return []meta.Tool{
+	return []agy.Tool{
 		def("docs_search", "Search the OpenPak documentation for help and how-to answers.", obj(map[string]any{
 			"query": map[string]any{"type": "string", "description": "a few keywords"}}, "query")),
 		def("service_status", "Current status of OpenPak services.", obj(map[string]any{})),
@@ -79,12 +79,12 @@ type Event struct {
 // Reply produces the assistant text for history (which ends with the new
 // user message). onTool is called as each tool starts.
 func (a *Agent) Reply(ctx context.Context, sc Scope, history []Message, onTool func(string)) (string, error) {
-	msgs := []meta.Message{{Role: meta.RoleSystem, Content: systemPrompt}}
+	msgs := []agy.Message{{Role: agy.RoleSystem, Content: systemPrompt}}
 	if len(history) > historyTurns {
 		history = history[len(history)-historyTurns:]
 	}
 	for _, m := range history {
-		msgs = append(msgs, meta.Message{Role: m.Role, Content: Sanitize(m.Text)})
+		msgs = append(msgs, agy.Message{Role: m.Role, Content: Sanitize(m.Text)})
 	}
 	last := ""
 	for range maxSteps {
@@ -104,7 +104,7 @@ func (a *Agent) Reply(ctx context.Context, sc Scope, history []Message, onTool f
 			if onTool != nil {
 				onTool(tc.Function.Name)
 			}
-			msgs = append(msgs, meta.Message{Role: meta.RoleTool, ToolCallID: tc.ID, Content: a.run(ctx, sc, tc)})
+			msgs = append(msgs, agy.Message{Role: agy.RoleTool, ToolCallID: tc.ID, Content: a.run(ctx, sc, tc)})
 		}
 	}
 	if strings.TrimSpace(last) != "" {
@@ -115,7 +115,7 @@ func (a *Agent) Reply(ctx context.Context, sc Scope, history []Message, onTool f
 
 // run executes one allowlisted tool for sc. Arguments are parsed only for the
 // fields each tool defines; an unknown tool does nothing.
-func (a *Agent) run(ctx context.Context, sc Scope, tc meta.ToolCall) string {
+func (a *Agent) run(ctx context.Context, sc Scope, tc agy.ToolCall) string {
 	var args map[string]any
 	if tc.Function.Arguments != "" {
 		if err := json.Unmarshal([]byte(tc.Function.Arguments), &args); err != nil {

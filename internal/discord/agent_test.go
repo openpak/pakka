@@ -8,30 +8,30 @@ import (
 	"testing"
 	"time"
 
+	"pakka/internal/agy"
 	"pakka/internal/config"
 	"pakka/internal/diagnostics"
-	"pakka/internal/meta"
 )
 
 // scriptModel replays canned assistant replies for agent tests.
 type scriptModel struct {
-	replies []meta.Message
+	replies []agy.Message
 	calls   int
 }
 
-func (m *scriptModel) Complete(_ context.Context, _ []meta.Message, _ []meta.Tool) (meta.Message, error) {
+func (m *scriptModel) Complete(_ context.Context, _ []agy.Message, _ []agy.Tool) (agy.Message, error) {
 	m.calls++
 	if len(m.replies) == 0 {
-		return meta.Message{Role: meta.RoleAssistant, Content: "done"}, nil
+		return agy.Message{Role: agy.RoleAssistant, Content: "done"}, nil
 	}
 	r := m.replies[0]
 	m.replies = m.replies[1:]
 	return r, nil
 }
 
-func toolReply(id, name, args string) meta.Message {
-	return meta.Message{Role: meta.RoleAssistant, ToolCalls: []meta.ToolCall{
-		{ID: id, Function: meta.FunctionCall{Name: name, Arguments: args}},
+func toolReply(id, name, args string) agy.Message {
+	return agy.Message{Role: agy.RoleAssistant, ToolCalls: []agy.ToolCall{
+		{ID: id, Function: agy.FunctionCall{Name: name, Arguments: args}},
 	}}
 }
 
@@ -62,7 +62,7 @@ func TestAgentToolsRegistered(t *testing.T) {
 }
 
 func TestAgentAnswersDirectly(t *testing.T) {
-	m := &scriptModel{replies: []meta.Message{{Role: meta.RoleAssistant, Content: "All quiet."}}}
+	m := &scriptModel{replies: []agy.Message{{Role: agy.RoleAssistant, Content: "All quiet."}}}
 	ag, _, _ := testAgent(m)
 	got, err := ag.Run(context.Background(), "anything up?")
 	if err != nil {
@@ -74,9 +74,9 @@ func TestAgentAnswersDirectly(t *testing.T) {
 }
 
 func TestAgentUsesStatusTool(t *testing.T) {
-	m := &scriptModel{replies: []meta.Message{
+	m := &scriptModel{replies: []agy.Message{
 		toolReply("c1", "service_status", `{}`),
-		{Role: meta.RoleAssistant, Content: "b is down, a is fine."},
+		{Role: agy.RoleAssistant, Content: "b is down, a is fine."},
 	}}
 	ag, _, _ := testAgent(m)
 	got, err := ag.Run(context.Background(), "service status?")
@@ -90,12 +90,12 @@ func TestAgentUsesStatusTool(t *testing.T) {
 
 func TestAgentToolStatus(t *testing.T) {
 	ag, _, _ := testAgent(&scriptModel{})
-	out := ag.executeTool(context.Background(), meta.ToolCall{Function: meta.FunctionCall{Name: "service_status"}})
+	out := ag.executeTool(context.Background(), agy.ToolCall{Function: agy.FunctionCall{Name: "service_status"}})
 	if !strings.Contains(out, "a: UP") || !strings.Contains(out, "b: DOWN") {
 		t.Errorf("status = %q", out)
 	}
 	ag.monitor = nil
-	if out := ag.executeTool(context.Background(), meta.ToolCall{Function: meta.FunctionCall{Name: "service_status"}}); !strings.Contains(out, "disabled") {
+	if out := ag.executeTool(context.Background(), agy.ToolCall{Function: agy.FunctionCall{Name: "service_status"}}); !strings.Contains(out, "disabled") {
 		t.Errorf("nil monitor = %q", out)
 	}
 }
@@ -104,23 +104,23 @@ func TestAgentToolAlerts(t *testing.T) {
 	ag, _, w := testAgent(&scriptModel{})
 	w.Handle([]byte(`{"MESSAGE":"connection refused","PRIORITY":"3","_SYSTEMD_UNIT":"openpak-x.service","_HOSTNAME":"h1"}`))
 	w.Handle([]byte(`{"MESSAGE":"player reported for spam","PRIORITY":"6","_SYSTEMD_UNIT":"openpak-y.service","_HOSTNAME":"h1"}`))
-	out := ag.executeTool(context.Background(), meta.ToolCall{Function: meta.FunctionCall{Name: "recent_alerts", Arguments: `{"n":5}`}})
+	out := ag.executeTool(context.Background(), agy.ToolCall{Function: agy.FunctionCall{Name: "recent_alerts", Arguments: `{"n":5}`}})
 	if !strings.Contains(out, "openpak-x.service") || !strings.Contains(out, "openpak-y.service") {
 		t.Errorf("alerts = %q", out)
 	}
-	out = ag.executeTool(context.Background(), meta.ToolCall{Function: meta.FunctionCall{Name: "recent_alerts", Arguments: `{"unit":"openpak-y"}`}})
+	out = ag.executeTool(context.Background(), agy.ToolCall{Function: agy.FunctionCall{Name: "recent_alerts", Arguments: `{"unit":"openpak-y"}`}})
 	if strings.Contains(out, "openpak-x.service") || !strings.Contains(out, "openpak-y.service") {
 		t.Errorf("filtered alerts = %q", out)
 	}
 	ag.watcher = nil
-	if out := ag.executeTool(context.Background(), meta.ToolCall{Function: meta.FunctionCall{Name: "recent_alerts"}}); !strings.Contains(out, "disabled") {
+	if out := ag.executeTool(context.Background(), agy.ToolCall{Function: agy.FunctionCall{Name: "recent_alerts"}}); !strings.Contains(out, "disabled") {
 		t.Errorf("nil watcher = %q", out)
 	}
 }
 
 func TestAgentToolDiagnostics(t *testing.T) {
 	ag, _, _ := testAgent(&scriptModel{})
-	out := ag.executeTool(context.Background(), meta.ToolCall{Function: meta.FunctionCall{Name: "diagnostics_run"}})
+	out := ag.executeTool(context.Background(), agy.ToolCall{Function: agy.FunctionCall{Name: "diagnostics_run"}})
 	if !strings.Contains(out, "dns.resolve") || !strings.Contains(out, "outcome") {
 		t.Errorf("diagnostics = %q", out)
 	}
@@ -133,11 +133,11 @@ func TestAgentToolPost(t *testing.T) {
 		posted = append(posted, channel+":"+message)
 		return nil
 	}
-	out := ag.executeTool(context.Background(), meta.ToolCall{Function: meta.FunctionCall{Name: "post_notice", Arguments: `{"channel":"ops","message":"heads up"}`}})
+	out := ag.executeTool(context.Background(), agy.ToolCall{Function: agy.FunctionCall{Name: "post_notice", Arguments: `{"channel":"ops","message":"heads up"}`}})
 	if !strings.Contains(out, `"posted":"ops"`) || len(posted) != 1 || posted[0] != "ops:heads up" {
 		t.Errorf("post = %q posted=%v", out, posted)
 	}
-	out = ag.executeTool(context.Background(), meta.ToolCall{Function: meta.FunctionCall{Name: "post_notice", Arguments: `{"channel":"random","message":"x"}`}})
+	out = ag.executeTool(context.Background(), agy.ToolCall{Function: agy.FunctionCall{Name: "post_notice", Arguments: `{"channel":"random","message":"x"}`}})
 	if !strings.Contains(out, "error") || len(posted) != 1 {
 		t.Errorf("bad channel should fail without posting: %q", out)
 	}
@@ -145,7 +145,7 @@ func TestAgentToolPost(t *testing.T) {
 
 func TestAgentUnknownTool(t *testing.T) {
 	ag, _, _ := testAgent(&scriptModel{})
-	out := ag.executeTool(context.Background(), meta.ToolCall{Function: meta.FunctionCall{Name: "nuke"}})
+	out := ag.executeTool(context.Background(), agy.ToolCall{Function: agy.FunctionCall{Name: "nuke"}})
 	if !strings.Contains(out, "unknown tool") {
 		t.Errorf("out = %q", out)
 	}
@@ -154,7 +154,7 @@ func TestAgentUnknownTool(t *testing.T) {
 func TestRunAgentMentionReplies(t *testing.T) {
 	b := testBot()
 	b.ownID = "999"
-	b.model = &scriptModel{replies: []meta.Message{{Role: meta.RoleAssistant, Content: "The ARMS server is up."}}}
+	b.model = &scriptModel{replies: []agy.Message{{Role: agy.RoleAssistant, Content: "The ARMS server is up."}}}
 	if posts := handle(t, b, incoming("<@999> is arms up?")); len(posts) != 1 || !strings.Contains(posts[0], "ARMS") {
 		t.Errorf("posts = %v", posts)
 	}
@@ -163,7 +163,7 @@ func TestRunAgentMentionReplies(t *testing.T) {
 func TestRunAgentReplyRedacted(t *testing.T) {
 	b := testBot()
 	b.ownID = "999"
-	b.model = &scriptModel{replies: []meta.Message{{Role: meta.RoleAssistant, Content: "dial 10.0.0.1 failed"}}}
+	b.model = &scriptModel{replies: []agy.Message{{Role: agy.RoleAssistant, Content: "dial 10.0.0.1 failed"}}}
 	posts := handle(t, b, incoming("<@999> what failed?"))
 	if len(posts) != 1 || strings.Contains(posts[0], "10.0.0.1") || !strings.Contains(posts[0], "[ip]") {
 		t.Errorf("posts = %v", posts)

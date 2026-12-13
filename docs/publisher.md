@@ -49,7 +49,7 @@ Tool scopes: `openverse:post`, `openverse:community`, `news:publish`, `boss:queu
 
 ## Configuration
 
-`PAKKA_OPENVERSE_URL`, `PAKKA_OPENVERSE_KEY` (the OpenVerse `PN_MIIVERSE_API_OFFICIAL_KEY`), `PAKKA_NEWS_ADMIN_BASE`, `PAKKA_NEWS_ADMIN_KEY`, `PAKKA_PUBLISH_ADMIN_KEY`, `PAKKA_PUBLISH_CATEGORIES`, `PAKKA_PUBLISH_KILL`, `PAKKA_PUBLISH_MIRROR_INTERVAL` (default 10m, 0 = off), `PAKKA_PUBLISH_HIGHLIGHTS_EVERY` (default 0 = manual only), `PAKKA_VERSE_URL`, `PAKKA_DATABASE_URL`, `PAKKA_PUBLISH_META_API_KEY` / `PAKKA_PUBLISH_META_MODEL` (the highlights writer's own model credentials; without any model the weekly draft is a plain count with community names). Without the OpenVerse URL and key the publisher is off. Run it on one host only.
+`PAKKA_OPENVERSE_URL`, `PAKKA_OPENVERSE_KEY` (the OpenVerse `PN_MIIVERSE_API_OFFICIAL_KEY`), `PAKKA_NEWS_ADMIN_BASE`, `PAKKA_NEWS_ADMIN_KEY`, `PAKKA_PUBLISH_ADMIN_KEY`, `PAKKA_PUBLISH_CATEGORIES`, `PAKKA_PUBLISH_KILL`, `PAKKA_PUBLISH_MIRROR_INTERVAL` (default 10m, 0 = off), `PAKKA_PUBLISH_HIGHLIGHTS_EVERY` (default 0 = manual only), `PAKKA_VERSE_URL`, `PAKKA_DATABASE_URL`, `PAKKA_PUBLISH_AGY_ENABLED` / `PAKKA_PUBLISH_AGY_MODEL` / `PAKKA_PUBLISH_AGY_EFFORT` (the highlights writer's own `agy` CLI model profile; without any model the weekly draft is a plain count with community names). Without the OpenVerse URL and key the publisher is off. Run it on one host only.
 
 ## Admin API
 

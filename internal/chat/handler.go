@@ -27,7 +27,16 @@ type Service struct {
 	agent    *Agent
 	sem      chan struct{}
 	busy     sync.Map // conversation id -> struct{}
+	onUser   func(accountID, convID, text string)
 	log      *slog.Logger
+}
+
+// SetModerationHook registers a non-blocking callback invoked with sanitized
+// player text whenever a player sends a chat message.
+func (s *Service) SetModerationHook(fn func(accountID, convID, text string)) {
+	if s != nil {
+		s.onUser = fn
+	}
 }
 
 // New builds the service. agent.Model nil means replies report unavailable.
@@ -272,6 +281,9 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 	if err := s.store.Append(rc.account, id, Message{Role: RoleUser, Text: text}); err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "conversation not found")
 		return
+	}
+	if s.onUser != nil {
+		s.onUser(rc.account, id, Sanitize(text))
 	}
 	conv, _ := s.store.Get(rc.account, id)
 

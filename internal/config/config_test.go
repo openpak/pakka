@@ -10,8 +10,13 @@ func clearEnv(t *testing.T) {
 	for _, key := range []string{
 		"PAKKA_ADDR", "PAKKA_DNS_HOST", "PAKKA_TCP_ADDR", "PAKKA_HEALTH_URL",
 		"PAKKA_CHECK_TIMEOUT", "PAKKA_MAX_RUNS",
-		"PAKKA_META_API_KEY", "META_API_KEY", "PAKKA_META_API_BASE", "META_API_BASE",
-		"PAKKA_META_MODEL", "PAKKA_INVESTIGATE_STEPS",
+		"PAKKA_AGY_ENABLED", "PAKKA_AGY_BIN", "PAKKA_AGY_MODEL", "PAKKA_AGY_EFFORT",
+		"PAKKA_AGY_MONITOR_MODEL", "PAKKA_AGY_MONITOR_EFFORT",
+		"PAKKA_AGY_DECISION_MODEL", "PAKKA_AGY_DECISION_EFFORT",
+		"PAKKA_AGY_PROVIDER", "PAKKA_AGY_GEMINI_API_KEY", "PAKKA_AGY_WORKDIR", "PAKKA_AGY_TIMEOUT",
+		"PAKKA_MOD_MONITOR", "PAKKA_DISCORD_MOD_REVIEW_CHANNEL", "PAKKA_MOD_CHANNELS",
+		"PAKKA_MOD_COOLDOWN", "PAKKA_MOD_MIN_SEVERITY", "PAKKA_MOD_INGEST_KEY",
+		"PAKKA_INVESTIGATE_STEPS",
 		"PAKKA_DISCORD_TOKEN", "PAKKA_DISCORD_GUILDS", "PAKKA_DISCORD_PREFIX",
 		"PAKKA_DISCORD_CHANNELS", "PAKKA_DISCORD_OPS_CHANNELS",
 		"PAKKA_DISCORD_MOD_ROLES",
@@ -53,14 +58,23 @@ func TestDefaults(t *testing.T) {
 	if cfg.MaxRuns != 4 {
 		t.Errorf("MaxRuns = %d", cfg.MaxRuns)
 	}
-	if cfg.MetaAPIKey != "" {
-		t.Errorf("MetaAPIKey set by default")
+	if cfg.AgyEnabled {
+		t.Errorf("AgyEnabled set by default")
 	}
-	if cfg.MetaAPIBase != "https://api.meta.ai/v1" {
-		t.Errorf("MetaAPIBase = %q", cfg.MetaAPIBase)
+	if cfg.AgyBin != "agy" {
+		t.Errorf("AgyBin = %q", cfg.AgyBin)
 	}
-	if cfg.MetaModel != "muse-spark-1.3-contributor" {
-		t.Errorf("MetaModel = %q", cfg.MetaModel)
+	if cfg.AgyModel != "" || cfg.AgyMonitorModel != "" || cfg.AgyDecisionModel != "" {
+		t.Errorf("models should default empty (use agy default): %q/%q/%q", cfg.AgyModel, cfg.AgyMonitorModel, cfg.AgyDecisionModel)
+	}
+	if cfg.AgyTimeout != 120*time.Second {
+		t.Errorf("AgyTimeout = %s", cfg.AgyTimeout)
+	}
+	if cfg.ModMonitorEnabled {
+		t.Errorf("ModMonitorEnabled should default false without agy + review channel")
+	}
+	if cfg.ModCooldown != 5*time.Minute || cfg.ModMinSeverity != "low" {
+		t.Errorf("mod defaults = %s/%q", cfg.ModCooldown, cfg.ModMinSeverity)
 	}
 	if cfg.InvestigateSteps != 5 {
 		t.Errorf("InvestigateSteps = %d", cfg.InvestigateSteps)
@@ -88,8 +102,12 @@ func TestOverrides(t *testing.T) {
 	t.Setenv("PAKKA_HEALTH_URL", "https://example.invalid/health")
 	t.Setenv("PAKKA_CHECK_TIMEOUT", "2s")
 	t.Setenv("PAKKA_MAX_RUNS", "2")
-	t.Setenv("PAKKA_META_API_KEY", "k")
-	t.Setenv("PAKKA_META_MODEL", "other-model")
+	t.Setenv("PAKKA_AGY_ENABLED", "true")
+	t.Setenv("PAKKA_AGY_BIN", "/usr/local/bin/agy")
+	t.Setenv("PAKKA_AGY_MODEL", "gemini-4-carbon-medium")
+	t.Setenv("PAKKA_AGY_MONITOR_MODEL", "gemini-4-hydrogen-low")
+	t.Setenv("PAKKA_AGY_DECISION_MODEL", "gemini-4-neon-high")
+	t.Setenv("PAKKA_AGY_DECISION_EFFORT", "high")
 	t.Setenv("PAKKA_INVESTIGATE_STEPS", "3")
 	cfg := Load()
 	if cfg.Addr != "0.0.0.0:24000" || cfg.DNSHost != "example.invalid" ||
@@ -99,21 +117,34 @@ func TestOverrides(t *testing.T) {
 	if cfg.CheckTimeout != 2*time.Second || cfg.MaxRuns != 2 {
 		t.Errorf("numeric overrides not applied: %+v", cfg)
 	}
-	if cfg.MetaAPIKey != "k" || cfg.MetaModel != "other-model" || cfg.InvestigateSteps != 3 {
-		t.Errorf("meta overrides not applied: %+v", cfg)
+	if !cfg.AgyEnabled || cfg.AgyBin != "/usr/local/bin/agy" ||
+		cfg.AgyModel != "gemini-4-carbon-medium" ||
+		cfg.AgyMonitorModel != "gemini-4-hydrogen-low" ||
+		cfg.AgyDecisionModel != "gemini-4-neon-high" ||
+		cfg.AgyDecisionEffort != "high" ||
+		cfg.InvestigateSteps != 3 {
+		t.Errorf("agy overrides not applied: %+v", cfg)
 	}
 }
 
-func TestMetaFallbackVars(t *testing.T) {
+func TestAgyTierInheritanceAndModDefaults(t *testing.T) {
 	clearEnv(t)
-	t.Setenv("META_API_KEY", "fallback-key")
-	t.Setenv("META_API_BASE", "https://fallback.invalid/v1")
-	if cfg := Load(); cfg.MetaAPIKey != "fallback-key" || cfg.MetaAPIBase != "https://fallback.invalid/v1" {
-		t.Errorf("fallback not applied: %+v", cfg)
+	t.Setenv("PAKKA_AGY_MODEL", "gemini-4-carbon-medium")
+	t.Setenv("PAKKA_AGY_EFFORT", "medium")
+	t.Setenv("PAKKA_DISCORD_MODLOG_CHANNEL", "mod1")
+	cfg := Load()
+	if !cfg.AgyEnabled {
+		t.Error("setting PAKKA_AGY_MODEL should enable agy")
 	}
-	t.Setenv("PAKKA_META_API_KEY", "primary-key")
-	if cfg := Load(); cfg.MetaAPIKey != "primary-key" {
-		t.Errorf("PAKKA_ prefix should win: %+v", cfg)
+	if cfg.AgyMonitorModel != "gemini-4-carbon-medium" || cfg.AgyDecisionModel != "gemini-4-carbon-medium" {
+		t.Errorf("tiers did not inherit base model: %q / %q", cfg.AgyMonitorModel, cfg.AgyDecisionModel)
+	}
+	if !cfg.ModMonitorEnabled || cfg.ModReviewChannel != "mod1" {
+		t.Errorf("mod monitor should default on when agy+modlog set: %v / %q", cfg.ModMonitorEnabled, cfg.ModReviewChannel)
+	}
+	t.Setenv("PAKKA_AGY_ENABLED", "false")
+	if cfg := Load(); cfg.AgyEnabled {
+		t.Error("explicit PAKKA_AGY_ENABLED=false must win")
 	}
 }
 

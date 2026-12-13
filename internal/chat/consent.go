@@ -9,7 +9,7 @@ import (
 
 // NoticeVersion identifies the data-use notice text players accept. Bump it
 // when the wording changes so everyone is asked again.
-const NoticeVersion = "2026-11-01"
+const NoticeVersion = "2026-12-13"
 
 // Consents records, per account, which notice version was accepted.
 type Consents struct {

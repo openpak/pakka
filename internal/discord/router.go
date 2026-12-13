@@ -2,15 +2,14 @@ package discord
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
 	"time"
 
+	"pakka/internal/agy"
 	"pakka/internal/config"
-	"pakka/internal/meta"
 )
 
 // Intent is a support-question category.
@@ -98,32 +97,41 @@ const classifyPrompt = `You route support questions for a console-network suppor
 - bug: crashes, freezes, glitches, broken behavior, visual/audio faults in working software.
 Reply with JSON only, no prose: {"intent":"setup|connection|bug|unknown"}. When unsure, say unknown.`
 
+var classifySchema = map[string]any{
+	"type": "object",
+	"properties": map[string]any{
+		"intent": map[string]any{
+			"type": "string",
+			"enum": []string{"setup", "connection", "bug", "unknown"},
+		},
+	},
+	"required": []string{"intent"},
+}
+
 // ModelClassifier asks the model to classify with the channel scopes in
 // context. Unparseable replies mean unknown; transport errors are returned.
 type ModelClassifier struct {
-	Client *meta.Client
+	Client *agy.Client
 }
 
 // Classify implements Classifier.
 func (m ModelClassifier) Classify(text string) (Intent, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	reply, err := m.Client.Chat(ctx, []meta.Message{
-		{Role: meta.RoleSystem, Content: classifyPrompt},
-		{Role: meta.RoleUser, Content: text},
-	}, nil)
-	if err != nil {
-		return "", err
-	}
-	clean := strings.TrimSpace(reply.Content)
-	clean = strings.TrimPrefix(clean, "```json")
-	clean = strings.TrimPrefix(clean, "```")
-	clean = strings.TrimSuffix(strings.TrimSpace(clean), "```")
 	var parsed struct {
 		Intent Intent `json:"intent"`
 	}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(clean)), &parsed); err != nil {
-		return "", nil
+	err := m.Client.ChatJSON(ctx, []agy.Message{
+		{Role: agy.RoleSystem, Content: classifyPrompt},
+		{Role: agy.RoleUser, Content: text},
+	}, classifySchema, &parsed)
+	if err != nil {
+		// Decode errors on malformed non-JSON model output map to unknown,
+		// matching previous behavior; execution/transport errors propagate.
+		if strings.Contains(err.Error(), "decode structured output") {
+			return "", nil
+		}
+		return "", err
 	}
 	switch parsed.Intent {
 	case IntentSetup, IntentConnection, IntentBug:
@@ -200,7 +208,7 @@ func NewRouter(classifier Classifier, setupChannel, connectionChannel, bugChanne
 // NewRouterFromConfig builds the router from config, or nil when disabled.
 // With a model client the model classifies first and keywords cover API
 // failures; without one, keywords classify alone.
-func NewRouterFromConfig(cfg config.Config, client *meta.Client) *Router {
+func NewRouterFromConfig(cfg config.Config, client *agy.Client) *Router {
 	var c Classifier = keywordClassifier{}
 	if client != nil {
 		c = chainClassifier{primary: ModelClassifier{Client: client}, fallback: keywordClassifier{}}

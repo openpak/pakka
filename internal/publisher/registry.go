@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"pakka/internal/meta"
+	"pakka/internal/agy"
 )
 
 // ToolSpec describes one registered publisher tool.
@@ -29,13 +29,13 @@ func Registry() []ToolSpec {
 
 // ModelTools are the tools the language model may call. They all only
 // propose: the model holds the draft scope and nothing else.
-func ModelTools() []meta.Tool {
+func ModelTools() []agy.Tool {
 	obj := func(props map[string]any, required ...string) map[string]any {
 		return map[string]any{"type": "object", "properties": props, "required": required}
 	}
 	str := func(d string) map[string]any { return map[string]any{"type": "string", "description": d} }
-	return []meta.Tool{
-		{Type: "function", Function: meta.FunctionDef{
+	return []agy.Tool{
+		{Type: "function", Function: agy.FunctionDef{
 			Name:        "propose_post",
 			Description: "Draft an OpenVerse post as the official Pakka account. It is NOT published: a staff member must approve it first.",
 			Parameters: obj(map[string]any{
@@ -45,12 +45,12 @@ func ModelTools() []meta.Tool {
 				"category":     str("announcement or highlights"),
 			}, "community", "text"),
 		}},
-		{Type: "function", Function: meta.FunctionDef{
+		{Type: "function", Function: agy.FunctionDef{
 			Name:        "propose_community",
 			Description: "Propose a new OpenVerse community. A staff member must approve it.",
 			Parameters:  obj(map[string]any{"name": str("community name"), "description": str("one sentence")}, "name", "description"),
 		}},
-		{Type: "function", Function: meta.FunctionDef{
+		{Type: "function", Function: agy.FunctionDef{
 			Name:        "propose_news",
 			Description: "Draft a News article for the Switch News channels. A staff member must approve it.",
 			Parameters:  obj(map[string]any{"title": str("title, at most 100 characters"), "text": str("one paragraph")}, "title", "text"),

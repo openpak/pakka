@@ -14,11 +14,12 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
+	"pakka/internal/agy"
 	"pakka/internal/config"
 	"pakka/internal/diagnostics"
 	"pakka/internal/eshop"
 	"pakka/internal/investigate"
-	"pakka/internal/meta"
+	"pakka/internal/moderation"
 )
 
 // maxMessage is Discord's message length limit.
@@ -31,48 +32,56 @@ type Sender interface {
 
 // Incoming is the handler input, decoupled from the gateway event.
 type Incoming struct {
-	AuthorID  string
-	AuthorBot bool
-	GuildID   string
-	ChannelID string
-	Roles     []string
-	Content   string
+	AuthorID    string
+	AuthorName  string
+	AuthorBot   bool
+	GuildID     string
+	ChannelID   string
+	MessageID   string
+	Roles       []string
+	Content     string
+	Attachments []AttachmentInfo
 }
 
 // Bot serves Pakka commands on Discord.
 type Bot struct {
-	session      *discordgo.Session
-	runner       *diagnostics.Runner
-	investigator *investigate.Investigator
-	model        investigate.Model // nil without API key; live investigate unavailable
-	prefix       string
-	guilds       map[string]bool // empty = all guilds
-	channels     map[string]bool // empty = all channels
-	ops          map[string]bool // empty = investigate unrestricted
-	modRoles     map[string]bool // empty = mentions unrestricted
-	ownerLookup  func(guildID string) (string, error)
-	ownerCache   map[string]string // guild ID -> owner user ID
-	ownerMu      sync.Mutex
-	roleLookup   func(guildID string) ([]string, error)
-	ownRoles     map[string]map[string]bool // guild ID -> bot's role IDs
-	roleMu       sync.Mutex
-	agentMonitor *Monitor
-	agentWatcher *LogWatcher
-	eshopWatcher *eshop.Watcher
-	shop         *ShopAdmin
-	publisher    PublisherAdmin    // nil = no publish commands
-	staff        map[string]string // post_notice name -> channel ID
-	router       *Router           // nil = support routing disabled
-	faq          *FAQ              // nil = FAQ answers disabled (follows the router)
-	ownID        string
-	redactExtra  []string // internal endpoints/hostnames, never posted to chat
-	log          *slog.Logger
-	gate         func(userID string) (string, bool) // nil = no account gate
+	session          *discordgo.Session
+	runner           *diagnostics.Runner
+	investigator     *investigate.Investigator
+	model            investigate.Model // nil without agy CLI configured; live investigate unavailable
+	prefix           string
+	guilds           map[string]bool // empty = all guilds
+	channels         map[string]bool // empty = all channels
+	ops              map[string]bool // empty = investigate unrestricted
+	modRoles         map[string]bool // empty = mentions unrestricted
+	ownerLookup      func(guildID string) (string, error)
+	ownerCache       map[string]string // guild ID -> owner user ID
+	ownerMu          sync.Mutex
+	roleLookup       func(guildID string) ([]string, error)
+	ownRoles         map[string]map[string]bool // guild ID -> bot's role IDs
+	roleMu           sync.Mutex
+	agentMonitor     *Monitor
+	agentWatcher     *LogWatcher
+	eshopWatcher     *eshop.Watcher
+	shop             *ShopAdmin
+	publisher        PublisherAdmin      // nil = no publish commands
+	mod              *moderation.Service // nil = chat moderation monitor off
+	modReviewChannel string
+	modChannels      map[string]bool // empty = all non-staff channels
+	modExec          ModExecutor
+	tickets          *TicketBridge     // nil = unified Discord/website ticket bridge off
+	staff            map[string]string // post_notice name -> channel ID
+	router           *Router           // nil = support routing disabled
+	faq              *FAQ              // nil = FAQ answers disabled (follows the router)
+	ownID            string
+	redactExtra      []string // internal endpoints/hostnames, never posted to chat
+	log              *slog.Logger
+	gate             func(userID string) (string, bool) // nil = no account gate
 }
 
-// New builds the bot (no network yet). metaClient may be nil; support
-// routing then classifies by keywords alone.
-func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investigator, model investigate.Model, metaClient *meta.Client, log *slog.Logger) (*Bot, error) {
+// New builds the bot (no network yet). routerClient (typically the fast
+// monitor tier) may be nil; support routing then classifies by keywords alone.
+func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investigator, model investigate.Model, routerClient *agy.Client, log *slog.Logger) (*Bot, error) {
 	s, err := discordgo.New("Bot " + cfg.DiscordToken)
 	if err != nil {
 		return nil, err
@@ -83,13 +92,13 @@ func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investi
 	s.AddHandler(func(_ *discordgo.Session, _ *discordgo.Disconnect) {
 		log.Warn("discord gateway disconnected, reconnecting")
 	})
-	s.Identify.Intents = discordgo.IntentsGuildMessages | discordgo.IntentsMessageContent | discordgo.IntentsGuildMembers
+	s.Identify.Intents = discordgo.IntentsGuildMessages | discordgo.IntentsDirectMessages | discordgo.IntentsMessageContent | discordgo.IntentsGuildMembers
 	b := &Bot{
 		session: s, runner: runner, investigator: inv, model: model,
 		prefix: cfg.DiscordPrefix, guilds: toSet(cfg.DiscordGuilds),
 		channels: toSet(cfg.DiscordChannels), ops: toSet(cfg.DiscordOpsChannels),
 		modRoles:    toSet(cfg.DiscordModRoles),
-		router:      NewRouterFromConfig(cfg, metaClient),
+		router:      NewRouterFromConfig(cfg, routerClient),
 		redactExtra: RedactExtras(cfg),
 		log:         log,
 		ownerCache:  map[string]string{},
@@ -115,6 +124,7 @@ func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investi
 		return m.Roles, nil
 	}
 	s.AddHandler(b.onMessage)
+	s.AddHandler(b.onInteraction)
 	log.Info("support routing", "state", b.router.Describe())
 	if b.router != nil {
 		b.faq = NewFAQ(cfg.MatchmakingChannel, time.Hour, log)
@@ -219,13 +229,25 @@ func (b *Bot) Stop() error {
 }
 
 func (b *Bot) onMessage(s *discordgo.Session, m *discordgo.MessageCreate) {
+	var atts []AttachmentInfo
+	for _, a := range m.Attachments {
+		atts = append(atts, AttachmentInfo{
+			Filename:    a.Filename,
+			URL:         a.URL,
+			ContentType: a.ContentType,
+			Size:        a.Size,
+		})
+	}
 	b.Handle(context.Background(), s, Incoming{
-		AuthorID:  m.Author.ID,
-		AuthorBot: m.Author.Bot,
-		GuildID:   m.GuildID,
-		ChannelID: m.ChannelID,
-		Roles:     memberRoles(m.Member),
-		Content:   m.Content,
+		AuthorID:    m.Author.ID,
+		AuthorName:  m.Author.Username,
+		AuthorBot:   m.Author.Bot,
+		GuildID:     m.GuildID,
+		ChannelID:   m.ChannelID,
+		MessageID:   m.ID,
+		Roles:       memberRoles(m.Member),
+		Content:     m.Content,
+		Attachments: atts,
 	})
 }
 
@@ -246,10 +268,30 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 	if b.ownID != "" && in.AuthorID == b.ownID {
 		return
 	}
+	// Direct messages route to the ticket bridge (Modmail style) when enabled,
+	// bypassing the guild allowlist so unlinked players can DM Pakka for help.
+	if in.GuildID == "" && b.tickets != nil {
+		b.tickets.handleDM(ctx, in)
+		return
+	}
 	if len(b.guilds) > 0 && !b.guilds[in.GuildID] {
 		return
 	}
+	if b.tickets != nil && b.tickets.handleThreadCommand(ctx, b, sender, in) {
+		return
+	}
 	content := strings.TrimSpace(in.Content)
+	if b.shouldMonitorChannel(in.ChannelID) && content != "" {
+		b.mod.Submit(moderation.Message{
+			Source:     "discord",
+			GuildID:    in.GuildID,
+			RoomID:     in.ChannelID,
+			MessageID:  in.MessageID,
+			AuthorID:   in.AuthorID,
+			AuthorName: in.AuthorName,
+			Content:    content,
+		})
+	}
 	if rest, roleID, ok := b.stripMention(content); ok {
 		b.handleMention(ctx, sender, in, rest, roleID)
 		return
@@ -354,7 +396,7 @@ func (b *Bot) SetEshopWatcher(w *eshop.Watcher) { b.eshopWatcher = w }
 // runAgent answers free text with the moderator agent.
 func (b *Bot) runAgent(ctx context.Context, sender Sender, in Incoming, question string) {
 	if b.model == nil {
-		b.reply(sender, in.ChannelID, "live answers need a Meta API key")
+		b.reply(sender, in.ChannelID, "live answers need agy CLI enabled (PAKKA_AGY_ENABLED=true)")
 		return
 	}
 	notice := Redacting(sender, b.redactExtra...)
@@ -402,6 +444,10 @@ func (b *Bot) runCommand(ctx context.Context, sender Sender, in Incoming, args [
 		out = b.cmdShop(ctx, in, args[1:])
 	case "publish":
 		out = b.cmdPublish(ctx, in, args[1:])
+	case "mod":
+		out = b.cmdMod(in, args[1:])
+	case "tickets":
+		out = b.cmdTickets(ctx, in, args[1:])
 	case "ack":
 		if len(b.ops) > 0 && !b.ops[in.ChannelID] {
 			out = "ack is only available in ops channels"
@@ -454,7 +500,7 @@ func (b *Bot) routeText(in Incoming, content string) (string, bool) {
 // isCommand reports whether name is a built-in command.
 func isCommand(name string) bool {
 	switch name {
-	case "help", "run", "investigate", "eshop", "shop", "publish", "ack", "unack":
+	case "help", "run", "investigate", "eshop", "shop", "publish", "mod", "tickets", "ack", "unack":
 		return true
 	}
 	return false
@@ -467,8 +513,10 @@ func usage(prefix string) string {
 		"`%s eshop` — eShop update watch status\n"+
 		"`%s shop [console]` — shop status for every console (staff: sync, pause, retire, broken, runs)\n"+
 		"`%s publish list|show|approve|reject` — publishing review queue (staff only)\n"+
+		"`%s mod list|show|dismiss|silence|kick|ban` — chat moderation review queue (staff only)\n"+
+		"`%s tickets panel|setup-tags|list` — unified Discord + website support tickets (staff only)\n"+
 		"`%s ack|unack [service] [duration]` — silence DOWN alerts (default 1h); bare `ack` lists",
-		prefix, prefix, prefix, prefix, prefix, prefix)
+		prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix)
 }
 
 // cmdRun executes a diagnostic suite: `run [scenario] [fixture|live]`.
@@ -520,7 +568,7 @@ func (b *Bot) cmdInvestigate(ctx context.Context, args []string) string {
 		model = script
 	case diagnostics.ModeLive:
 		if b.model == nil {
-			return "live investigations need a Meta API key"
+			return "live investigations need agy CLI enabled (PAKKA_AGY_ENABLED=true)"
 		}
 		model = b.model
 	}

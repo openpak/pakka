@@ -8,14 +8,37 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/app .
 
+# Fetch and verify the target-arch musl build of Antigravity CLI (agy).
+FROM --platform=$BUILDPLATFORM alpine:3.20 AS agy
+ARG TARGETARCH
+RUN apk add --no-cache ca-certificates curl tar
+RUN set -eu; \
+    manifest=$(curl -fsSL "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_${TARGETARCH}_musl.json"); \
+    url=$(printf '%s\n' "$manifest" | sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'); \
+    sha512=$(printf '%s\n' "$manifest" | sed -n 's/.*"sha512"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'); \
+    test -n "$url" && test -n "$sha512"; \
+    mkdir -p /out /staging; \
+    curl -fsSL -o /staging/agy.tar.gz "$url"; \
+    actual=$(sha512sum /staging/agy.tar.gz | cut -d' ' -f1); \
+    test "$actual" = "$sha512"; \
+    tar -xzf /staging/agy.tar.gz -C /staging antigravity; \
+    mv /staging/antigravity /out/agy; \
+    chmod 0755 /out/agy
+
 FROM alpine:3.20
 LABEL org.opencontainers.image.source=https://github.com/openpak/pakka
-RUN apk add --no-cache ca-certificates tzdata \
+RUN apk add --no-cache ca-certificates tzdata libgcc libstdc++ \
  && adduser -D -u 65532 -h /app app
 WORKDIR /app
 COPY --from=build /out/app /app/app
+COPY --from=agy /out/agy /usr/local/bin/agy
 
-RUN mkdir -p /app/data && chown -R 65532:65532 /app
+# /app/data holds state/credentials (mount ~/.gemini at /app/.gemini if using OAuth);
+# /app/workdir is an empty read-only directory used as cmd.Dir for agy subprocesses.
+RUN mkdir -p /app/data /app/workdir \
+ && chown -R 65532:65532 /app/data \
+ && chmod 0555 /app/workdir
+ENV PAKKA_AGY_WORKDIR=/app/workdir
 # Runs unprivileged: rootless podman maps this uid into the host's subuid range, and every
 # listener is >=20000 so no capability is needed to bind.
 USER 65532:65532

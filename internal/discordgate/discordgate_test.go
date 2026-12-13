@@ -44,7 +44,7 @@ func TestDecisions(t *testing.T) {
 		{"age missing", &fake{res: Result{Linked: true, Account: Account{ID: "a"}, NoticeAccepted: b(true)}}, Child, ""},
 		{"no account id", &fake{res: Result{Linked: true, SupervisedOrMinor: b(false), NoticeAccepted: b(true)}}, Child, ""},
 		{"notice false", &fake{res: Result{Linked: true, Account: Account{ID: "a"}, SupervisedOrMinor: b(false), NoticeAccepted: b(false)}}, NoticeRequired, "https://site/notice"},
-		{"notice unknown (null)", &fake{res: Result{Linked: true, Account: Account{ID: "a"}, SupervisedOrMinor: b(false)}}, NoticeRequired, "Meta"},
+		{"notice unknown (null)", &fake{res: Result{Linked: true, Account: Account{ID: "a"}, SupervisedOrMinor: b(false)}}, NoticeRequired, "Google Antigravity"},
 		{"lookup error", &fake{err: errors.New("down")}, Unavailable, "try again"},
 		{"allowed", &fake{res: adult}, Allowed, ""},
 	}

@@ -1,0 +1,47 @@
+package server
+
+import (
+	"crypto/subtle"
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"pakka/internal/moderation"
+)
+
+// createModerationMessage ingests a chat message from an external OpenPak
+// chat service (e.g. openpak/chat, OpenVerse, game chat relays) into Pakka's
+// async conversation moderation monitor. Localhost/private-network only; when
+// ModIngestKey is set, Authorization: Bearer <key> or X-Internal-Key must match.
+func (s *Server) createModerationMessage(w http.ResponseWriter, r *http.Request) {
+	if s.moderation == nil {
+		writeError(w, http.StatusServiceUnavailable, "moderation monitor disabled")
+		return
+	}
+	if s.modIngestKey != "" {
+		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if got == "" {
+			got = r.Header.Get("X-Internal-Key")
+		}
+		if subtle.ConstantTimeCompare([]byte(got), []byte(s.modIngestKey)) != 1 {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+	}
+	var msg moderation.Message
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	if err := dec.Decode(&msg); err != nil {
+		writeError(w, http.StatusBadRequest, "bad request: "+err.Error())
+		return
+	}
+	msg.Source = strings.TrimSpace(msg.Source)
+	msg.RoomID = strings.TrimSpace(msg.RoomID)
+	msg.AuthorID = strings.TrimSpace(msg.AuthorID)
+	msg.Content = strings.TrimSpace(msg.Content)
+	if msg.Source == "" || msg.RoomID == "" || msg.AuthorID == "" || msg.Content == "" {
+		writeError(w, http.StatusBadRequest, "source, room_id, author_id, and content are required")
+		return
+	}
+	queued := s.moderation.Submit(msg)
+	writeJSON(w, http.StatusAccepted, map[string]any{"queued": queued})
+}

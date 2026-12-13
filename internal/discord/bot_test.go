@@ -183,9 +183,9 @@ func TestInvestigateFixture(t *testing.T) {
 	}
 }
 
-func TestInvestigateLiveWithoutKey(t *testing.T) {
+func TestInvestigateLiveWithoutModel(t *testing.T) {
 	posts := handle(t, testBot(), incoming("!pakka investigate live cannot connect"))
-	if len(posts) != 1 || !strings.Contains(posts[0], "API key") {
+	if len(posts) != 1 || !strings.Contains(posts[0], "agy CLI") {
 		t.Errorf("posts = %v", posts)
 	}
 }

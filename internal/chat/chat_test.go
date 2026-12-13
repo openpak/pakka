@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"pakka/internal/meta"
+	"pakka/internal/agy"
 )
 
 const testKey = "service-key"
@@ -70,21 +70,21 @@ func (f *fakeSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // scriptModel calls the named tools in its first turn (with the given raw
 // arguments) and answers with their results in the second.
 type scriptModel struct {
-	calls []meta.ToolCall
+	calls []agy.ToolCall
 	turn  int
-	final func(msgs []meta.Message) string
+	final func(msgs []agy.Message) string
 }
 
-func (m *scriptModel) Complete(_ context.Context, msgs []meta.Message, _ []meta.Tool) (meta.Message, error) {
+func (m *scriptModel) Complete(_ context.Context, msgs []agy.Message, _ []agy.Tool) (agy.Message, error) {
 	m.turn++
 	if m.turn == 1 && len(m.calls) > 0 {
-		return meta.Message{Role: meta.RoleAssistant, ToolCalls: m.calls}, nil
+		return agy.Message{Role: agy.RoleAssistant, ToolCalls: m.calls}, nil
 	}
 	out := "hello there from Pakka"
 	if m.final != nil {
 		out = m.final(msgs)
 	}
-	return meta.Message{Role: meta.RoleAssistant, Content: out}, nil
+	return agy.Message{Role: agy.RoleAssistant, Content: out}, nil
 }
 
 type rig struct {
@@ -338,16 +338,16 @@ func TestToolsActOnlyForTheGrantAccount(t *testing.T) {
 	// take no such argument, so the website only ever sees acct-a's grant.
 	var final string
 	model := &scriptModel{
-		calls: []meta.ToolCall{
-			{ID: "1", Function: meta.FunctionCall{Name: "my_consoles", Arguments: `{"account":"acct-b","account_id":"acct-b","grant":"g-b"}`}},
-			{ID: "2", Function: meta.FunctionCall{Name: "my_rewards", Arguments: `{"account":"acct-b"}`}},
-			{ID: "3", Function: meta.FunctionCall{Name: "my_friends", Arguments: `{"id":"acct-b"}`}},
-			{ID: "4", Function: meta.FunctionCall{Name: "my_account_of_someone_else", Arguments: `{}`}},
+		calls: []agy.ToolCall{
+			{ID: "1", Function: agy.FunctionCall{Name: "my_consoles", Arguments: `{"account":"acct-b","account_id":"acct-b","grant":"g-b"}`}},
+			{ID: "2", Function: agy.FunctionCall{Name: "my_rewards", Arguments: `{"account":"acct-b"}`}},
+			{ID: "3", Function: agy.FunctionCall{Name: "my_friends", Arguments: `{"id":"acct-b"}`}},
+			{ID: "4", Function: agy.FunctionCall{Name: "my_account_of_someone_else", Arguments: `{}`}},
 		},
-		final: func(msgs []meta.Message) string {
+		final: func(msgs []agy.Message) string {
 			var sb strings.Builder
 			for _, m := range msgs {
-				if m.Role == meta.RoleTool {
+				if m.Role == agy.RoleTool {
 					sb.WriteString(m.Content + "|")
 				}
 			}
@@ -390,11 +390,11 @@ func TestWebsiteToolAllowlist(t *testing.T) {
 func TestDiagnosisIsLimited(t *testing.T) {
 	var outs []string
 	model := &scriptModel{
-		calls: []meta.ToolCall{{ID: "1", Function: meta.FunctionCall{Name: "diagnose_connection", Arguments: `{"symptoms":"x"}`}},
-			{ID: "2", Function: meta.FunctionCall{Name: "diagnose_connection", Arguments: `{"symptoms":"x"}`}}},
-		final: func(msgs []meta.Message) string {
+		calls: []agy.ToolCall{{ID: "1", Function: agy.FunctionCall{Name: "diagnose_connection", Arguments: `{"symptoms":"x"}`}},
+			{ID: "2", Function: agy.FunctionCall{Name: "diagnose_connection", Arguments: `{"symptoms":"x"}`}}},
+		final: func(msgs []agy.Message) string {
 			for _, m := range msgs {
-				if m.Role == meta.RoleTool {
+				if m.Role == agy.RoleTool {
 					outs = append(outs, m.Content)
 				}
 			}
@@ -432,7 +432,7 @@ func TestSanitizeAndModelOnlySeesRedactedText(t *testing.T) {
 		}
 	}
 	var seen string
-	model := &scriptModel{final: func(msgs []meta.Message) string {
+	model := &scriptModel{final: func(msgs []agy.Message) string {
 		for _, m := range msgs {
 			seen += m.Content
 		}

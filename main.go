@@ -12,11 +12,13 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strings"
 	"syscall"
 	"time"
 
+	"pakka/internal/agy"
 	"pakka/internal/chat"
 	"pakka/internal/config"
 	"pakka/internal/diagnostics"
@@ -24,13 +26,14 @@ import (
 	"pakka/internal/discordgate"
 	"pakka/internal/eshop"
 	"pakka/internal/investigate"
-	"pakka/internal/meta"
+	"pakka/internal/moderation"
 	"pakka/internal/news"
 	"pakka/internal/publisher"
 	"pakka/internal/releases"
 	"pakka/internal/server"
 	"pakka/internal/shopcore"
 	"pakka/internal/store"
+	"pakka/internal/tickets"
 )
 
 func main() {
@@ -48,13 +51,21 @@ func run() error {
 	runner := diagnostics.NewRunner(cfg)
 	investigator := investigate.NewInvestigator(cfg)
 	var model investigate.Model
-	var metaClient *meta.Client
-	if cfg.MetaAPIKey != "" {
-		metaClient = meta.NewClient(cfg.MetaAPIBase, cfg.MetaAPIKey, cfg.MetaModel, 60*time.Second)
-		model = investigate.ClientModel{Client: metaClient}
-		log.Info("meta integration enabled", "model", cfg.MetaModel)
+	var monitorClient, decisionClient *agy.Client
+	if cfg.AgyEnabled {
+		if _, err := exec.LookPath(cfg.AgyBin); err != nil {
+			log.Warn("agy CLI enabled but executable not found on PATH", "bin", cfg.AgyBin, "err", err)
+		}
+		baseClient := newAgyClient(cfg, cfg.AgyModel, cfg.AgyEffort)
+		monitorClient = baseClient.WithModel(cfg.AgyMonitorModel, cfg.AgyMonitorEffort)
+		decisionClient = baseClient.WithModel(cfg.AgyDecisionModel, cfg.AgyDecisionEffort)
+		model = investigate.ClientModel{Client: decisionClient}
+		log.Info("agy CLI integration enabled",
+			"bin", cfg.AgyBin,
+			"monitor_model", monitorClient.ModelName(),
+			"decision_model", decisionClient.ModelName())
 	} else {
-		log.Info("meta integration disabled: no API key configured")
+		log.Info("agy CLI integration disabled (set PAKKA_AGY_ENABLED=true or a PAKKA_AGY_* model to enable)")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -72,7 +83,7 @@ func run() error {
 	var lander *news.Lander
 	var relay discord.Sender
 	if cfg.DiscordToken != "" {
-		b, err := discord.New(cfg, runner, investigator, model, metaClient, log)
+		b, err := discord.New(cfg, runner, investigator, model, monitorClient, log)
 		if err != nil {
 			return err
 		}
@@ -114,27 +125,33 @@ func run() error {
 	} else {
 		log.Info("log watcher disabled: needs bot plus alert channels")
 	}
-	pub, writer := startPublisher(ctx, cfg, bot, metaClient, st, log)
-	chatSvc := startChat(ctx, cfg, investigator, model, st, log)
+	pub, writer := startPublisher(ctx, cfg, bot, decisionClient, st, log)
+	chatSvc := startChat(ctx, cfg, investigator, decisionClient, model, st, log)
+	modSvc := startModeration(ctx, cfg, bot, chatSvc, monitorClient, decisionClient, st, log)
+	ticketBridge := startTickets(cfg, bot, log)
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: server.New(server.Options{
-			Runner:       runner,
-			Investigator: investigator,
-			Model:        model,
-			LogWatcher:   watcher,
-			Publisher:    pub,
-			Writer:       writer,
-			Chat:         chatSvc,
-			Shops:        shops,
-			Lander:       lander,
-			Relay:        relay,
-			MaxRuns:      cfg.MaxRuns,
-			Log:          log,
+			Runner:           runner,
+			Investigator:     investigator,
+			Model:            model,
+			LogWatcher:       watcher,
+			Publisher:        pub,
+			Writer:           writer,
+			Chat:             chatSvc,
+			Moderation:       modSvc,
+			ModIngestKey:     cfg.ModIngestKey,
+			Tickets:          ticketBridge,
+			TicketsIngestKey: cfg.TicketsIngestKey,
+			Shops:            shops,
+			Lander:           lander,
+			Relay:            relay,
+			MaxRuns:          cfg.MaxRuns,
+			Log:              log,
 		}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      3 * time.Minute,
 		IdleTimeout:       60 * time.Second,
 	}
 
@@ -307,14 +324,28 @@ func startWelcomer(ctx context.Context, cfg config.Config, b *discord.Bot, log *
 	log.Info("welcomer started", "guild", ch.GuildID)
 }
 
-// metaWriter lets the publisher use the Meta model for drafts. Its output is
-// only ever queued for staff review.
-type metaWriter struct{ c *meta.Client }
+// newAgyClient constructs an agy CLI client sharing process-level binary,
+// auth, workdir, and timeout settings with a specific model/effort profile.
+func newAgyClient(cfg config.Config, model, effort string) *agy.Client {
+	return agy.NewClient(agy.Options{
+		Bin:          cfg.AgyBin,
+		Model:        model,
+		Effort:       effort,
+		Provider:     cfg.AgyProvider,
+		GeminiAPIKey: cfg.AgyGeminiAPIKey,
+		WorkDir:      cfg.AgyWorkDir,
+		Timeout:      cfg.AgyTimeout,
+	})
+}
 
-func (w metaWriter) Write(ctx context.Context, system, user string) (string, error) {
-	reply, err := w.c.Chat(ctx, []meta.Message{
-		{Role: meta.RoleSystem, Content: system},
-		{Role: meta.RoleUser, Content: user},
+// agyWriter lets the publisher use agy CLI for drafts. Its output is
+// only ever queued for staff review.
+type agyWriter struct{ c *agy.Client }
+
+func (w agyWriter) Write(ctx context.Context, system, user string) (string, error) {
+	reply, err := w.c.Chat(ctx, []agy.Message{
+		{Role: agy.RoleSystem, Content: system},
+		{Role: agy.RoleUser, Content: user},
 	}, nil)
 	return reply.Content, err
 }
@@ -322,7 +353,7 @@ func (w metaWriter) Write(ctx context.Context, system, user string) (string, err
 // startPublisher builds the publisher when OpenVerse is configured: the
 // official-account posts, the News mirror, the review queue and the staff
 // commands. Run on one host only, like the eShop watcher.
-func startPublisher(ctx context.Context, cfg config.Config, b *discord.Bot, mc *meta.Client, st *store.Store, log *slog.Logger) (*publisher.Service, publisher.Writer) {
+func startPublisher(ctx context.Context, cfg config.Config, b *discord.Bot, dc *agy.Client, st *store.Store, log *slog.Logger) (*publisher.Service, publisher.Writer) {
 	pcfg := publisher.LoadConfig(os.Getenv)
 	if !pcfg.Enabled() {
 		log.Info("publisher disabled: needs PAKKA_OPENVERSE_URL and PAKKA_OPENVERSE_KEY")
@@ -350,19 +381,23 @@ func startPublisher(ctx context.Context, cfg config.Config, b *discord.Bot, mc *
 	if b != nil {
 		b.SetPublisher(svc)
 	}
-	// The highlights writer: the process model, or its own credentials when
-	// PAKKA_PUBLISH_META_API_KEY is set (so the publisher can be given a model
-	// without switching the Discord features on). Its text is only ever a draft.
+	// The highlights writer: the decision model, or its own agy profile when
+	// PAKKA_PUBLISH_AGY_ENABLED / PAKKA_PUBLISH_AGY_MODEL is set (so the
+	// publisher can use a model without switching Discord features on).
 	var w publisher.Writer
-	if mc != nil {
-		w = metaWriter{mc}
+	if dc != nil {
+		w = agyWriter{dc}
 	}
-	if key := os.Getenv("PAKKA_PUBLISH_META_API_KEY"); key != "" {
-		id := os.Getenv("PAKKA_PUBLISH_META_MODEL")
-		if id == "" {
-			id = cfg.MetaModel
+	pubModel := strings.TrimSpace(os.Getenv("PAKKA_PUBLISH_AGY_MODEL"))
+	pubEffort := strings.TrimSpace(os.Getenv("PAKKA_PUBLISH_AGY_EFFORT"))
+	if pubModel != "" || pubEffort != "" || envTrue("PAKKA_PUBLISH_AGY_ENABLED") {
+		if pubModel == "" {
+			pubModel = cfg.AgyDecisionModel
 		}
-		w = metaWriter{meta.NewClient(cfg.MetaAPIBase, key, id, 60*time.Second)}
+		if pubEffort == "" {
+			pubEffort = cfg.AgyDecisionEffort
+		}
+		w = agyWriter{newAgyClient(cfg, pubModel, pubEffort)}
 	}
 	if news != nil {
 		go svc.RunMirror(ctx, pcfg.MirrorInterval)
@@ -379,23 +414,30 @@ func startPublisher(ctx context.Context, cfg config.Config, b *discord.Bot, mc *
 // startChat starts the player chat service when PAKKA_CHAT_KEY is set. It
 // shares this one Pakka process; there is no second service.
 //
-// The chat model is the process model unless PAKKA_CHAT_META_API_KEY is set, which gives chat
-// its own Meta credentials (and PAKKA_CHAT_META_MODEL its own model id), so enabling chat does
-// not switch the Discord and publisher features on or change their model.
-func startChat(ctx context.Context, cfg config.Config, inv *investigate.Investigator, model investigate.Model, st *store.Store, log *slog.Logger) *chat.Service {
+// The chat model is the process decision model unless PAKKA_CHAT_AGY_ENABLED
+// or PAKKA_CHAT_AGY_MODEL is set, which gives chat its own agy profile so
+// enabling chat does not switch Discord and publisher features on.
+func startChat(ctx context.Context, cfg config.Config, inv *investigate.Investigator, dc *agy.Client, model investigate.Model, st *store.Store, log *slog.Logger) *chat.Service {
 	ccfg := chat.LoadConfig("")
 	ccfg.Store = st
 	if ccfg.Key == "" {
 		log.Info("player chat disabled: no PAKKA_CHAT_KEY")
 		return nil
 	}
-	if key := os.Getenv("PAKKA_CHAT_META_API_KEY"); key != "" {
-		id := os.Getenv("PAKKA_CHAT_META_MODEL")
-		if id == "" {
-			id = cfg.MetaModel
+	chatModel := strings.TrimSpace(os.Getenv("PAKKA_CHAT_AGY_MODEL"))
+	chatEffort := strings.TrimSpace(os.Getenv("PAKKA_CHAT_AGY_EFFORT"))
+	if chatModel != "" || chatEffort != "" || envTrue("PAKKA_CHAT_AGY_ENABLED") {
+		if chatModel == "" {
+			chatModel = cfg.AgyDecisionModel
 		}
-		model = investigate.ClientModel{Client: meta.NewClient(cfg.MetaAPIBase, key, id, 60*time.Second)}
-		log.Info("player chat uses its own model credentials", "model", id)
+		if chatEffort == "" {
+			chatEffort = cfg.AgyDecisionEffort
+		}
+		c := newAgyClient(cfg, chatModel, chatEffort)
+		model = investigate.ClientModel{Client: c}
+		log.Info("player chat uses its own agy model", "model", c.ModelName())
+	} else if dc != nil && model == nil {
+		model = investigate.ClientModel{Client: dc}
 	}
 	agent := &chat.Agent{
 		Model:   model,
@@ -425,6 +467,82 @@ func startChat(ctx context.Context, cfg config.Config, inv *investigate.Investig
 	go svc.Run(ctx)
 	log.Info("player chat enabled", "model_configured", model != nil)
 	return svc
+}
+
+// startModeration launches the multi-model conversation moderation monitor:
+// the lightweight monitorClient screens messages across Discord, player chat,
+// and POST /v1/moderation/messages, and when a stronger decisionClient is
+// configured it confirms flagged items before posting a Discord review card
+// with human-moderator action buttons (dismiss, silence, kick, ban).
+func startModeration(ctx context.Context, cfg config.Config, b *discord.Bot, chatSvc *chat.Service, monitorClient, decisionClient *agy.Client, st *store.Store, log *slog.Logger) *moderation.Service {
+	if !cfg.ModMonitorEnabled || monitorClient == nil {
+		log.Info("chat moderation monitor disabled: needs agy CLI and PAKKA_MOD_MONITOR (plus review channel)")
+		return nil
+	}
+	var decider moderation.Decider
+	if decisionClient != nil && !decisionClient.EqualProfile(monitorClient) {
+		decider = moderation.AgyDecider{Client: decisionClient}
+	}
+	redactExtras := discord.RedactExtras(cfg)
+	svc := moderation.New(moderation.Options{
+		Screener:    moderation.AgyScreener{Client: monitorClient},
+		Decider:     decider,
+		Store:       st,
+		Redact:      func(s string) string { return discord.RedactWith(s, redactExtras) },
+		Cooldown:    cfg.ModCooldown,
+		MinSeverity: moderation.Severity(cfg.ModMinSeverity),
+		Log:         log,
+	})
+	if b != nil {
+		b.SetModeration(svc, cfg.ModReviewChannel, cfg.ModChannels)
+	}
+	if chatSvc != nil {
+		chatSvc.SetModerationHook(func(accountID, convID, text string) {
+			svc.Submit(moderation.Message{
+				Source:   "player-chat",
+				RoomID:   convID,
+				AuthorID: accountID,
+				Content:  text,
+			})
+		})
+	}
+	go svc.Run(ctx)
+	log.Info("chat moderation monitor started",
+		"models", svc.String(),
+		"review_channel", cfg.ModReviewChannel,
+		"min_severity", cfg.ModMinSeverity)
+	return svc
+}
+
+// startTickets enables the unified Discord + website support ticket bridge
+// when PAKKA_DISCORD_TICKETS_FORUM and website's internal key are set.
+func startTickets(cfg config.Config, b *discord.Bot, log *slog.Logger) *discord.TicketBridge {
+	if b == nil || cfg.DiscordTicketsForum == "" || cfg.TicketsWebsiteKey == "" {
+		log.Info("tickets bridge disabled: needs discord bot, PAKKA_DISCORD_TICKETS_FORUM, and website internal key")
+		return nil
+	}
+	tb := discord.NewTicketBridge(discord.TicketBridgeOptions{
+		Store:        tickets.NewClient(cfg.TicketsWebsiteURL, cfg.TicketsWebsiteKey),
+		Discord:      b.NewTicketDiscord(),
+		ForumChannel: cfg.DiscordTicketsForum,
+		PanelChannel: cfg.DiscordTicketPanelChannel,
+		PublicURL:    cfg.TicketsPublicURL,
+		Log:          log,
+	})
+	b.SetTickets(tb)
+	log.Info("tickets bridge started",
+		"forum_channel", cfg.DiscordTicketsForum,
+		"panel_channel", cfg.DiscordTicketPanelChannel,
+		"website", cfg.TicketsWebsiteURL)
+	return tb
+}
+
+func envTrue(key string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(key))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }
 
 // startLanding builds the game-landing flow when the news admin API and

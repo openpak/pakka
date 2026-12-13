@@ -1,0 +1,397 @@
+package moderation
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"pakka/internal/store"
+)
+
+const (
+	defaultHistoryPerRoom = 8
+	defaultMaxCases       = 200
+	defaultCooldown       = 5 * time.Minute
+	defaultQueueSize      = 128
+	defaultWorkers        = 2
+	minMessageChars       = 3
+)
+
+// ErrNotFound is returned when a case ID does not exist.
+var ErrNotFound = errors.New("moderation case not found")
+
+// ErrAlreadyResolved is returned when a case was already resolved.
+var ErrAlreadyResolved = errors.New("moderation case already resolved")
+
+// Options configures the moderation Service.
+type Options struct {
+	// Screener is the fast monitoring model (required to screen messages).
+	Screener Screener
+	// Decider is an optional stronger decision model for second-pass review.
+	Decider Decider
+	// Store persists cases durably when non-nil and durable.
+	Store *store.Store
+	// OnFlag is called whenever a confirmed case is created (e.g. posts the
+	// review card to Discord and returns the review channel/message IDs).
+	OnFlag func(c Case) (reviewChannelID, reviewMessageID string, err error)
+	// Redact strips infrastructure/secrets from excerpts before storing or posting.
+	Redact func(string) string
+	// Cooldown suppresses repeat flags for the same (source, room, author).
+	Cooldown time.Duration
+	// MinSeverity filters out flags below this level (default SeverityLow).
+	MinSeverity Severity
+	// Log receives structured operational logs.
+	Log *slog.Logger
+}
+
+// Service buffers chat conversations, screens messages asynchronously, and
+// tracks moderation cases for human review.
+type Service struct {
+	screener    Screener
+	decider     Decider
+	onFlag      func(Case) (string, string, error)
+	redact      func(string) string
+	cooldown    time.Duration
+	minSeverity Severity
+	log         *slog.Logger
+
+	mu      sync.Mutex
+	doc     store.Doc
+	durable bool
+	history map[string][]Message // source/room -> rolling window
+	last    map[string]time.Time // source/room/author -> last flag
+	cases   []Case
+	byID    map[string]int
+
+	queue chan Message
+	wg    sync.WaitGroup
+}
+
+// New builds the moderation Service and loads any stored cases.
+func New(opts Options) *Service {
+	if opts.Cooldown <= 0 {
+		opts.Cooldown = defaultCooldown
+	}
+	if opts.MinSeverity == "" || opts.MinSeverity == SeverityNone {
+		opts.MinSeverity = SeverityLow
+	}
+	if opts.Log == nil {
+		opts.Log = slog.Default()
+	}
+	s := &Service{
+		screener:    opts.Screener,
+		decider:     opts.Decider,
+		onFlag:      opts.OnFlag,
+		redact:      opts.Redact,
+		cooldown:    opts.Cooldown,
+		minSeverity: opts.MinSeverity,
+		log:         opts.Log,
+		history:     map[string][]Message{},
+		last:        map[string]time.Time{},
+		byID:        map[string]int{},
+		queue:       make(chan Message, defaultQueueSize),
+	}
+	if opts.Store.Durable() {
+		s.doc, s.durable = opts.Store.Doc("mod-cases"), true
+		var saved []Case
+		if err := s.doc.Load(&saved); err == nil && len(saved) > 0 {
+			s.cases = saved
+			s.rebuildIndexLocked()
+		}
+	}
+	return s
+}
+
+// SetOnFlag attaches or replaces the flag notification callback.
+func (s *Service) SetOnFlag(fn func(Case) (string, string, error)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onFlag = fn
+}
+
+// Run starts background worker goroutines until ctx is canceled.
+func (s *Service) Run(ctx context.Context) {
+	for range defaultWorkers {
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case msg := <-s.queue:
+					s.Process(ctx, msg)
+				}
+			}
+		}()
+	}
+	<-ctx.Done()
+	s.wg.Wait()
+}
+
+// Submit enqueues a message for non-blocking moderation screening. Returns
+// false if the service has no screener, the message is empty, or the queue is full.
+func (s *Service) Submit(msg Message) bool {
+	if s == nil || s.screener == nil {
+		return false
+	}
+	msg.Content = strings.TrimSpace(msg.Content)
+	if len(msg.Content) < minMessageChars {
+		return false
+	}
+	if msg.Timestamp.IsZero() {
+		msg.Timestamp = time.Now().UTC()
+	}
+	select {
+	case s.queue <- msg:
+		return true
+	default:
+		s.log.Warn("moderation queue full, dropping message", "source", msg.Source, "room", msg.RoomID)
+		return false
+	}
+}
+
+// Process synchronously screens one message (used by workers and unit tests).
+// Returns the created Case if flagged and confirmed, else nil.
+func (s *Service) Process(ctx context.Context, msg Message) *Case {
+	if s == nil || s.screener == nil {
+		return nil
+	}
+	msg.Content = strings.TrimSpace(msg.Content)
+	if len(msg.Content) < minMessageChars {
+		return nil
+	}
+	if msg.Timestamp.IsZero() {
+		msg.Timestamp = time.Now().UTC()
+	}
+
+	roomKey := msg.Source + "\x00" + msg.RoomID
+	authorKey := roomKey + "\x00" + msg.AuthorID
+
+	s.mu.Lock()
+	recent := append([]Message(nil), s.history[roomKey]...)
+	s.appendHistoryLocked(roomKey, msg)
+	inCooldown := false
+	if last, ok := s.last[authorKey]; ok && time.Since(last) < s.cooldown {
+		inCooldown = true
+	}
+	s.mu.Unlock()
+
+	if inCooldown {
+		return nil
+	}
+
+	screenCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	initial, err := s.screener.Screen(screenCtx, msg, recent)
+	if err != nil {
+		s.log.Warn("moderation screen failed", "source", msg.Source, "room", msg.RoomID, "err", err)
+		return nil
+	}
+	if !initial.Flag {
+		return nil
+	}
+
+	final := initial
+	confirmed := false
+	decisionModel := ""
+	if s.decider != nil {
+		decCtx, decCancel := context.WithTimeout(ctx, 60*time.Second)
+		defer decCancel()
+		verdict, err := s.decider.Decide(decCtx, msg, recent, initial)
+		if err != nil {
+			s.log.Warn("moderation decision model failed, falling back to screener flag",
+				"source", msg.Source, "room", msg.RoomID, "err", err)
+		} else {
+			if !verdict.Flag {
+				s.log.Info("moderation flag cleared by decision model",
+					"source", msg.Source, "room", msg.RoomID, "author", msg.AuthorID,
+					"screener_category", initial.Category)
+				return nil
+			}
+			final = verdict
+			confirmed = true
+			decisionModel = s.decider.ModelName()
+		}
+	}
+
+	if severityRank(final.Severity) < severityRank(s.minSeverity) {
+		return nil
+	}
+
+	excerpt := clip(msg.Content, 300)
+	if s.redact != nil {
+		excerpt = s.redact(excerpt)
+	}
+	c := Case{
+		ID:              newCaseID(),
+		Status:          StatusOpen,
+		CreatedAt:       time.Now().UTC(),
+		Source:          msg.Source,
+		GuildID:         msg.GuildID,
+		RoomID:          msg.RoomID,
+		RoomName:        msg.RoomName,
+		MessageID:       msg.MessageID,
+		AuthorID:        msg.AuthorID,
+		AuthorName:      msg.AuthorName,
+		Excerpt:         excerpt,
+		Severity:        final.Severity,
+		Category:        final.Category,
+		Reason:          final.Reason,
+		SuggestedAction: final.SuggestedAction,
+		MonitorModel:    s.screener.ModelName(),
+		DecisionModel:   decisionModel,
+		Confirmed:       confirmed,
+	}
+
+	s.mu.Lock()
+	s.last[authorKey] = time.Now()
+	if len(s.last) > 2000 {
+		s.last = map[string]time.Time{authorKey: time.Now()}
+	}
+	s.cases = append(s.cases, c)
+	if len(s.cases) > defaultMaxCases {
+		s.cases = append([]Case(nil), s.cases[len(s.cases)-defaultMaxCases:]...)
+	}
+	s.rebuildIndexLocked()
+	s.saveLocked()
+	cb := s.onFlag
+	s.mu.Unlock()
+
+	if cb != nil {
+		chID, msgID, err := cb(c)
+		if err != nil {
+			s.log.Warn("moderation flag notify failed", "case", c.ID, "err", err)
+		} else if chID != "" || msgID != "" {
+			s.AttachReviewMessage(c.ID, chID, msgID)
+			c.ReviewChannelID = chID
+			c.ReviewMessageID = msgID
+		}
+	}
+	s.log.Info("moderation case flagged",
+		"case", c.ID, "source", c.Source, "room", c.RoomID,
+		"severity", c.Severity, "category", c.Category, "suggested", c.SuggestedAction,
+		"confirmed", c.Confirmed)
+	return &c
+}
+
+// AttachReviewMessage records the Discord review message coordinates for a case.
+func (s *Service) AttachReviewMessage(id, channelID, messageID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idx, ok := s.byID[id]
+	if !ok {
+		return
+	}
+	s.cases[idx].ReviewChannelID = channelID
+	s.cases[idx].ReviewMessageID = messageID
+	s.saveLocked()
+}
+
+// Get returns a copy of a case by ID.
+func (s *Service) Get(id string) (Case, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idx, ok := s.byID[id]
+	if !ok {
+		return Case{}, false
+	}
+	return s.cases[idx], true
+}
+
+// List returns cases newest first. If openOnly is true, only open cases are returned.
+func (s *Service) List(openOnly bool, limit int) []Case {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if limit <= 0 {
+		limit = 20
+	}
+	var out []Case
+	for i := len(s.cases) - 1; i >= 0 && len(out) < limit; i-- {
+		c := s.cases[i]
+		if openOnly && c.Status != StatusOpen {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// Resolve marks an open case resolved by a human moderator.
+func (s *Service) Resolve(id string, status CaseStatus, moderatorID, note string) (Case, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idx, ok := s.byID[id]
+	if !ok {
+		return Case{}, ErrNotFound
+	}
+	if s.cases[idx].Status != StatusOpen {
+		return s.cases[idx], ErrAlreadyResolved
+	}
+	now := time.Now().UTC()
+	s.cases[idx].Status = status
+	s.cases[idx].ResolvedBy = moderatorID
+	s.cases[idx].ResolvedAt = &now
+	s.cases[idx].ResolutionNote = strings.TrimSpace(note)
+	s.saveLocked()
+	return s.cases[idx], nil
+}
+
+func (s *Service) appendHistoryLocked(roomKey string, msg Message) {
+	if len(s.history) > 500 {
+		s.history = map[string][]Message{}
+	}
+	h := append(s.history[roomKey], msg)
+	if len(h) > defaultHistoryPerRoom {
+		h = append([]Message(nil), h[len(h)-defaultHistoryPerRoom:]...)
+	}
+	s.history[roomKey] = h
+}
+
+func (s *Service) rebuildIndexLocked() {
+	s.byID = make(map[string]int, len(s.cases))
+	for i, c := range s.cases {
+		s.byID[c.ID] = i
+	}
+}
+
+func (s *Service) saveLocked() {
+	if s.durable {
+		_ = s.doc.Save(s.cases)
+	}
+}
+
+func severityRank(s Severity) int {
+	switch s {
+	case SeverityLow:
+		return 1
+	case SeverityMedium:
+		return 2
+	case SeverityHigh:
+		return 3
+	default:
+		return 0
+	}
+}
+
+func newCaseID() string {
+	var b [4]byte
+	_, _ = rand.Read(b[:])
+	return "mod-" + hex.EncodeToString(b[:])
+}
+
+func (s *Service) String() string {
+	if s == nil || s.screener == nil {
+		return "disabled"
+	}
+	if s.decider != nil {
+		return fmt.Sprintf("screener=%s decider=%s", s.screener.ModelName(), s.decider.ModelName())
+	}
+	return fmt.Sprintf("screener=%s", s.screener.ModelName())
+}

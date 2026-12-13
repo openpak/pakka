@@ -1,6 +1,6 @@
 # Pakka
 
-OpenPak's planned AI assistant for players and network maintainers, powered by Meta models.
+OpenPak's AI assistant for players and network maintainers, powered by the Google Antigravity CLI (`agy`).
 
 [OpenPak](https://github.com/openpak) is an open-source, multi-console network where players can keep their identity, friends and community across devices. Multiplayer compatibility depends on each game.
 
@@ -14,7 +14,7 @@ For maintainers, Pakka will combine network health signals, player feedback and 
 
 ## Initial foundation: server-side Go harness
 
-Pakka starts as a Go agent harness deployed on an OpenPak server. It will connect Meta model reasoning to a registered tool set for OpenPak services, with Discord, website and app adapters sharing the same session and authorization layer. Model credentials stay on the server.
+Pakka runs as a Go agent harness deployed on an OpenPak server. It connects multi-tier Antigravity CLI (`agy`) model reasoning (a lightweight monitor model for screening/routing and a stronger decision model for investigations, agent replies, and moderation confirmation) to a registered tool set for OpenPak services, with Discord, website and app adapters sharing the same session and authorization layer. Built-in CLI tools are strictly denied on every invocation so untrusted chat can never execute host commands. Model credentials stay on the server.
 
 The first vertical slice is a request from one entry point, an authorized read-only service check, and an evidence-backed response. Implement the website/app API and Discord entry points around the same core rather than separate agents. Console clients and personal-agent collaboration follow this foundation.
 
@@ -55,11 +55,14 @@ curl -X POST localhost:24800/v1/investigations -d '{"mode":"fixture","scenario":
 Configuration is environment-only (see `.env.example`; copy to `.env`,
 which is git-ignored, for local secrets — plain environment wins):
 `PAKKA_ADDR`, `PAKKA_DNS_HOST`, `PAKKA_TCP_ADDR`, `PAKKA_HEALTH_URL`,
-`PAKKA_CHECK_TIMEOUT`, `PAKKA_MAX_RUNS`, `PAKKA_META_API_KEY` (or
-`META_API_KEY`), `PAKKA_META_API_BASE`, `PAKKA_META_MODEL` (default
-`muse-spark-1.3-contributor`), `PAKKA_INVESTIGATE_STEPS`.
+`PAKKA_CHECK_TIMEOUT`, `PAKKA_MAX_RUNS`, `PAKKA_AGY_ENABLED`, `PAKKA_AGY_BIN`
+(default `agy`), `PAKKA_AGY_MODEL` / `PAKKA_AGY_EFFORT` (empty = `agy`'s default),
+`PAKKA_AGY_MONITOR_MODEL` / `PAKKA_AGY_MONITOR_EFFORT` (fast model for chat
+screening & routing), `PAKKA_AGY_DECISION_MODEL` / `PAKKA_AGY_DECISION_EFFORT`
+(stronger model for decisions & tool loops), `PAKKA_AGY_PROVIDER`,
+`PAKKA_AGY_GEMINI_API_KEY`, `PAKKA_INVESTIGATE_STEPS`.
 Live-check targets come only from the environment, never from requests.
-Live investigations need a Meta API key; fixture mode works without one.
+Live investigations need `agy` CLI enabled; fixture mode works without it.
 
 Never commit credentials, player logs, account data or private research. Use synthetic diagnostic fixtures in public examples.
 
@@ -80,6 +83,7 @@ Commands (prefix `!pakka`, configurable via `PAKKA_DISCORD_PREFIX`):
 - `!pakka run [scenario] [fixture|live]` — run checks (default: all-pass fixture)
 - `!pakka investigate [fixture [scenario]|live] <symptoms>` — diagnose a problem
 - `!pakka eshop` — eShop update watch status (tracked/behind titles, last sync)
+- `!pakka mod list|show|dismiss|silence|kick|ban` — review and act on flagged chat moderation cases (staff only)
 
 Mentions: `@pakka <question>` talks to the moderator agent — the model
 answers in chat using live diagnostics, service status, and recent log
@@ -90,7 +94,7 @@ output is redacted (IPs, tokens, secrets, paths never reach Discord).
 
 Set `PAKKA_DISCORD_GUILDS` to a comma-separated guild allowlist to restrict
 where the bot answers (empty = everywhere it can read). Live investigations
-need `PAKKA_META_API_KEY` too. Discord identity is never treated as an
+need `PAKKA_AGY_ENABLED=true` too. Discord identity is never treated as an
 OpenPak account.
 
 Channel gating: `PAKKA_DISCORD_CHANNELS` limits where commands work (empty =
@@ -145,6 +149,18 @@ the streams; actionable `[Area - service]` alerts go to
 `PAKKA_DISCORD_ALERTS_CHANNEL` instead. The ingest endpoint is reachable
 only over localhost and the private ZeroTier network — never expose it
 publicly.
+
+Chat moderation monitor: with `agy` enabled and `PAKKA_DISCORD_MOD_REVIEW_CHANNEL`
+(defaults to `PAKKA_DISCORD_MODLOG_CHANNEL`) set, Pakka monitors conversations
+across Discord (all non-staff channels, or `PAKKA_MOD_CHANNELS`), website/app
+player chat, and external chat services posting to `POST /v1/moderation/messages`
+(authenticated with `PAKKA_MOD_INGEST_KEY` when set). A lightweight monitor model
+(`PAKKA_AGY_MONITOR_MODEL`) screens messages in conversation context; when a
+stronger decision model (`PAKKA_AGY_DECISION_MODEL`) is configured, it runs a
+second-pass check to drop false positives and recommend an action. Pakka never
+silences, kicks, or bans autonomously — confirmed flags post a review card to
+Discord with **Dismiss**, **Silence 1h**, **Silence 24h**, **Kick**, and
+**Ban** buttons (plus `!pakka mod ...` commands) restricted to moderators.
 
 Account gate: free-text answers on Discord need a linked, adult, notice-accepting
 OpenPak account (`PAKKA_DISCORD_GATE_KEY` = the website internal key,
