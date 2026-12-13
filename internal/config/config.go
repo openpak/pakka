@@ -101,6 +101,9 @@ type Config struct {
 	StatusInterval time.Duration
 	// SupportSetupChannel scopes setup questions (empty = routing disabled).
 	SupportSetupChannel string
+	// SupportHelpChannels lists additional help channels monitored by Neon
+	// triage (CSV of channel IDs or id=lang pairs, e.g. 123=pt,456=es).
+	SupportHelpChannels []string
 	// SupportConnectionChannel scopes connection questions. Empty merges
 	// them into the setup (help) channel instead of disabling routing.
 	SupportConnectionChannel string
@@ -239,8 +242,9 @@ func Load() Config {
 	modReviewChannel := getenv("PAKKA_DISCORD_MOD_REVIEW_CHANNEL", logModChannel)
 	modMonitorDefault := agyEnabled && modReviewChannel != ""
 	supportSetupChannel := os.Getenv("PAKKA_DISCORD_SETUP_CHANNEL")
+	supportHelpChannels := splitCSV(os.Getenv("PAKKA_DISCORD_HELP_CHANNELS"))
 	supportBugChannel := os.Getenv("PAKKA_DISCORD_BUG_CHANNEL")
-	discordTriageDefault := agyEnabled && (supportSetupChannel != "" || supportBugChannel != "")
+	discordTriageDefault := agyEnabled && (supportSetupChannel != "" || len(supportHelpChannels) > 0 || supportBugChannel != "")
 	ticketsWebsiteURL := getenvFirst("http://openpak-website:20010", "PAKKA_TICKETS_WEBSITE_URL", "PAKKA_DISCORD_GATE_URL")
 	ticketsWebsiteKey := strings.TrimSpace(getenvFirst("", "PAKKA_TICKETS_WEBSITE_KEY", "PAKKA_DISCORD_GATE_KEY"))
 	ticketsIngestKey := strings.TrimSpace(getenvFirst(ticketsWebsiteKey, "PAKKA_TICKETS_INGEST_KEY"))
@@ -285,6 +289,7 @@ func Load() Config {
 		StatusTargetsRaw:          os.Getenv("PAKKA_STATUS_TARGETS"),
 		StatusInterval:            getenvDuration("PAKKA_STATUS_INTERVAL", time.Minute),
 		SupportSetupChannel:       supportSetupChannel,
+		SupportHelpChannels:       supportHelpChannels,
 		SupportConnectionChannel:  os.Getenv("PAKKA_DISCORD_CONNECTION_CHANNEL"),
 		SupportBugChannel:         supportBugChannel,
 		DiscordTriageEnabled:      getenvBool("PAKKA_DISCORD_TRIAGE", discordTriageDefault),

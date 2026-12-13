@@ -23,7 +23,7 @@ func clearEnv(t *testing.T) {
 		"PAKKA_DISCORD_MOD_ROLES",
 		"PAKKA_DISCORD_STATUS_CHANNEL", "PAKKA_DISCORD_WELCOME_CHANNEL",
 		"PAKKA_DISCORD_WELCOME_INTERVAL", "PAKKA_STATUS_TARGETS", "PAKKA_STATUS_INTERVAL",
-		"PAKKA_DISCORD_SETUP_CHANNEL", "PAKKA_DISCORD_CONNECTION_CHANNEL",
+		"PAKKA_DISCORD_SETUP_CHANNEL", "PAKKA_DISCORD_HELP_CHANNELS", "PAKKA_DISCORD_CONNECTION_CHANNEL",
 		"PAKKA_DISCORD_BUG_CHANNEL", "PAKKA_DISCORD_TRIAGE", "PAKKA_TRIAGE_COOLDOWN",
 		"PAKKA_T3_WEBHOOK_URL", "PAKKA_T3_WEBHOOK_SECRET",
 		"PAKKA_DISCORD_MODLOG_CHANNEL", "PAKKA_DISCORD_OPS_ALERTS_CHANNEL",
@@ -151,8 +151,9 @@ func TestAgyTierInheritanceAndModDefaults(t *testing.T) {
 		t.Error("triage should default false when no help/bug channel is set")
 	}
 	t.Setenv("PAKKA_DISCORD_SETUP_CHANNEL", "help1")
-	if cfg := Load(); !cfg.DiscordTriageEnabled || cfg.TriageCooldown != 2*time.Minute {
-		t.Errorf("triage should default on when agy+help channel set: %v / %s", cfg.DiscordTriageEnabled, cfg.TriageCooldown)
+	t.Setenv("PAKKA_DISCORD_HELP_CHANNELS", "ajuda1=pt,ayuda1=es")
+	if cfg := Load(); !cfg.DiscordTriageEnabled || cfg.TriageCooldown != 2*time.Minute || len(cfg.SupportHelpChannels) != 2 {
+		t.Errorf("triage should default on when agy+help channels set: %v / %s / %v", cfg.DiscordTriageEnabled, cfg.TriageCooldown, cfg.SupportHelpChannels)
 	}
 	t.Setenv("PAKKA_AGY_TRIAGE_MODEL", "gemini-4-neon-medium")
 	t.Setenv("PAKKA_TRIAGE_COOLDOWN", "90s")

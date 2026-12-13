@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.6 - 2026-12-13
+
+- Multi-language help channel triage (`PAKKA_DISCORD_HELP_CHANNELS`, supporting CSV of channel IDs or `id=lang` pairs such as `1581747580314984458=pt,1581747543724007614=es`): monitors `#help` (EN), `#ajuda` (PT), and `#ayuda` (ES) with strict standalone-help-only reply filtering, English keyword `docs_search`, and replies in the channel's / user's language.
+
 ## 0.16.5 - 2026-12-13
 
 - Stricter `#help` triage filtering: captures Discord reply references (`ReplyToMessageID`) and skips replies in `#help` (while keeping rolling channel history for context) plus tightens the `#help` prompt to only answer genuine standalone help requests and ignore follow-ups/related chatter.

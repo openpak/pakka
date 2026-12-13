@@ -546,7 +546,7 @@ func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, tb *dis
 		log.Info("support triage monitor disabled: needs discord gateway, agy CLI, PAKKA_DISCORD_TRIAGE, and help/bug channels")
 		return
 	}
-	if cfg.SupportSetupChannel == "" && cfg.SupportBugChannel == "" && tb == nil {
+	if cfg.SupportSetupChannel == "" && len(cfg.SupportHelpChannels) == 0 && cfg.SupportBugChannel == "" && tb == nil {
 		log.Info("support triage monitor disabled: no help, bug-reports, or tickets configured")
 		return
 	}
@@ -557,6 +557,7 @@ func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, tb *dis
 		Model:          investigate.ClientModel{Client: triageClient},
 		ModelLabel:     triageClient.ModelName(),
 		HelpChannel:    cfg.SupportSetupChannel,
+		HelpChannels:   cfg.SupportHelpChannels,
 		BugChannel:     cfg.SupportBugChannel,
 		AlertsChannel:  cfg.AlertsChannel,
 		TicketsEnabled: tb != nil,
@@ -580,7 +581,7 @@ func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, tb *dis
 	go tm.Run(ctx)
 	log.Info("support triage monitor started",
 		"model", triageClient.ModelName(),
-		"help_channel", cfg.SupportSetupChannel,
+		"help_channels", tm.HelpChannelIDs(),
 		"bug_channel", cfg.SupportBugChannel,
 		"alerts_channel", cfg.AlertsChannel,
 		"tickets", tb != nil,

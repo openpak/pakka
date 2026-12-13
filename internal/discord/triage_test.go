@@ -720,3 +720,59 @@ func TestTriageTicketVerifiedBugPostsButtonAndFiresSignedT3Webhook(t *testing.T)
 		t.Fatalf("expected staff-only help note in ticket thread without buttons, got %+v", rep.staff[2])
 	}
 }
+
+func TestTriageMultiLanguageHelpChannels(t *testing.T) {
+	model := &fakeTriageModel{
+		replies: []agy.Message{
+			{Role: agy.RoleAssistant, Content: `{"action":"valid_help","valid":true,"reply":"Pressione F7 no Harbor para desconectar os Joy-Con.","staff_summary":""}`},
+			{Role: agy.RoleAssistant, Content: `{"action":"valid_help","valid":true,"reply":"Presiona F7 en Harbor para desconectar los Joy-Con.","staff_summary":""}`},
+		},
+	}
+	rep := &fakeTriageReplier{}
+	tm := NewTriageMonitor(TriageOptions{
+		Model:        model,
+		HelpChannel:  "help-en=en",
+		HelpChannels: []string{"ajuda-pt=pt", "ayuda-es=es"},
+		BugChannel:   "bug-ch",
+		Replier:      rep,
+	})
+
+	for _, id := range []string{"help-en", "ajuda-pt", "ayuda-es"} {
+		if !tm.Watches(id) || tm.ChannelKind(id) != "help" {
+			t.Fatalf("expected %s to be watched as help channel", id)
+		}
+	}
+
+	// Portuguese help message gets language=Portuguese prompt hint.
+	outPT, repliedPT := tm.Process(context.Background(), Incoming{
+		AuthorID: "u40", GuildID: "g1", ChannelID: "ajuda-pt", MessageID: "m700",
+		Content: "Como desconecto os Joy-Con no Harbor durante a configuração?",
+	})
+	if !repliedPT || outPT.Action != "valid_help" {
+		t.Fatalf("expected PT valid_help, got %+v replied=%v", outPT, repliedPT)
+	}
+	if len(model.prompts) < 1 || !strings.Contains(model.prompts[0], "language=Portuguese") {
+		t.Fatalf("expected Portuguese language hint in prompt, got %v", model.prompts)
+	}
+
+	// Spanish help message gets language=Spanish prompt hint.
+	outES, repliedES := tm.Process(context.Background(), Incoming{
+		AuthorID: "u41", GuildID: "g1", ChannelID: "ayuda-es", MessageID: "m701",
+		Content: "¿Cómo desconecto los Joy-Con en Harbor durante la configuración?",
+	})
+	if !repliedES || outES.Action != "valid_help" {
+		t.Fatalf("expected ES valid_help, got %+v replied=%v", outES, repliedES)
+	}
+	if len(model.prompts) < 2 || !strings.Contains(model.prompts[1], "language=Spanish") {
+		t.Fatalf("expected Spanish language hint in prompt, got %v", model.prompts)
+	}
+
+	// Replies in localized help channels are also ignored without calling the model.
+	if ok := tm.Submit(Incoming{
+		AuthorID: "u42", GuildID: "g1", ChannelID: "ajuda-pt", MessageID: "m702",
+		ReplyToMessageID: "m700",
+		Content:          "Valeu, funcionou aqui também!",
+	}); ok {
+		t.Fatal("expected reply in #ajuda to be ignored")
+	}
+}
