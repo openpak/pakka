@@ -13,6 +13,28 @@ import (
 	"time"
 )
 
+// Only enabled on the private Podman bridge. The host gateway and a
+// title's own container are the only additional plaintext destinations.
+func networkOrigin(u *url.URL, title string) bool {
+	if u == nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return false
+	}
+	if u.Scheme == "https" {
+		return true
+	}
+	if u.Scheme != "http" {
+		return false
+	}
+	host := u.Hostname()
+	if host == "127.0.0.1" || host == "::1" {
+		return true
+	}
+	if os.Getenv("PAKKA_NETWORK_PODMAN") != "1" || u.Port() == "" {
+		return false
+	}
+	return host == "host.containers.internal" || host == "openpak-"+title
+}
+
 var nexSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,80}$`)
 
 // Never construct a destination from chat or pass raw backend output to Discord.
@@ -30,7 +52,7 @@ func (b *Bot) cmdNetwork(ctx context.Context, in Incoming, args []string) string
 	}
 	title := args[0]
 	u, err := url.Parse(targets[title])
-	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || (u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"))) {
+	if err != nil || !networkOrigin(u, title) {
 		return "no configured network target for this title"
 	}
 	u.Path = "/internal/network"
@@ -39,7 +61,8 @@ func (b *Bot) cmdNetwork(ctx context.Context, in Incoming, args []string) string
 		return "invalid diagnostics target"
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
-	client := http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	transport := &http.Transport{DisableKeepAlives: true}
+	client := http.Client{Transport: transport, Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Do(req)
 	if err != nil {
 		return "Network diagnostics unavailable"

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -63,5 +64,29 @@ func TestNetworkTransportSummaries(t *testing.T) {
 				t.Fatal(got)
 			}
 		})
+	}
+}
+
+func TestPrivateNetworkOrigins(t *testing.T) {
+	for _, tc := range []struct {
+		origin string
+		podman bool
+	}{
+		{"http://openpak-test:21013", true}, {"http://host.containers.internal:22152", true},
+		{"http://openpak-other:21013", false}, {"http://openpak-test", false},
+		{"http://example.org:21013", false}, {"http://openpak-test:21013/other", false},
+	} {
+		u, err := url.Parse(tc.origin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PAKKA_NETWORK_PODMAN", "")
+		if networkOrigin(u, "test") {
+			t.Fatal("unexpected bridge access")
+		}
+		t.Setenv("PAKKA_NETWORK_PODMAN", "1")
+		if networkOrigin(u, "test") != tc.podman {
+			t.Fatal(tc.origin)
+		}
 	}
 }

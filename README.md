@@ -293,3 +293,8 @@ The same command reads Wii U/3DS NEX (`NEX_DIAGNOSTICS_KEY`), NPLN
 must match the server response exactly. NPLN reports ICE credential issuance,
 Wii/DS reports NATNEG results across games, and legacy NEX reports client
 traversal verdicts. All values reset on service restart.
+
+On a trusted private Podman bridge only, `PAKKA_NETWORK_PODMAN=1` also
+permits HTTP to the host gateway `host.containers.internal` and the
+matching `openpak-<title-slug>` container. Specify each origin and port
+explicitly. Diagnostics requests bypass HTTP proxies and reject redirects.
