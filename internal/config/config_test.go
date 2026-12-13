@@ -13,6 +13,7 @@ func clearEnv(t *testing.T) {
 		"PAKKA_AGY_ENABLED", "PAKKA_AGY_BIN", "PAKKA_AGY_MODEL", "PAKKA_AGY_EFFORT",
 		"PAKKA_AGY_MONITOR_MODEL", "PAKKA_AGY_MONITOR_EFFORT",
 		"PAKKA_AGY_DECISION_MODEL", "PAKKA_AGY_DECISION_EFFORT",
+		"PAKKA_AGY_TRIAGE_MODEL", "PAKKA_AGY_TRIAGE_EFFORT",
 		"PAKKA_AGY_PROVIDER", "PAKKA_AGY_GEMINI_API_KEY", "PAKKA_AGY_WORKDIR", "PAKKA_AGY_TIMEOUT",
 		"PAKKA_MOD_MONITOR", "PAKKA_DISCORD_MOD_REVIEW_CHANNEL", "PAKKA_MOD_CHANNELS",
 		"PAKKA_MOD_COOLDOWN", "PAKKA_MOD_MIN_SEVERITY", "PAKKA_MOD_INGEST_KEY",
@@ -23,7 +24,7 @@ func clearEnv(t *testing.T) {
 		"PAKKA_DISCORD_STATUS_CHANNEL", "PAKKA_DISCORD_WELCOME_CHANNEL",
 		"PAKKA_DISCORD_WELCOME_INTERVAL", "PAKKA_STATUS_TARGETS", "PAKKA_STATUS_INTERVAL",
 		"PAKKA_DISCORD_SETUP_CHANNEL", "PAKKA_DISCORD_CONNECTION_CHANNEL",
-		"PAKKA_DISCORD_BUG_CHANNEL",
+		"PAKKA_DISCORD_BUG_CHANNEL", "PAKKA_DISCORD_TRIAGE", "PAKKA_TRIAGE_COOLDOWN",
 		"PAKKA_DISCORD_MODLOG_CHANNEL", "PAKKA_DISCORD_OPS_ALERTS_CHANNEL",
 		"PAKKA_LOG_WATCH_UNITS", "PAKKA_DISCORD_GATEWAY",
 		"PAKKA_ESHOP_API_BASE", "PAKKA_ESHOP_INTERNAL_KEY", "PAKKA_ESHOP_SOURCES",
@@ -141,6 +142,25 @@ func TestAgyTierInheritanceAndModDefaults(t *testing.T) {
 	}
 	if !cfg.ModMonitorEnabled || cfg.ModReviewChannel != "mod1" {
 		t.Errorf("mod monitor should default on when agy+modlog set: %v / %q", cfg.ModMonitorEnabled, cfg.ModReviewChannel)
+	}
+	if cfg.AgyTriageModel != "gemini-4-carbon-medium" || cfg.AgyTriageEffort != "medium" {
+		t.Errorf("triage did not inherit decision model: %q / %q", cfg.AgyTriageModel, cfg.AgyTriageEffort)
+	}
+	if cfg.DiscordTriageEnabled {
+		t.Error("triage should default false when no help/bug channel is set")
+	}
+	t.Setenv("PAKKA_DISCORD_SETUP_CHANNEL", "help1")
+	if cfg := Load(); !cfg.DiscordTriageEnabled || cfg.TriageCooldown != 2*time.Minute {
+		t.Errorf("triage should default on when agy+help channel set: %v / %s", cfg.DiscordTriageEnabled, cfg.TriageCooldown)
+	}
+	t.Setenv("PAKKA_AGY_TRIAGE_MODEL", "gemini-4-neon-medium")
+	t.Setenv("PAKKA_TRIAGE_COOLDOWN", "90s")
+	if cfg := Load(); cfg.AgyTriageModel != "gemini-4-neon-medium" || cfg.TriageCooldown != 90*time.Second {
+		t.Errorf("triage overrides not applied: %q / %s", cfg.AgyTriageModel, cfg.TriageCooldown)
+	}
+	t.Setenv("PAKKA_DISCORD_TRIAGE", "false")
+	if cfg := Load(); cfg.DiscordTriageEnabled {
+		t.Error("explicit PAKKA_DISCORD_TRIAGE=false must win")
 	}
 	t.Setenv("PAKKA_AGY_ENABLED", "false")
 	if cfg := Load(); cfg.AgyEnabled {

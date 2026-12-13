@@ -70,6 +70,7 @@ type Bot struct {
 	modChannels      map[string]bool // empty = all non-staff channels
 	modExec          ModExecutor
 	tickets          *TicketBridge     // nil = unified Discord/website ticket bridge off
+	triage           *TriageMonitor    // nil = #help / #bug-reports Neon triage off
 	staff            map[string]string // post_notice name -> channel ID
 	router           *Router           // nil = support routing disabled
 	faq              *FAQ              // nil = FAQ answers disabled (follows the router)
@@ -296,6 +297,10 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 		b.handleMention(ctx, sender, in, rest, roleID)
 		return
 	}
+	if !strings.HasPrefix(content, b.prefix) && b.triage != nil && b.triage.Watches(in.ChannelID) {
+		b.triage.Submit(in)
+		return
+	}
 	if msg, ok := b.route(in, content); ok {
 		b.reply(sender, in.ChannelID, msg)
 		return
@@ -387,8 +392,14 @@ func (b *Bot) SetGate(g func(userID string) (string, bool)) { b.gate = g }
 // SetAgentMonitor attaches the status monitor as an agent source.
 func (b *Bot) SetAgentMonitor(m *Monitor) { b.agentMonitor = m }
 
+// AgentMonitor returns the attached status monitor, if any.
+func (b *Bot) AgentMonitor() *Monitor { return b.agentMonitor }
+
 // SetAgentWatcher attaches the log watcher as an agent source.
 func (b *Bot) SetAgentWatcher(w *LogWatcher) { b.agentWatcher = w }
+
+// AgentWatcher returns the attached log watcher, if any.
+func (b *Bot) AgentWatcher() *LogWatcher { return b.agentWatcher }
 
 // SetEshopWatcher attaches the eShop watcher for the eshop status command.
 func (b *Bot) SetEshopWatcher(w *eshop.Watcher) { b.eshopWatcher = w }

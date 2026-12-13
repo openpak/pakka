@@ -129,6 +129,7 @@ func run() error {
 	chatSvc := startChat(ctx, cfg, investigator, decisionClient, model, st, log)
 	modSvc := startModeration(ctx, cfg, bot, chatSvc, monitorClient, decisionClient, st, log)
 	ticketBridge := startTickets(cfg, bot, log)
+	startTriage(ctx, cfg, bot, runner, decisionClient, log)
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: server.New(server.Options{
@@ -535,6 +536,47 @@ func startTickets(cfg config.Config, b *discord.Bot, log *slog.Logger) *discord.
 		"panel_channel", cfg.DiscordTicketPanelChannel,
 		"website", cfg.TicketsWebsiteURL)
 	return tb
+}
+
+// startTriage monitors #help and #bug-reports on Discord using the Neon
+// decision/triage model, validating each post against docs and live service
+// status and replying inline.
+func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, runner *diagnostics.Runner, decisionClient *agy.Client, log *slog.Logger) {
+	if b == nil || !cfg.DiscordGateway || !cfg.DiscordTriageEnabled || decisionClient == nil {
+		log.Info("support triage monitor disabled: needs discord gateway, agy CLI, PAKKA_DISCORD_TRIAGE, and help/bug channels")
+		return
+	}
+	if cfg.SupportSetupChannel == "" && cfg.SupportBugChannel == "" {
+		log.Info("support triage monitor disabled: no help or bug-reports channel configured")
+		return
+	}
+	triageClient := decisionClient.WithModel(cfg.AgyTriageModel, cfg.AgyTriageEffort)
+	ccfg := chat.LoadConfig("")
+	tm := discord.NewTriageMonitor(discord.TriageOptions{
+		Model:         investigate.ClientModel{Client: triageClient},
+		ModelLabel:    triageClient.ModelName(),
+		HelpChannel:   cfg.SupportSetupChannel,
+		BugChannel:    cfg.SupportBugChannel,
+		AlertsChannel: cfg.AlertsChannel,
+		Docs:          chat.NewDocs(ccfg.DocsIndexURL, ccfg.DocsBaseURL),
+		Monitor:       b.AgentMonitor(),
+		Watcher:       b.AgentWatcher(),
+		Runner:        runner,
+		Replier:       b.TriageReplier(),
+		Cooldown:      cfg.TriageCooldown,
+		Log:           log,
+	})
+	if tm == nil {
+		return
+	}
+	b.SetTriage(tm)
+	go tm.Run(ctx)
+	log.Info("support triage monitor started",
+		"model", triageClient.ModelName(),
+		"help_channel", cfg.SupportSetupChannel,
+		"bug_channel", cfg.SupportBugChannel,
+		"alerts_channel", cfg.AlertsChannel,
+		"cooldown", cfg.TriageCooldown.String())
 }
 
 func envTrue(key string) bool {

@@ -46,6 +46,10 @@ type Config struct {
 	// second-pass moderation confirmation). Empty inherits AgyModel / AgyEffort.
 	AgyDecisionModel  string
 	AgyDecisionEffort string
+	// AgyTriageModel and AgyTriageEffort pin the model used to validate and
+	// reply in Discord #help and #bug-reports. Empty inherits AgyDecisionModel / AgyDecisionEffort.
+	AgyTriageModel  string
+	AgyTriageEffort string
 	// AgyProvider optionally sets agy's modelProvider (e.g. "gemini").
 	AgyProvider string
 	// AgyGeminiAPIKey optionally sets GEMINI_API_KEY for agy (server-side only).
@@ -102,6 +106,12 @@ type Config struct {
 	SupportConnectionChannel string
 	// SupportBugChannel scopes bug reports.
 	SupportBugChannel string
+	// DiscordTriageEnabled enables Neon-powered validity checking and inline
+	// replies in SupportSetupChannel (#help) and SupportBugChannel (#bug-reports).
+	// Defaults to true when AgyEnabled and at least one support channel is set.
+	DiscordTriageEnabled bool
+	// TriageCooldown paces repeat triage replies per (author, channel).
+	TriageCooldown time.Duration
 	// DiscordTicketsForum is the staff-only Discord Forum channel where every
 	// website, app, and Discord support ticket becomes one post (empty = disabled).
 	DiscordTicketsForum string
@@ -215,13 +225,18 @@ func Load() Config {
 	agyMonitorEffort := getenv("PAKKA_AGY_MONITOR_EFFORT", agyEffort)
 	agyDecisionModel := getenv("PAKKA_AGY_DECISION_MODEL", agyModel)
 	agyDecisionEffort := getenv("PAKKA_AGY_DECISION_EFFORT", agyEffort)
+	agyTriageModel := getenv("PAKKA_AGY_TRIAGE_MODEL", agyDecisionModel)
+	agyTriageEffort := getenv("PAKKA_AGY_TRIAGE_EFFORT", agyDecisionEffort)
 	agyProvider := strings.TrimSpace(os.Getenv("PAKKA_AGY_PROVIDER"))
 	agyGeminiKey := strings.TrimSpace(os.Getenv("PAKKA_AGY_GEMINI_API_KEY"))
-	agyDefaultEnabled := agyModel != "" || agyMonitorModel != "" || agyDecisionModel != "" || agyProvider != "" || agyGeminiKey != ""
+	agyDefaultEnabled := agyModel != "" || agyMonitorModel != "" || agyDecisionModel != "" || agyTriageModel != "" || agyProvider != "" || agyGeminiKey != ""
 	agyEnabled := getenvBool("PAKKA_AGY_ENABLED", agyDefaultEnabled)
 	logModChannel := os.Getenv("PAKKA_DISCORD_MODLOG_CHANNEL")
 	modReviewChannel := getenv("PAKKA_DISCORD_MOD_REVIEW_CHANNEL", logModChannel)
 	modMonitorDefault := agyEnabled && modReviewChannel != ""
+	supportSetupChannel := os.Getenv("PAKKA_DISCORD_SETUP_CHANNEL")
+	supportBugChannel := os.Getenv("PAKKA_DISCORD_BUG_CHANNEL")
+	discordTriageDefault := agyEnabled && (supportSetupChannel != "" || supportBugChannel != "")
 	ticketsWebsiteURL := getenvFirst("http://openpak-website:20010", "PAKKA_TICKETS_WEBSITE_URL", "PAKKA_DISCORD_GATE_URL")
 	ticketsWebsiteKey := strings.TrimSpace(getenvFirst("", "PAKKA_TICKETS_WEBSITE_KEY", "PAKKA_DISCORD_GATE_KEY"))
 	ticketsIngestKey := strings.TrimSpace(getenvFirst(ticketsWebsiteKey, "PAKKA_TICKETS_INGEST_KEY"))
@@ -240,6 +255,8 @@ func Load() Config {
 		AgyMonitorEffort:          agyMonitorEffort,
 		AgyDecisionModel:          agyDecisionModel,
 		AgyDecisionEffort:         agyDecisionEffort,
+		AgyTriageModel:            agyTriageModel,
+		AgyTriageEffort:           agyTriageEffort,
 		AgyProvider:               agyProvider,
 		AgyGeminiAPIKey:           agyGeminiKey,
 		AgyWorkDir:                strings.TrimSpace(os.Getenv("PAKKA_AGY_WORKDIR")),
@@ -263,9 +280,11 @@ func Load() Config {
 		DiscordWelcomeInterval:    getenvDuration("PAKKA_DISCORD_WELCOME_INTERVAL", 15*time.Minute),
 		StatusTargetsRaw:          os.Getenv("PAKKA_STATUS_TARGETS"),
 		StatusInterval:            getenvDuration("PAKKA_STATUS_INTERVAL", time.Minute),
-		SupportSetupChannel:       os.Getenv("PAKKA_DISCORD_SETUP_CHANNEL"),
+		SupportSetupChannel:       supportSetupChannel,
 		SupportConnectionChannel:  os.Getenv("PAKKA_DISCORD_CONNECTION_CHANNEL"),
-		SupportBugChannel:         os.Getenv("PAKKA_DISCORD_BUG_CHANNEL"),
+		SupportBugChannel:         supportBugChannel,
+		DiscordTriageEnabled:      getenvBool("PAKKA_DISCORD_TRIAGE", discordTriageDefault),
+		TriageCooldown:            getenvDuration("PAKKA_TRIAGE_COOLDOWN", 2*time.Minute),
 		DiscordTicketsForum:       strings.TrimSpace(os.Getenv("PAKKA_DISCORD_TICKETS_FORUM")),
 		DiscordTicketPanelChannel: strings.TrimSpace(os.Getenv("PAKKA_DISCORD_TICKET_PANEL_CHANNEL")),
 		TicketsWebsiteURL:         ticketsWebsiteURL,

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.3 - 2026-12-13
+
+- Neon-powered `#help` and `#bug-reports` triage monitor (`internal/discord/triage.go`): watches both Discord channels, verifies incoming help requests and bug reports against `docs.openpak.org`, live service status, recent log alerts, and connectivity diagnostics using the Neon decision/triage model (`PAKKA_AGY_TRIAGE_MODEL` / `PAKKA_AGY_TRIAGE_EFFORT`, inheriting `PAKKA_AGY_DECISION_MODEL`), replies inline to valid questions, asks for missing details when incomplete (`needs_info` with fast 15s follow-up cooldown), redirects misplaced posts (`wrong_channel`), politely declines out-of-scope/unsupported reports (`invalid`), ignores casual chatter (`ignore`), and mirrors validated bug summaries with Discord jump links to `PAKKA_DISCORD_ALERTS_CHANNEL`.
+
+## 0.16.2 - 2026-12-13
+
+- Tickets: include all OpenPak console networks in the Discord selector and forum tags.
+
 ## 0.16.1 - 2026-12-13
 
 - News-channel format for public announcements (`#news`, Discord channel type 5): eShop updates, digests, new homebrew releases, and game landings now render in editorial Markdown article format (`## Headline`, lead paragraph, `###` section subheading) and automatically crosspost (publish) via Discord's `ChannelMessageCrosspost` API.
