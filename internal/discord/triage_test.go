@@ -71,19 +71,54 @@ type recordedReply struct {
 type fakeTriageReplier struct {
 	mu      sync.Mutex
 	replies []recordedReply
+	edits   []recordedReply
+	deleted []string
+	typings []string
 	staff   []recordedReply
 	updates []recordedReply
 }
 
-func (r *fakeTriageReplier) Reply(channelID, guildID, replyToMessageID, content string) error {
+func (r *fakeTriageReplier) Reply(channelID, guildID, replyToMessageID, content string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	id := "reply-msg-" + string(rune('1'+len(r.replies)))
 	r.replies = append(r.replies, recordedReply{
 		channelID: channelID,
 		guildID:   guildID,
 		replyTo:   replyToMessageID,
+		messageID: id,
 		content:   content,
 	})
+	return id, nil
+}
+
+func (r *fakeTriageReplier) EditReply(channelID, messageID, content string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.edits = append(r.edits, recordedReply{
+		channelID: channelID,
+		messageID: messageID,
+		content:   content,
+	})
+	for i := range r.replies {
+		if r.replies[i].messageID == messageID {
+			r.replies[i].content = content
+		}
+	}
+	return nil
+}
+
+func (r *fakeTriageReplier) DeleteReply(_, messageID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.deleted = append(r.deleted, messageID)
+	return nil
+}
+
+func (r *fakeTriageReplier) Typing(channelID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.typings = append(r.typings, channelID)
 	return nil
 }
 
@@ -167,6 +202,12 @@ func TestTriageMonitorValidHelpWithDocsAndStatus(t *testing.T) {
 	}
 	if len(rep.replies) != 1 || rep.replies[0].replyTo != "m100" || rep.replies[0].channelID != "help-ch" {
 		t.Fatalf("expected inline Discord reply to m100, got %+v", rep.replies)
+	}
+	if len(rep.edits) != 1 || !strings.Contains(rep.edits[0].content, "Press F7") {
+		t.Fatalf("expected researching placeholder to be edited in-place with final answer, got edits=%+v", rep.edits)
+	}
+	if len(rep.typings) == 0 {
+		t.Fatal("expected typing indicator to fire")
 	}
 	if len(rep.staff) != 0 {
 		t.Fatalf("help reply should not post staff alert, got %+v", rep.staff)
@@ -774,5 +815,59 @@ func TestTriageMultiLanguageHelpChannels(t *testing.T) {
 		Content:          "Valeu, funcionou aqui também!",
 	}); ok {
 		t.Fatal("expected reply in #ajuda to be ignored")
+	}
+}
+
+func TestBotRoutesNonModAtMentionInHelpToTriage(t *testing.T) {
+	model := &fakeTriageModel{
+		replies: []agy.Message{
+			{Role: agy.RoleAssistant, Content: `{"action":"valid_help","valid":true,"reply":"Yes, Atmosphère 1.12.2 is required.","staff_summary":"","reason":"direct question"}`},
+		},
+	}
+	rep := &fakeTriageReplier{}
+	tm := NewTriageMonitor(TriageOptions{
+		Model:       model,
+		HelpChannel: "help-ch",
+		Replier:     rep,
+	})
+	bot := &Bot{
+		ownID:    "bot-1",
+		prefix:   "!pakka",
+		modRoles: map[string]bool{"mod-role": true},
+		log:      slog.Default(),
+	}
+	bot.SetTriage(tm)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go tm.Run(ctx)
+
+	sender := &fakeSender{}
+	bot.Handle(ctx, sender, Incoming{
+		AuthorID:   "member-1",
+		AuthorName: "mdl612",
+		GuildID:    "g1",
+		ChannelID:  "help-ch",
+		MessageID:  "m800",
+		Content:    "<@bot-1> is it strictly required to use atmosphere 1.12.2?",
+	})
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		rep.mu.Lock()
+		n := len(rep.edits)
+		rep.mu.Unlock()
+		if n > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	rep.mu.Lock()
+	defer rep.mu.Unlock()
+	if len(rep.replies) != 1 || len(rep.edits) != 1 || !strings.Contains(rep.replies[0].content, "1.12.2") {
+		t.Fatalf("expected non-mod @Pakka mention in #help to post researching placeholder and edit with answer, got replies=%+v edits=%+v", rep.replies, rep.edits)
+	}
+	if len(model.prompts) == 0 || !strings.Contains(model.prompts[0], "explicitly @mentioned Pakka") {
+		t.Fatalf("expected DirectMention hint in prompt, got %v", model.prompts)
 	}
 }

@@ -40,6 +40,7 @@ type Incoming struct {
 	MessageID        string
 	ReplyToMessageID string
 	ReplyToAuthorID  string
+	DirectMention    bool
 	Roles            []string
 	Content          string
 	Attachments      []AttachmentInfo
@@ -305,6 +306,16 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 		})
 	}
 	if rest, roleID, ok := b.stripMention(content); ok {
+		// In watched #help / #bug-reports channels, let non-moderators who
+		// @Pakka-mention the bot go through Neon triage instead of being
+		// silently dropped by the privileged moderator mention gate.
+		if roleID == "" && b.triage != nil && b.triage.Watches(in.ChannelID) && !b.canUsePrivilegedMention(in) {
+			triageIn := in
+			triageIn.Content = rest
+			triageIn.DirectMention = true
+			b.triage.Submit(triageIn)
+			return
+		}
 		b.handleMention(ctx, sender, in, rest, roleID)
 		return
 	}
@@ -363,6 +374,18 @@ func (b *Bot) stripMention(content string) (rest, roleID string, ok bool) {
 		}
 	}
 	return "", "", false
+}
+
+// canUsePrivilegedMention reports whether in satisfies the command-channel and
+// moderator/owner gates for the privileged @pakka agent path.
+func (b *Bot) canUsePrivilegedMention(in Incoming) bool {
+	if len(b.channels) > 0 && !b.channels[in.ChannelID] {
+		return false
+	}
+	if len(b.modRoles) > 0 && !hasAnyRole(b.modRoles, in.Roles) && !b.isOwner(in.GuildID, in.AuthorID) {
+		return false
+	}
+	return true
 }
 
 // handleMention answers a direct @pakka address: known commands run as-is,

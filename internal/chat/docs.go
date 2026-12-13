@@ -70,6 +70,43 @@ func (d *Docs) load(ctx context.Context) ([]docEntry, error) {
 	return d.entries, nil
 }
 
+// foldRune normalizes common Latin diacritics to ASCII so queries like
+// "atmosphere" or "pokemon" match "Atmosphère" and "Pokémon".
+func foldRune(r rune) rune {
+	switch r {
+	case 'à', 'á', 'â', 'ã', 'ä', 'å', 'À', 'Á', 'Â', 'Ã', 'Ä', 'Å':
+		return 'a'
+	case 'ç', 'Ç':
+		return 'c'
+	case 'è', 'é', 'ê', 'ë', 'È', 'É', 'Ê', 'Ë':
+		return 'e'
+	case 'ì', 'í', 'î', 'ï', 'Ì', 'Í', 'Î', 'Ï':
+		return 'i'
+	case 'ñ', 'Ñ':
+		return 'n'
+	case 'ò', 'ó', 'ô', 'õ', 'ö', 'Ò', 'Ó', 'Ô', 'Õ', 'Ö':
+		return 'o'
+	case 'ù', 'ú', 'û', 'ü', 'Ù', 'Ú', 'Û', 'Ü':
+		return 'u'
+	case 'ý', 'ÿ', 'Ý', 'Ÿ':
+		return 'y'
+	default:
+		if r >= 'A' && r <= 'Z' {
+			return r + ('a' - 'A')
+		}
+		return r
+	}
+}
+
+func foldAccents(s string) string {
+	var sb strings.Builder
+	sb.Grow(len(s))
+	for _, r := range s {
+		sb.WriteRune(foldRune(r))
+	}
+	return sb.String()
+}
+
 // Search returns the best matches for query as JSON for the model.
 func (d *Docs) Search(ctx context.Context, query string) string {
 	entries, err := d.load(ctx)
@@ -78,9 +115,12 @@ func (d *Docs) Search(ctx context.Context, query string) string {
 		return `{"error":"the documentation is not reachable right now"}`
 	}
 	terms := []string{}
-	for _, t := range strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r > 127)
+	for _, t := range strings.FieldsFunc(foldAccents(query), func(r rune) bool {
+		// Preserve dots and hyphens so version numbers (23.6.0, 1.12.2) and
+		// console error codes (2124-4007) stay intact as search terms.
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r > 127)
 	}) {
+		t = strings.Trim(t, ".-")
 		if len(t) >= 3 {
 			terms = append(terms, t)
 		}
@@ -94,7 +134,7 @@ func (d *Docs) Search(ctx context.Context, query string) string {
 	}
 	var hits []scored
 	for _, e := range entries {
-		lt, lx := strings.ToLower(e.Title), strings.ToLower(e.Text)
+		lt, lx := foldAccents(e.Title), foldAccents(e.Text)
 		s := 0
 		for _, t := range terms {
 			if strings.Contains(lt, t) {
@@ -103,6 +143,11 @@ func (d *Docs) Search(ctx context.Context, query string) string {
 			s += min(strings.Count(lx, t), 5)
 		}
 		if s > 0 {
+			// Prefer player-facing setup/troubleshooting guides over contributor
+			// test backlogs when scores are close.
+			if strings.HasPrefix(e.Location, "players/") {
+				s += 4
+			}
 			hits = append(hits, scored{e, s})
 		}
 	}
@@ -114,27 +159,30 @@ func (d *Docs) Search(ctx context.Context, query string) string {
 	}
 	res := []out{}
 	for _, h := range hits {
-		if len(res) == 4 {
+		if len(res) == 5 {
 			break
 		}
-		res = append(res, out{Title: h.e.Title, URL: d.baseURL + strings.TrimPrefix(h.e.Location, "/"), Excerpt: excerpt(h.e.Text, terms, 500)})
+		res = append(res, out{Title: h.e.Title, URL: d.baseURL + strings.TrimPrefix(h.e.Location, "/"), Excerpt: excerpt(h.e.Text, terms, 600)})
 	}
 	b, _ := json.Marshal(map[string]any{"results": res})
 	return string(b)
 }
 
 func excerpt(text string, terms []string, n int) string {
-	lower := strings.ToLower(text)
-	at := 0
+	orig := []rune(text)
+	folded := make([]rune, len(orig))
+	for i, r := range orig {
+		folded[i] = foldRune(r)
+	}
+	foldedStr := string(folded)
+	atRune := 0
 	for _, t := range terms {
-		if i := strings.Index(lower, t); i >= 0 {
-			at = i
+		if idx := strings.Index(foldedStr, t); idx >= 0 {
+			atRune = len([]rune(foldedStr[:idx]))
 			break
 		}
 	}
-	r := []rune(text)
-	// Byte index to rune index approximation is fine for an excerpt window.
-	start := max(0, min(len([]rune(text[:at]))-80, len(r)))
-	end := min(len(r), start+n)
-	return strings.TrimSpace(string(r[start:end]))
+	start := max(0, min(atRune-80, len(orig)))
+	end := min(len(orig), start+n)
+	return strings.TrimSpace(string(orig[start:end]))
 }

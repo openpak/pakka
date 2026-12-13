@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.7 - 2026-12-13
+
+- Immediate "researching/investigating" status reply in `#help`, `#ajuda`, `#ayuda`, and `#bug-reports` (localized EN/PT/ES): Pakka shows a typing indicator immediately, posts an inline researching reply as soon as Neon starts checking docs/status (or immediately on direct `@Pakka` mentions), and edits that reply in-place with the verified answer (or deletes it cleanly if ignored).
+- Allow non-moderator `@Pakka` mentions in watched help / bug-reports channels (`#help`, `#ajuda`, `#ayuda`, `#bug-reports`) to fall through to Neon triage (with a `DirectMention` signal) instead of being silently dropped by the privileged moderator-mention gate.
+- Fix `docs_search` (`internal/chat/docs.go`) tokenization and ranking: preserve dotted versions (`23.6.0`, `1.12.2`) and hyphenated error codes (`2124-4007`), fold Latin diacritics so `atmosphere`/`pokemon` match `Atmosphère`/`Pokémon`, and prefer `players/` guides over contributor backlogs.
+- Add relative timestamps and Pakka's own replies to triage channel history, balance the `#help` prompt so standalone questions by returning users aren't falsely ignored, and log Neon's `reason` in `"triage decision"`.
+
 ## 0.16.6 - 2026-12-13
 
 - Multi-language help channel triage (`PAKKA_DISCORD_HELP_CHANNELS`, supporting CSV of channel IDs or `id=lang` pairs such as `1581747580314984458=pt,1581747543724007614=es`): monitors `#help` (EN), `#ajuda` (PT), and `#ayuda` (ES) with strict standalone-help-only reply filtering, English keyword `docs_search`, and replies in the channel's / user's language.
