@@ -296,6 +296,9 @@ func TestSendStreamsAndStores(t *testing.T) {
 
 func TestRateLimitsBurstAndDaily(t *testing.T) {
 	r := newRig(t, &scriptModel{}, func(c *Config) { c.BurstPerMinute = 2; c.DailyCap = 3 })
+	// Keep both simulated windows on the same UTC day, even near midnight.
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	r.svc.limits.now = func() time.Time { return now }
 	id := mustConv(t, r, "acct-a", "g-a")
 	send := func(acct, grant, cid string) int {
 		c, _ := r.as(t, acct, grant, "POST", "/v1/chat/conversations/"+cid+"/messages", map[string]string{"text": "hi"})
@@ -312,8 +315,7 @@ func TestRateLimitsBurstAndDaily(t *testing.T) {
 	if c := send("acct-b", "g-b", idB); c != 200 {
 		t.Errorf("b limited by a: %d", c)
 	}
-	now := time.Now().Add(2 * time.Minute)
-	r.svc.limits.now = func() time.Time { return now }
+	now = now.Add(2 * time.Minute)
 	if c := send("acct-a", "g-a", id); c != 200 {
 		t.Errorf("after window: %d", c)
 	}
