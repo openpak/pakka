@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.5 - 2026-12-13
+
+- Stricter `#help` triage filtering: captures Discord reply references (`ReplyToMessageID`) and skips replies in `#help` (while keeping rolling channel history for context) plus tightens the `#help` prompt to only answer genuine standalone help requests and ignore follow-ups/related chatter.
+- Support ticket verification & T3 Code thread launch: newly opened tickets (Discord modal/DM, website `/help`, and OpenPak app) are automatically verified by Neon with live docs/status tools inside their staff `#tickets` forum thread. Verified bug tickets include **`Open T3 Thread`** + **`Dismiss`** buttons and mirror a link to `#alerts`; non-bug tickets include a staff triage note + suggested `!reply`; staff can also run `!t3 [note]` inside any `#tickets` thread to open a T3 thread manually.
+
 ## 0.16.4 - 2026-12-13
 
 - Staff-approved T3 Code thread trigger on validated bug reports (`PAKKA_T3_WEBHOOK_URL`, `PAKKA_T3_WEBHOOK_SECRET`): when Neon validates a `#bug-reports` post (`valid_bug`), the `#alerts` card now includes **`Open T3 Thread`** and **`Dismiss`** buttons backed by durable Postgres storage (`triage-bugs`). Clicking **`Open T3 Thread`** (moderators/guild owner only) sends an HMAC-SHA256 signed (`X-Pakka-Signature: sha256=...`) webhook payload to T3 Code to open a new top-level investigation thread, then updates the card in-place.

@@ -558,3 +558,165 @@ func TestTriageStaffDismissButton(t *testing.T) {
 		t.Fatalf("expected dismissed card update, got %+v", rep.updates)
 	}
 }
+
+func TestTriageHelpIgnoresDiscordRepliesButBugReportsStillProcess(t *testing.T) {
+	model := &fakeTriageModel{
+		replies: []agy.Message{
+			{Role: agy.RoleAssistant, Content: `{"action":"valid_bug","valid":true,"reply":"Thanks for the extra repro info.","staff_summary":"Follow-up crash details"}`},
+		},
+	}
+	rep := &fakeTriageReplier{}
+	tm := NewTriageMonitor(TriageOptions{
+		Model:       model,
+		HelpChannel: "help-ch",
+		BugChannel:  "bug-ch",
+		Replier:     rep,
+	})
+
+	// Discord reply in #help is ignored without calling the model, but still recorded in history.
+	if ok := tm.Submit(Incoming{
+		AuthorID:         "u30",
+		AuthorName:       "helper",
+		GuildID:          "g1",
+		ChannelID:        "help-ch",
+		MessageID:        "m600",
+		ReplyToMessageID: "m599",
+		Content:          "Try restarting your Switch and checking DNS settings!",
+	}); ok {
+		t.Fatal("expected Submit to ignore Discord reply in #help")
+	}
+	out, replied := tm.Process(context.Background(), Incoming{
+		AuthorID:         "u30",
+		AuthorName:       "helper",
+		GuildID:          "g1",
+		ChannelID:        "help-ch",
+		MessageID:        "m601",
+		ReplyToMessageID: "m599",
+		Content:          "Yeah I also had that error yesterday",
+	})
+	if replied || out.Action != "ignore" || model.calls != 0 {
+		t.Fatalf("expected #help reply to be ignored without model call, got %+v replied=%v calls=%d", out, replied, model.calls)
+	}
+	tm.mu.Lock()
+	histLen := len(tm.history["help-ch"])
+	tm.mu.Unlock()
+	if histLen != 2 {
+		t.Fatalf("expected ignored replies to still be recorded in rolling history, got %d", histLen)
+	}
+
+	// Discord reply in #bug-reports (e.g. answering needs_info) is still evaluated.
+	out, replied = tm.Process(context.Background(), Incoming{
+		AuthorID:         "u31",
+		AuthorName:       "reporter",
+		GuildID:          "g1",
+		ChannelID:        "bug-ch",
+		MessageID:        "m602",
+		ReplyToMessageID: "m601",
+		Content:          "Using Harbor v0.3.17 on Windows x64, error 2124-4007 every time",
+	})
+	if !replied || out.Action != "valid_bug" || model.calls != 1 {
+		t.Fatalf("expected #bug-reports reply to be evaluated, got %+v replied=%v calls=%d", out, replied, model.calls)
+	}
+}
+
+func TestTriageTicketVerifiedBugPostsButtonAndFiresSignedT3Webhook(t *testing.T) {
+	const secret = "ticket-hmac-secret"
+	var gotSig string
+	var gotPayload map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotSig = r.Header.Get("X-Pakka-Signature")
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &gotPayload)
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write(body)
+		want := "sha256=" + hex.EncodeToString(mac.Sum(nil))
+		if gotSig != want {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer srv.Close()
+
+	model := &fakeTriageModel{
+		replies: []agy.Message{
+			{
+				Role:    agy.RoleAssistant,
+				Content: `{"verdict":"bug","valid":true,"staff_summary":"Cloud saves Google Drive OAuth callback 500s on openpak.org","analysis":"Checked service_status (web up); callback error indicates a backend OAuth bug in website.","suggested_reply":"Thanks for reporting this — our engineers are looking into the Google Drive OAuth callback error now."}`,
+			},
+			{
+				Role:    agy.RoleAssistant,
+				Content: `{"verdict":"help","valid":true,"staff_summary":"Switch DNS setup question","analysis":"Covered in docs.openpak.org/switch/.","suggested_reply":"Follow the Switch setup guide at https://docs.openpak.org/switch/."}`,
+			},
+		},
+	}
+	rep := &fakeTriageReplier{}
+	tm := NewTriageMonitor(TriageOptions{
+		Model:          model,
+		ModelLabel:     "gemini-4-neon-medium",
+		AlertsChannel:  "alerts-ch",
+		TicketsEnabled: true,
+		Replier:        rep,
+		T3:             NewWebhookT3Trigger(srv.URL, secret),
+	})
+	bot := &Bot{
+		modRoles: map[string]bool{"mod-role": true},
+		log:      slog.Default(),
+	}
+	bot.SetTriage(tm)
+
+	// 1. Bug ticket posts triage card + buttons in #tickets thread AND link in #alerts.
+	out, posted := tm.ProcessTicket(context.Background(), TicketTriageInput{
+		TicketID:       42,
+		Subject:        "Google Drive connect returns 500",
+		Category:       "saves",
+		Source:         "web",
+		AuthorID:       "acc-42",
+		AuthorName:     "casey",
+		Body:           "Clicking Use Google Drive on openpak.org/account/saves returns HTTP 500 after Google consent.",
+		AttachmentName: "error.png",
+		ThreadID:       "ticket-thread-42",
+		AdminURL:       "https://openpak.org/admin/tickets/42",
+	})
+	if !posted || out.Verdict != "bug" {
+		t.Fatalf("expected bug ticket triage, got %+v posted=%v", out, posted)
+	}
+	if len(rep.staff) != 2 {
+		t.Fatalf("expected 2 staff posts (ticket thread card + alerts mirror), got %+v", rep.staff)
+	}
+	if rep.staff[0].channelID != "ticket-thread-42" || len(rep.staff[0].components) != 1 {
+		t.Fatalf("expected triage card with buttons in ticket thread, got %+v", rep.staff[0])
+	}
+	if rep.staff[1].channelID != "alerts-ch" || !strings.Contains(rep.staff[1].content, "<#ticket-thread-42>") {
+		t.Fatalf("expected alerts mirror pointing to ticket thread, got %+v", rep.staff[1])
+	}
+
+	row := rep.staff[0].components[0].(discordgo.ActionsRow)
+	openBtn := row.Components[0].(discordgo.Button)
+	res := bot.HandleTriageButton(context.Background(), "g1", "mod-1", []string{"mod-role"}, openBtn.CustomID)
+	if !strings.Contains(res, "Opened a new T3 Code thread") {
+		t.Fatalf("expected T3 thread open success, got %q", res)
+	}
+	if gotPayload["source"] != "ticket" || gotPayload["ticket_id"] != float64(42) || gotPayload["ticket_admin_url"] != "https://openpak.org/admin/tickets/42" {
+		t.Fatalf("unexpected ticket T3 payload: %+v", gotPayload)
+	}
+	if len(rep.updates) != 1 || rep.updates[0].channelID != "ticket-thread-42" || !strings.Contains(rep.updates[0].content, "opened by <@mod-1>") {
+		t.Fatalf("expected ticket triage card updated in-place, got %+v", rep.updates)
+	}
+
+	// 2. Help ticket posts staff triage note with suggested !reply, no buttons, no #alerts mirror.
+	out2, posted2 := tm.ProcessTicket(context.Background(), TicketTriageInput{
+		TicketID: 43,
+		Subject:  "How do I set DNS on Switch?",
+		Category: "switch",
+		Source:   "discord",
+		Body:     "Where do I put the DNS on my Switch?",
+		ThreadID: "ticket-thread-43",
+	})
+	if !posted2 || out2.Verdict != "help" {
+		t.Fatalf("expected help ticket triage, got %+v posted=%v", out2, posted2)
+	}
+	if len(rep.staff) != 3 || rep.staff[2].channelID != "ticket-thread-43" || len(rep.staff[2].components) != 0 || !strings.Contains(rep.staff[2].content, "Suggested `!reply`") {
+		t.Fatalf("expected staff-only help note in ticket thread without buttons, got %+v", rep.staff[2])
+	}
+}

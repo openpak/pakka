@@ -219,6 +219,7 @@ type TicketBridge struct {
 	forumChannel string
 	panelChannel string
 	publicURL    string
+	triage       *TriageMonitor
 	log          *slog.Logger
 
 	mu           sync.Mutex
@@ -269,6 +270,14 @@ func NewTicketBridge(opts TicketBridgeOptions) *TicketBridge {
 // SetTickets attaches the unified ticket bridge to the Discord bot.
 func (b *Bot) SetTickets(tb *TicketBridge) {
 	b.tickets = tb
+}
+
+// SetTriage attaches the Neon triage monitor so newly opened tickets are
+// verified in their #tickets forum thread and can launch T3 Code threads.
+func (tb *TicketBridge) SetTriage(tm *TriageMonitor) {
+	if tb != nil {
+		tb.triage = tm
+	}
 }
 
 // TicketBridge returns the attached ticket bridge (nil when disabled).
@@ -519,7 +528,7 @@ func (tb *TicketBridge) formatHeader(t tickets.Ticket, source string) string {
 		fmt.Fprintf(&sb, "**Assignee:** %s\n", assignee)
 	}
 	fmt.Fprintf(&sb, "**Admin UI:** %s/admin/tickets/%d\n", tb.publicURL, t.ID)
-	sb.WriteString("Commands here: `!reply <msg>` · `!note <msg>` · `!close [msg]` · `!reopen` · `!claim` (plain messages stay staff-only)")
+	sb.WriteString("Commands here: `!reply <msg>` · `!note <msg>` · `!t3 [note]` · `!close [msg]` · `!reopen` · `!claim` (plain messages stay staff-only)")
 	return sb.String()
 }
 
@@ -665,6 +674,7 @@ func (tb *TicketBridge) HandleWebsiteEvent(ctx context.Context, ev tickets.Event
 			if _, err := tb.discord.SendMessage(t.DiscordThreadID, body, nil, up); err != nil {
 				return t.DiscordThreadID, err
 			}
+			tb.submitTicketTriage(t, ev.Source, ev.Message.Body, ev.Message.AttachmentName)
 		}
 	case "player_reply":
 		if !created {
@@ -769,7 +779,38 @@ func (tb *TicketBridge) openFromDiscord(ctx context.Context, userID, username, s
 	if _, err := tb.discord.SendMessage(t.DiscordThreadID, body, nil, up); err != nil {
 		tb.log.Warn("tickets: post first message to forum failed", "ticket", t.ID, "err", err)
 	}
+	attName := ""
+	if up != nil {
+		attName = up.Name
+	}
+	tb.submitTicketTriage(t, "discord", message, attName)
 	return res, nil
+}
+
+func (tb *TicketBridge) submitTicketTriage(t tickets.Ticket, source, body, attName string) {
+	if tb == nil || tb.triage == nil || t.DiscordThreadID == "" {
+		return
+	}
+	authorID := t.DiscordUserID
+	if authorID == "" {
+		authorID = t.AccountID
+	}
+	authorName := strings.TrimSpace(t.DisplayName)
+	if authorName == "" {
+		authorName = authorID
+	}
+	tb.triage.SubmitTicket(TicketTriageInput{
+		TicketID:       t.ID,
+		Subject:        t.Subject,
+		Category:       t.Category,
+		Source:         source,
+		AuthorID:       authorID,
+		AuthorName:     authorName,
+		Body:           body,
+		AttachmentName: attName,
+		ThreadID:       t.DiscordThreadID,
+		AdminURL:       fmt.Sprintf("%s/admin/tickets/%d", tb.publicURL, t.ID),
+	})
 }
 
 // handleDM processes a direct message from a Discord user (Modmail style).
@@ -940,7 +981,7 @@ func (tb *TicketBridge) handleThreadCommand(ctx context.Context, b *Bot, sender 
 		rest = strings.TrimSpace(parts[1])
 	}
 	switch cmd {
-	case "!reply", "!r", "!note", "!close", "!reopen", "!claim", "!unclaim":
+	case "!reply", "!r", "!note", "!close", "!reopen", "!claim", "!unclaim", "!t3":
 	default:
 		return false
 	}
@@ -1042,6 +1083,41 @@ func (tb *TicketBridge) handleThreadCommand(ctx context.Context, b *Bot, sender 
 		}
 		tb.syncForumState(res.Ticket, "discord")
 		b.reply(sender, in.ChannelID, fmt.Sprintf("Unclaimed ticket #%d.", t.ID))
+	case "!t3":
+		if tb.triage == nil {
+			b.reply(sender, in.ChannelID, "T3 triage is not configured.")
+			return true
+		}
+		var bodyParts []string
+		var attName string
+		for _, m := range ticketRes.Messages {
+			if m == nil || m.Internal {
+				continue
+			}
+			if m.Body != "" {
+				bodyParts = append(bodyParts, m.Body)
+			}
+			if attName == "" && m.AttachmentName != "" {
+				attName = m.AttachmentName
+			}
+		}
+		authorID := t.DiscordUserID
+		if authorID == "" {
+			authorID = t.AccountID
+		}
+		reply := tb.triage.TriggerManualTicketT3(ctx, TicketTriageInput{
+			TicketID:       t.ID,
+			Subject:        t.Subject,
+			Category:       t.Category,
+			Source:         "ticket",
+			AuthorID:       authorID,
+			AuthorName:     t.DisplayName,
+			Body:           strings.Join(bodyParts, "\n---\n"),
+			AttachmentName: attName,
+			ThreadID:       in.ChannelID,
+			AdminURL:       fmt.Sprintf("%s/admin/tickets/%d", tb.publicURL, t.ID),
+		}, in.AuthorID, rest)
+		b.reply(sender, in.ChannelID, reply)
 	}
 	return true
 }

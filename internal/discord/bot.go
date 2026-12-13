@@ -32,15 +32,17 @@ type Sender interface {
 
 // Incoming is the handler input, decoupled from the gateway event.
 type Incoming struct {
-	AuthorID    string
-	AuthorName  string
-	AuthorBot   bool
-	GuildID     string
-	ChannelID   string
-	MessageID   string
-	Roles       []string
-	Content     string
-	Attachments []AttachmentInfo
+	AuthorID         string
+	AuthorName       string
+	AuthorBot        bool
+	GuildID          string
+	ChannelID        string
+	MessageID        string
+	ReplyToMessageID string
+	ReplyToAuthorID  string
+	Roles            []string
+	Content          string
+	Attachments      []AttachmentInfo
 }
 
 // Bot serves Pakka commands on Discord.
@@ -239,16 +241,25 @@ func (b *Bot) onMessage(s *discordgo.Session, m *discordgo.MessageCreate) {
 			Size:        a.Size,
 		})
 	}
+	var replyMsgID, replyAuthorID string
+	if m.MessageReference != nil {
+		replyMsgID = m.MessageReference.MessageID
+	}
+	if m.ReferencedMessage != nil && m.ReferencedMessage.Author != nil {
+		replyAuthorID = m.ReferencedMessage.Author.ID
+	}
 	b.Handle(context.Background(), s, Incoming{
-		AuthorID:    m.Author.ID,
-		AuthorName:  m.Author.Username,
-		AuthorBot:   m.Author.Bot,
-		GuildID:     m.GuildID,
-		ChannelID:   m.ChannelID,
-		MessageID:   m.ID,
-		Roles:       memberRoles(m.Member),
-		Content:     m.Content,
-		Attachments: atts,
+		AuthorID:         m.Author.ID,
+		AuthorName:       m.Author.Username,
+		AuthorBot:        m.Author.Bot,
+		GuildID:          m.GuildID,
+		ChannelID:        m.ChannelID,
+		MessageID:        m.ID,
+		ReplyToMessageID: replyMsgID,
+		ReplyToAuthorID:  replyAuthorID,
+		Roles:            memberRoles(m.Member),
+		Content:          m.Content,
+		Attachments:      atts,
 	})
 }
 
