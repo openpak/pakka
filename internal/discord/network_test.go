@@ -102,3 +102,9 @@ func TestLocalNetworkOrigins(t *testing.T) {
 		}
 	}
 }
+
+func TestTerrariaSocketScope(t *testing.T) {
+	if !matchesNetworkTitle("terraria-wiiu", "terraria", "nex", true) || matchesNetworkTitle("terraria-wiiu", "terraria", "ice", true) || matchesNetworkTitle("terraria-wiiu", "terraria", "nex", false) || matchesNetworkTitle("other", "terraria", "nex", true) {
+		t.Fatal("Terraria platform mismatch")
+	}
+}

@@ -61,7 +61,8 @@ func (b *Bot) cmdNetwork(ctx context.Context, in Incoming, args []string) string
 		return "no configured network target for this title"
 	}
 	transport := &http.Transport{DisableKeepAlives: true}
-	if u.Scheme == "unix" {
+	localSocket := u.Scheme == "unix"
+	if localSocket {
 		path := filepath.Join("/run/openpak-net", title, "counters.sock")
 		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return new(net.Dialer).DialContext(ctx, "unix", path)
@@ -85,7 +86,7 @@ func (b *Bot) cmdNetwork(ctx context.Context, in Incoming, args []string) string
 		Transport string
 		Counters  map[string]uint64
 	}
-	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 16384)).Decode(&data) != nil || data.Title != title || len(data.Counters) == 0 {
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 16384)).Decode(&data) != nil || !matchesNetworkTitle(title, data.Title, data.Transport, localSocket) || len(data.Counters) == 0 {
 		return "Network diagnostics unavailable"
 	}
 	n := data.Counters
@@ -101,4 +102,13 @@ func (b *Bot) cmdNetwork(ctx context.Context, in Incoming, args []string) string
 		return "unsupported network diagnostics response"
 	}
 	return fmt.Sprintf("**%s** • since server start\nLogins %d accepted / %d refused • rooms created %d • joins %d\nNAT filter skips %d • relay admissions %d\nProbe pushes %d sent / %d failed • client traversal reports %d OK / %d failed\nNative relay requests %d • verified paths attached %d • unavailable %d • probe paths %d • service errors %d\nActive relay pairs %d • %d bytes forwarded / %d packets dropped\nCurrently shared rooms %d • oldest room %ds (lobby age only)", title, n["login_ok"], n["login_failed"], n["rooms_created"], n["joins"], n["nat_rejected"], n["relay_admitted"], n["probe_sent"], n["probe_failed"], n["punch_ok"], n["punch_failed"], n["native_requests"], n["relay_bound"], n["relay_missing"], n["relay_probes"], n["relay_errors"], n["active_pairs"], n["forwarded_bytes"], n["dropped_packets"], n["shared_rooms"], n["oldest_room_seconds"])
+}
+
+// Both Terraria processes report "terraria". Only the private Wii U
+// socket can answer for the platform-qualified command.
+func matchesNetworkTitle(slug, title, transport string, localSocket bool) bool {
+	if slug == "terraria-wiiu" {
+		return localSocket && transport == "nex" && title == "terraria"
+	}
+	return title == slug
 }

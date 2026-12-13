@@ -303,3 +303,5 @@ Use `unix://mario-kart-7` for a matching per-title Unix socket. Mount
 the diagnostics directory read-only at /run/openpak-net with one subdirectory
 per configured slug, each containing counters.sock. The same bearer check
 applies on the socket. Arbitrary paths are rejected.
+
+Use `terraria-wiiu` for the private Wii U NEX socket and `terraria` for Switch ICE. Both titles report `terraria` on the wire.
