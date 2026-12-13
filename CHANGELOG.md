@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.1 - 2026-12-13
+
+- Allow Discord replies directed at Pakka's own messages (`ReplyToBot`) in `#help`, `#ajuda`, and `#ayuda` to be triaged as follow-ups while continuing to ignore replies to other human members.
+
+## 0.17.0 - 2026-12-13
+
+- Authenticated fair-play evidence, review decisions, and appeals (`internal/fairplay`).
+
 ## 0.16.7 - 2026-12-13
 
 - Immediate "researching/investigating" status reply in `#help`, `#ajuda`, `#ayuda`, and `#bug-reports` (localized EN/PT/ES): Pakka shows a typing indicator immediately, posts an inline researching reply as soon as Neon starts checking docs/status (or immediately on direct `@Pakka` mentions), and edits that reply in-place with the verified answer (or deletes it cleanly if ignored).

@@ -871,3 +871,69 @@ func TestBotRoutesNonModAtMentionInHelpToTriage(t *testing.T) {
 		t.Fatalf("expected DirectMention hint in prompt, got %v", model.prompts)
 	}
 }
+
+func TestBotRoutesDirectReplyToPakkaInHelpToTriage(t *testing.T) {
+	model := &fakeTriageModel{
+		replies: []agy.Message{
+			{Role: agy.RoleAssistant, Content: `{"action":"valid_help","valid":true,"reply":"Delete boot.original and boot.managed in /switch/openpak/system/.","staff_summary":"","reason":"direct reply to Pakka"}`},
+		},
+	}
+	rep := &fakeTriageReplier{}
+	tm := NewTriageMonitor(TriageOptions{
+		Model:       model,
+		HelpChannel: "help-ch",
+		Replier:     rep,
+	})
+	bot := &Bot{
+		ownID:  "bot-1",
+		prefix: "!pakka",
+		log:    slog.Default(),
+	}
+	bot.SetTriage(tm)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go tm.Run(ctx)
+
+	sender := &fakeSender{}
+	// Reply to another human in #help is still ignored.
+	bot.Handle(ctx, sender, Incoming{
+		AuthorID:         "member-1",
+		GuildID:          "g1",
+		ChannelID:        "help-ch",
+		MessageID:        "m810",
+		ReplyToMessageID: "m809",
+		ReplyToAuthorID:  "member-2",
+		Content:          "Yeah try restarting your console first",
+	})
+	// Reply directly to Pakka's own message in #help IS evaluated.
+	bot.Handle(ctx, sender, Incoming{
+		AuthorID:         "member-1",
+		AuthorName:       "kiiya_",
+		GuildID:          "g1",
+		ChannelID:        "help-ch",
+		MessageID:        "m811",
+		ReplyToMessageID: "m808",
+		ReplyToAuthorID:  "bot-1",
+		Content:          "Still getting Boot configuration changed after editing hekate_ipl.ini",
+	})
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		rep.mu.Lock()
+		n := len(rep.replies)
+		rep.mu.Unlock()
+		if n > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	rep.mu.Lock()
+	defer rep.mu.Unlock()
+	if len(rep.replies) != 1 || !strings.Contains(rep.replies[0].content, "boot.original") {
+		t.Fatalf("expected direct reply to Pakka in #help to be answered, got %+v", rep.replies)
+	}
+	if len(model.prompts) != 1 || !strings.Contains(model.prompts[0], "Reply to Pakka") {
+		t.Fatalf("expected ReplyToBot hint in prompt and human reply ignored, got %v", model.prompts)
+	}
+}

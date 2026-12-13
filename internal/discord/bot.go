@@ -40,6 +40,7 @@ type Incoming struct {
 	MessageID        string
 	ReplyToMessageID string
 	ReplyToAuthorID  string
+	ReplyToBot       bool
 	DirectMention    bool
 	Roles            []string
 	Content          string
@@ -320,6 +321,9 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 		return
 	}
 	if !strings.HasPrefix(content, b.prefix) && b.triage != nil && b.triage.Watches(in.ChannelID) {
+		if b.ownID != "" && in.ReplyToAuthorID == b.ownID {
+			in.ReplyToBot = true
+		}
 		b.triage.Submit(in)
 		return
 	}
