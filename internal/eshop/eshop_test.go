@@ -188,7 +188,7 @@ func TestDigestBatchesPublicPost(t *testing.T) {
 	if len(public.posts) != 1 {
 		t.Fatalf("public posts = %d, want 1 digest", len(public.posts))
 	}
-	if !strings.Contains(public.posts[0], "2 homebrew updates") ||
+	if !strings.Contains(public.posts[0], "2 Homebrew Updates") ||
 		!strings.Contains(public.posts[0], "ftpd") || !strings.Contains(public.posts[0], "MTGnx") {
 		t.Errorf("digest post = %q", public.posts[0])
 	}
@@ -463,7 +463,7 @@ func TestNewTitleAnnouncesPublic(t *testing.T) {
 	cat.titles = []Title{ftpdBase, arrival}
 	w.RunOnce(ctx)
 	if len(public.posts) != 1 || !strings.Contains(public.posts[0], "NewBrew") ||
-		!strings.Contains(public.posts[0], "is new on the OpenPak eShop") {
+		!strings.Contains(public.posts[0], "## 🆕 New on OpenPak eShop:") {
 		t.Fatalf("public posts = %v", public.posts)
 	}
 	found := false
@@ -485,7 +485,7 @@ func TestNewTitlesDigestPublic(t *testing.T) {
 	}
 	cat.titles = []Title{ftpdBase, mknew("01fe000000010000", "Alpha"), mknew("01fe000000020000", "Beta")}
 	w.RunOnce(ctx)
-	if len(public.posts) != 1 || !strings.Contains(public.posts[0], "2 new homebrew") ||
+	if len(public.posts) != 1 || !strings.Contains(public.posts[0], "2 New Homebrew") ||
 		!strings.Contains(public.posts[0], "Alpha") || !strings.Contains(public.posts[0], "Beta") {
 		t.Fatalf("public posts = %v", public.posts)
 	}

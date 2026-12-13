@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.1 - 2026-12-13
+
+- News-channel format for public announcements (`#news`, Discord channel type 5): eShop updates, digests, new homebrew releases, and game landings now render in editorial Markdown article format (`## Headline`, lead paragraph, `###` section subheading) and automatically crosspost (publish) via Discord's `ChannelMessageCrosspost` API.
+
 ## 0.16.0 - 2026-12-13
 
 - Replaced the Meta Model API (`muse-spark-1.3-contributor`, `internal/meta`) with the Google Antigravity CLI (`agy`, `internal/agy`) in headless `stream-json` mode with all built-in CLI tools denied via `--settings` and `--disable-slash-commands`. Bundles the verified target-arch musl `agy` binary (`amd64`/`arm64`) in the Alpine image.

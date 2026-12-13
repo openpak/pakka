@@ -88,7 +88,7 @@ func TestLandFullFlow(t *testing.T) {
 		t.Fatalf("result = %+v", res)
 	}
 	if len(public.posts) != 1 || !strings.Contains(public.posts[0], "Astroneer") ||
-		!strings.Contains(public.posts[0], "has landed") {
+		!strings.Contains(public.posts[0], "## 🎉 Astroneer Is Now Live on OpenPak!") {
 		t.Fatalf("public posts = %v", public.posts)
 	}
 	if len(staff.posts) != 1 || !strings.Contains(staff.posts[0], "landed") {

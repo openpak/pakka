@@ -94,3 +94,39 @@ type redactSender struct {
 func (r redactSender) ChannelMessageSend(channelID, content string, options ...discordgo.RequestOption) (*discordgo.Message, error) {
 	return r.inner.ChannelMessageSend(channelID, RedactWith(content, r.extras), options...)
 }
+
+// Crossposter publishes messages in Discord News / Announcement channels
+// (type 5) to follower servers; *discordgo.Session satisfies it.
+type Crossposter interface {
+	ChannelMessageCrosspost(channelID, messageID string, options ...discordgo.RequestOption) (*discordgo.Message, error)
+}
+
+// AutoCrosspost wraps s so messages sent to newsChannel are published
+// (crossposted) best-effort via cp. Crosspost failures are reported via onErr
+// and never fail the already-sent message.
+func AutoCrosspost(s Sender, cp Crossposter, newsChannel string, onErr func(error)) Sender {
+	if cp == nil || newsChannel == "" {
+		return s
+	}
+	return crosspostSender{inner: s, cp: cp, newsChannel: newsChannel, onErr: onErr}
+}
+
+type crosspostSender struct {
+	inner       Sender
+	cp          Crossposter
+	newsChannel string
+	onErr       func(error)
+}
+
+func (c crosspostSender) ChannelMessageSend(channelID, content string, options ...discordgo.RequestOption) (*discordgo.Message, error) {
+	msg, err := c.inner.ChannelMessageSend(channelID, content, options...)
+	if err != nil {
+		return msg, err
+	}
+	if channelID == c.newsChannel && msg != nil && msg.ID != "" {
+		if _, cerr := c.cp.ChannelMessageCrosspost(channelID, msg.ID); cerr != nil && c.onErr != nil {
+			c.onErr(cerr)
+		}
+	}
+	return msg, nil
+}

@@ -104,7 +104,7 @@ func run() error {
 		}
 		b.SetGate(gate.Func())
 		bot = b
-		relay = b.RedactingSender()
+		relay = b.NewsRedactingSender(cfg.EshopAnnounceChannel)
 		startMonitor(ctx, cfg, b, log)
 		startWelcomer(ctx, cfg, b, log)
 		startMatchmaking(ctx, cfg, b, log)
@@ -226,7 +226,7 @@ func startEshop(ctx context.Context, cfg config.Config, b *discord.Bot, st *stor
 		eshop.NewGitHubClient(cfg.GitHubToken, timeout),
 		trigger,
 		discord.SenderAnnouncer{Sender: b.RedactingSender()},
-		discord.SenderAnnouncer{Sender: b.RedactingSender()},
+		discord.SenderAnnouncer{Sender: b.NewsRedactingSender(cfg.EshopAnnounceChannel)},
 		cfg.AlertsChannel, cfg.EshopAnnounceChannel,
 		sources, log)
 	b.SetEshopWatcher(w)
@@ -557,7 +557,7 @@ func startLanding(cfg config.Config, b *discord.Bot, log *slog.Logger) *news.Lan
 	log.Info("game landing enabled")
 	return news.NewLander(client,
 		discord.SenderAnnouncer{Sender: b.RedactingSender()},
-		discord.SenderAnnouncer{Sender: b.RedactingSender()},
+		discord.SenderAnnouncer{Sender: b.NewsRedactingSender(cfg.EshopAnnounceChannel)},
 		cfg.AlertsChannel, cfg.EshopAnnounceChannel, log)
 }
 

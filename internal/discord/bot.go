@@ -691,6 +691,16 @@ func (b *Bot) RedactingSender() Sender {
 	return Redacting(b.session, b.redactExtra...)
 }
 
+// NewsRedactingSender returns a redacting Sender that also auto-publishes
+// (crossposts) messages sent to newsChannel (Discord News channel, type 5).
+func (b *Bot) NewsRedactingSender(newsChannel string) Sender {
+	return AutoCrosspost(b.RedactingSender(), b.session, newsChannel, func(err error) {
+		if b.log != nil {
+			b.log.Warn("discord news crosspost failed", "channel", newsChannel, "err", err)
+		}
+	})
+}
+
 // truncate caps output at Discord's message limit (rune-safe).
 func truncate(s string) string {
 	if len(s) <= maxMessage {

@@ -365,3 +365,32 @@ func TestMentionAccountGateRefuses(t *testing.T) {
 		t.Errorf("command was gated: %q", posts)
 	}
 }
+
+type fakeCrossposter struct {
+	sent       []string
+	crossposts []string
+}
+
+func (f *fakeCrossposter) ChannelMessageSend(channelID, content string, _ ...discordgo.RequestOption) (*discordgo.Message, error) {
+	f.sent = append(f.sent, channelID+":"+content)
+	return &discordgo.Message{ID: "msg-1", ChannelID: channelID, Content: content}, nil
+}
+
+func (f *fakeCrossposter) ChannelMessageCrosspost(channelID, messageID string, _ ...discordgo.RequestOption) (*discordgo.Message, error) {
+	f.crossposts = append(f.crossposts, channelID+"/"+messageID)
+	return &discordgo.Message{ID: messageID, ChannelID: channelID}, nil
+}
+
+func TestAutoCrosspost(t *testing.T) {
+	fc := &fakeCrossposter{}
+	s := AutoCrosspost(fc, fc, "news-ch", nil)
+	if _, err := s.ChannelMessageSend("news-ch", "## Headline"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ChannelMessageSend("other-ch", "plain"); err != nil {
+		t.Fatal(err)
+	}
+	if len(fc.crossposts) != 1 || fc.crossposts[0] != "news-ch/msg-1" {
+		t.Fatalf("crossposts = %v, want [news-ch/msg-1]", fc.crossposts)
+	}
+}

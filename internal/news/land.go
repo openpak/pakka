@@ -152,11 +152,11 @@ func (l *Lander) Land(ctx context.Context, req Landing) (*LandingResult, error) 
 	}
 	res.Build = pub.Build
 	completed = append(completed, "publish")
-	announce := fmt.Sprintf(":tada: **%s** has landed on OpenPak!\n%s", name, blurb)
+	announce := fmt.Sprintf("## 🎉 %s Is Now Live on OpenPak!\n\n%s\n\n### How to follow updates\n", name, blurb)
 	if tid != "" {
-		announce += "\nLaunching the game subscribes your console to its news channel."
+		announce += "Launching the game subscribes your console to its news channel."
 	} else {
-		announce += fmt.Sprintf("\nSubscribe to the %s channel in News to follow updates.", name)
+		announce += fmt.Sprintf("Subscribe to the %s channel in News to follow updates.", name)
 	}
 	if err := l.public.Announce(l.publicID, announce); err != nil {
 		return fail("announce", err)

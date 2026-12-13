@@ -519,13 +519,14 @@ func displayLabel(label string) string {
 	return label
 }
 
-// announceUpdate renders the standardized public post for a landed update.
+// announceUpdate renders the #news article post for a landed eShop update.
 func announceUpdate(t Title) string {
+	label := displayLabel(t.VersionLabel)
 	var sb strings.Builder
-	fmt.Fprintf(&sb, ":arrow_up: **%s** updated to **%s** — available now on the OpenPak eShop. Update from the eShop to play the latest version.",
-		t.Name, displayLabel(t.VersionLabel))
+	fmt.Fprintf(&sb, "## ⬆️ eShop Update: %s (%s)\n\n**%s** has been updated to **%s** on the OpenPak eShop. Update from the eShop to play the latest version.",
+		t.Name, label, t.Name, label)
 	if excerpt := changelogExcerpt(t.Changelog); excerpt != "" {
-		fmt.Fprintf(&sb, "\n> %s", excerpt)
+		fmt.Fprintf(&sb, "\n\n### What's new\n> %s", excerpt)
 	}
 	return sb.String()
 }
@@ -533,7 +534,7 @@ func announceUpdate(t Title) string {
 // digestMaxLen caps multi-item posts under Discord's message limit.
 const digestMaxLen = 1900
 
-// cappedList renders one post: a head line plus "- item" lines, capped so
+// cappedList renders one post: a head block plus "- item" lines, capped so
 // the overflow counts as one closing line, never a second post.
 func cappedList(head string, lines []string) string {
 	var sb strings.Builder
@@ -553,32 +554,33 @@ func cappedList(head string, lines []string) string {
 	return sb.String()
 }
 
-// announceDigest renders one public post listing every title that landed
+// announceDigest renders one #news digest post listing every title that landed
 // this poll.
 func announceDigest(landed []landedUpdate) string {
-	head := fmt.Sprintf(":arrow_up: **%d homebrew updates** are available on the OpenPak eShop. Update from the eShop to play the latest versions.", len(landed))
+	head := fmt.Sprintf("## ⬆️ OpenPak eShop: %d Homebrew Updates\n\nNew updates are available now on the OpenPak eShop. Update from the eShop to play the latest versions.\n\n### Updated titles", len(landed))
 	lines := make([]string, 0, len(landed))
 	for _, lu := range landed {
-		lines = append(lines, fmt.Sprintf("**%s** updated to **%s**", lu.title.Name, displayLabel(lu.title.VersionLabel)))
+		lines = append(lines, fmt.Sprintf("**%s** → **%s**", lu.title.Name, displayLabel(lu.title.VersionLabel)))
 	}
 	return cappedList(head, lines)
 }
 
-// announceNew renders the standardized public post for a brand-new title.
+// announceNew renders the #news article post for a brand-new eShop title.
 func announceNew(t Title) string {
+	label := displayLabel(t.VersionLabel)
 	var sb strings.Builder
-	fmt.Fprintf(&sb, ":new: **%s** is new on the OpenPak eShop — **%s**. Find it in the eShop and give it a try.",
-		t.Name, displayLabel(t.VersionLabel))
+	fmt.Fprintf(&sb, "## 🆕 New on OpenPak eShop: %s (%s)\n\n**%s** (**%s**) is now available on the OpenPak eShop. Find it in the eShop and give it a try.",
+		t.Name, label, t.Name, label)
 	if excerpt := changelogExcerpt(t.Changelog); excerpt != "" {
-		fmt.Fprintf(&sb, "\n> %s", excerpt)
+		fmt.Fprintf(&sb, "\n\n### Overview\n> %s", excerpt)
 	}
 	return sb.String()
 }
 
-// announceNewDigest renders one public post listing every title that
+// announceNewDigest renders one #news digest post listing every title that
 // arrived this poll.
 func announceNewDigest(fresh []Title) string {
-	head := fmt.Sprintf(":new: **%d new homebrew** joined the OpenPak eShop. Find them in the eShop and give them a try.", len(fresh))
+	head := fmt.Sprintf("## 🆕 OpenPak eShop: %d New Homebrew Releases\n\nFresh titles just joined the OpenPak eShop. Find them in the eShop and give them a try.\n\n### New arrivals", len(fresh))
 	lines := make([]string, 0, len(fresh))
 	for _, t := range fresh {
 		lines = append(lines, fmt.Sprintf("**%s** (%s)", t.Name, displayLabel(t.VersionLabel)))
