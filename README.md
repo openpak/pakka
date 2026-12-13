@@ -298,3 +298,8 @@ On a trusted private Podman bridge only, `PAKKA_NETWORK_PODMAN=1` also
 permits HTTP to the host gateway `host.containers.internal` and the
 matching `openpak-<title-slug>` container. Specify each origin and port
 explicitly. Diagnostics requests bypass HTTP proxies and reject redirects.
+
+Use `unix://mario-kart-7` for a matching per-title Unix socket. Mount
+the diagnostics directory read-only at /run/openpak-net with one subdirectory
+per configured slug, each containing counters.sock. The same bearer check
+applies on the socket. Arbitrary paths are rejected.

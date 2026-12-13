@@ -90,3 +90,15 @@ func TestPrivateNetworkOrigins(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalNetworkOrigins(t *testing.T) {
+	for origin, want := range map[string]bool{"unix://test": true, "unix://other": false, "unix://test:80": false, "unix://test/tmp": false, "unix:///other": false} {
+		u, err := url.Parse(origin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if networkOrigin(u, "test") != want {
+			t.Fatal(origin)
+		}
+	}
+}

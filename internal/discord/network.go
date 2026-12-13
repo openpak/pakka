@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"time"
 )
@@ -18,6 +20,9 @@ import (
 func networkOrigin(u *url.URL, title string) bool {
 	if u == nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return false
+	}
+	if u.Scheme == "unix" {
+		return u.Host == title && nexSlug.MatchString(title)
 	}
 	if u.Scheme == "https" {
 		return true
@@ -55,13 +60,20 @@ func (b *Bot) cmdNetwork(ctx context.Context, in Incoming, args []string) string
 	if err != nil || !networkOrigin(u, title) {
 		return "no configured network target for this title"
 	}
+	transport := &http.Transport{DisableKeepAlives: true}
+	if u.Scheme == "unix" {
+		path := filepath.Join("/run/openpak-net", title, "counters.sock")
+		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return new(net.Dialer).DialContext(ctx, "unix", path)
+		}
+		u.Scheme, u.Host = "http", "localhost"
+	}
 	u.Path = "/internal/network"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return "invalid diagnostics target"
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
-	transport := &http.Transport{DisableKeepAlives: true}
 	client := http.Client{Transport: transport, Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Do(req)
 	if err != nil {
