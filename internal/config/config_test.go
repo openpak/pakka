@@ -328,3 +328,38 @@ func TestSplatfestConfig(t *testing.T) {
 		t.Fatal("explicit PAKKA_SPLATFEST_ENABLED=false must win")
 	}
 }
+
+func TestEventsConfig(t *testing.T) {
+	clearEnv(t)
+	cfg := Load()
+	if cfg.EventsEnabled || cfg.EventsInterval != 5*time.Minute {
+		t.Fatalf("default events: %+v", cfg)
+	}
+	t.Setenv("PAKKA_SPLATFEST_S2_PUBLISH_URL", "http://openpak-bcat:20044/")
+	t.Setenv("PAKKA_SPLATFEST_S2_PUBLISH_KEY", "s2key")
+	t.Setenv("PAKKA_MK8_URL", "http://host.containers.internal:22853/")
+	t.Setenv("PAKKA_MK8_ADMIN_KEY", "mk8k")
+	t.Setenv("PAKKA_MK8D_URL", "http://host.containers.internal:22854/")
+	t.Setenv("PAKKA_MK8D_ADMIN_KEY", "mk8dk")
+	t.Setenv("PAKKA_ARMS_URL", "http://host.containers.internal:22142/")
+	t.Setenv("PAKKA_ARMS_ADMIN_KEY", "armsk")
+	t.Setenv("PAKKA_T99_URL", "http://host.containers.internal:23152/")
+	t.Setenv("PAKKA_T99_INTERNAL_KEY", "t99k")
+	t.Setenv("PAKKA_EVENTS_INTERVAL", "3m")
+	cfg = Load()
+	if !cfg.EventsEnabled || cfg.EventsInterval != 3*time.Minute ||
+		cfg.MK8URL != "http://host.containers.internal:22853" || cfg.MK8AdminKey != "mk8k" ||
+		cfg.MK8DURL != "http://host.containers.internal:22854" || cfg.MK8DAdminKey != "mk8dk" ||
+		cfg.ArmsURL != "http://host.containers.internal:22142" || cfg.ArmsAdminKey != "armsk" ||
+		cfg.BCATURL != "http://openpak-bcat:20044" || cfg.BCATAdminKey != "s2key" ||
+		cfg.T99URL != "http://host.containers.internal:23152" || cfg.T99InternalKey != "t99k" {
+		t.Fatalf("events overrides/fallback: %+v", cfg)
+	}
+	t.Setenv("PAKKA_BCAT_URL", "http://custom-bcat:20044/")
+	t.Setenv("PAKKA_BCAT_ADMIN_KEY", "custombcat")
+	t.Setenv("PAKKA_EVENTS_ENABLED", "false")
+	cfg = Load()
+	if cfg.EventsEnabled || cfg.BCATURL != "http://custom-bcat:20044" || cfg.BCATAdminKey != "custombcat" {
+		t.Fatalf("explicit bcat & disable: %+v", cfg)
+	}
+}

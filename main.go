@@ -34,6 +34,7 @@ import (
 	"pakka/internal/releases"
 	"pakka/internal/server"
 	"pakka/internal/shopcore"
+	"pakka/internal/liveevents"
 	"pakka/internal/splatfest"
 	"pakka/internal/store"
 	"pakka/internal/tickets"
@@ -140,6 +141,7 @@ func run() error {
 	go health.Run(ctx, sendOps)
 	pub, writer := startPublisher(ctx, cfg, health, bot, decisionClient, st, log)
 	sf := startSplatfest(ctx, cfg, bot, pub, st, log)
+	le := startLiveEvents(ctx, cfg, bot, pub, st, log)
 	chatSvc := startChat(ctx, cfg, health, investigator, decisionClient, model, st, log)
 	modSvc := startModeration(ctx, cfg, bot, chatSvc, monitorClient, decisionClient, st, log)
 	ticketBridge := startTickets(cfg, bot, log)
@@ -165,6 +167,7 @@ func run() error {
 			LogWatcher:       watcher,
 			Publisher:        pub,
 			Splatfest:        sf,
+			LiveEvents:       le,
 			Writer:           writer,
 			Chat:             chatSvc,
 			Moderation:       modSvc,
@@ -750,6 +753,9 @@ func statefulFeatures(cfg config.Config) []string {
 	if cfg.SplatfestEnabled {
 		f = append(f, "splatfest watch")
 	}
+	if cfg.EventsEnabled {
+		f = append(f, "live-events watch")
+	}
 	if strings.TrimSpace(os.Getenv("PAKKA_CHAT_KEY")) != "" {
 		f = append(f, "player chat")
 	}
@@ -812,4 +818,46 @@ func startSplatfest(ctx context.Context, cfg config.Config, b *discord.Bot, pub 
 		"rewards", cfg.RewardsURL != "" && cfg.RewardsAdminKey != "",
 		"interval", cfg.SplatfestInterval.String())
 	return sf
+}
+
+func startLiveEvents(ctx context.Context, cfg config.Config, b *discord.Bot, pub *publisher.Service, st *store.Store, log *slog.Logger) *liveevents.Service {
+	if !cfg.EventsEnabled {
+		log.Info("live-events watcher disabled")
+		return nil
+	}
+	le, err := liveevents.New(liveevents.Options{
+		S3:        liveevents.NewS3Client(cfg.SplatfestS3URL, cfg.SplatfestS3AdminKey),
+		MK8:       liveevents.NewMKClient(liveevents.KindMK8Cup, cfg.MK8URL, cfg.MK8AdminKey),
+		MK8D:      liveevents.NewMKClient(liveevents.KindMK8DCup, cfg.MK8DURL, cfg.MK8DAdminKey),
+		Arms:      liveevents.NewArmsClient(cfg.ArmsURL, cfg.ArmsAdminKey),
+		BCAT:      liveevents.NewBCATClient(cfg.BCATURL, cfg.BCATAdminKey),
+		T99:       liveevents.NewT99Client(cfg.T99URL, cfg.T99InternalKey),
+		Rewards:   splatfest.NewRewardsClient(cfg.RewardsURL, cfg.RewardsAdminKey),
+		Publisher: pub,
+		Store:     st,
+		Log:       log,
+	})
+	if err != nil {
+		log.Error("live-events watcher disabled", "err", err)
+		return nil
+	}
+	if pub != nil {
+		pub.SetLiveEvents(le)
+	}
+	if b != nil {
+		b.SetLiveEvents(le)
+	}
+	if le.Enabled() {
+		go le.Run(ctx, cfg.EventsInterval)
+	}
+	log.Info("live-events watcher started",
+		"s3", cfg.SplatfestS3URL != "",
+		"mk8", cfg.MK8URL != "",
+		"mk8d", cfg.MK8DURL != "",
+		"arms", cfg.ArmsURL != "",
+		"bcat", cfg.BCATURL != "",
+		"t99", cfg.T99URL != "",
+		"rewards", cfg.RewardsURL != "" && cfg.RewardsAdminKey != "",
+		"interval", cfg.EventsInterval.String())
+	return le
 }

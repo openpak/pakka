@@ -10,7 +10,8 @@ Only templated, factual posts, and only to OpenVerse. The text comes from a fixe
 | --- | --- | --- |
 | `news_mirror` | every published News article | the article's title and text, plus a Discuss link |
 | `splatfest` | Splatfest watcher / `POST /v1/publisher/events` | `announced`, `started`, `halftime`, `result` (`"{winner} won the {event} Splatfest!"`) |
-| `tournament` | `POST /v1/publisher/events` | "{winner} won {tournament}!" |
+| `live_event` | Live-events watcher / `POST /v1/publisher/events` | `announced`, `started`, `result` (Splatoon 3 Big Run / Eggstra Work / Challenges, ARMS Party Crash, Pokémon SV Tera Raids) |
+| `tournament` | Live-events watcher / `POST /v1/publisher/events` | `announced`, `started`, `result` (Mario Kart 8 / 8 Deluxe Weekend Cups, Tetris 99 Maximus Cups) or `winner` (`"{winner} won {tournament}!"`) |
 | `course` | `POST /v1/publisher/events` | "Featured course: {course} by {creator}." |
 
 Pakka composes accented letters and replaces unsupported symbols such as
@@ -36,7 +37,7 @@ Set `PAKKA_MOD_GUILD` to limit Discord review to one guild. Staff approve with `
 | `model` (anything the language model asked for) | `queue:draft` only |
 | `staff:*` (Discord staff, admin key) | all of them, including `queue:approve` |
 
-Tool scopes: `openverse:post`, `openverse:community`, `news:publish`, `boss:queue`, `splatfest:publish`, `rewards:grant`. The model's tools (`propose_post`, `propose_community`, `propose_news`, `propose_splatfest`) only create drafts.
+Tool scopes: `openverse:post`, `openverse:community`, `news:publish`, `boss:queue`, `splatfest:publish`, `events:publish`, `rewards:grant`. The model's tools (`propose_post`, `propose_community`, `propose_news`, `propose_splatfest`) only create drafts.
 
 ## Tools
 
@@ -46,6 +47,8 @@ Tool scopes: `openverse:post`, `openverse:community`, `news:publish`, `boss:queu
 - `boss.notify`: always answers `blocked: no BOSS keys`; the draft stays failed and retryable.
 - `splatfest.publish`: always waits for staff approval (`splatfest:publish`). Dispatches validated plans to Rotationator's internal API for Splatoon 1 (BOSS `optdat2`), `bcatserve` for Splatoon 2 (`fesdata/Festival.byaml`), or NPLN for Splatoon 3 (`PUT /internal/v1/fests`); idempotent per `event_id`.
 - `splatfest.reward`: always waits for staff approval (`rewards:grant`). Queries verified participants from Judd (S1), `switch-nex` (S2), or NPLN (S3), applies match/team/winner filters, and dispatches chunked identity grants (`POST /internal/v1/admin/grants`) to OpenPak Rewards; idempotent per `event_id`.
+- `events.publish`: always waits for staff approval (`events:publish`). Dispatches validated event plans to Splatoon 3 (`npln`), Mario Kart 8 (`nex`), Mario Kart 8 Deluxe / ARMS (`switch-nex`), or Switch BCAT (`bcatserve` for Pokémon SV Tera Raids and Tetris 99 Maximus Cups); idempotent per `event_id`.
+- `events.reward`: always waits for staff approval (`rewards:grant`). Queries verified participants from NPLN, `nex`, or `switch-nex`, applies match/team/winner filters, and dispatches chunked identity grants to OpenPak Rewards (`sv_tera_raid` has no online participant ledger and is rejected); idempotent per `event_id`.
 - The Xbox 360 feed and OpenVerse Lite read from OpenVerse, so posts reach them without anything extra.
 
 ## Controls
@@ -68,5 +71,5 @@ All need `X-Admin-Key`; with no admin key set they answer 404. `X-Approver` name
 
 - `news.publish` goes through the News admin API (create article, publish). Consoles read News from nx-bcat; while nx-bcat serves its static tree (`NX_BCAT_SYNC_URL` unset) an article published this way does not reach consoles. The News to OpenVerse mirror does not depend on that.
 - The Discord approval commands need the process that holds the queue to have the Discord gateway. In prod the publisher runs on the REST-only instance, so approvals go through the admin API there.
-- Splatoon 1, Splatoon 2, and Splatoon 3 Splatfest lifecycle notices (`announced`, `started`, `halftime`, `result`) are emitted by Pakka's Splatfest watcher (`internal/splatfest`); S1/S2 result posts skip cleanly with a staff alert if no matches or leader are recorded. Tournament and course posts still wait for those game servers to call `POST /v1/publisher/events`.
+- Splatoon 1, Splatoon 2, and Splatoon 3 Splatfest lifecycle notices (`announced`, `started`, `halftime`, `result`) are emitted by Pakka's Splatfest watcher (`internal/splatfest`); S1/S2 result posts skip cleanly with a staff alert if no matches or leader are recorded. Live-event lifecycle notices (`announced`, `started`, `result`) for Splatoon 3 events, Mario Kart 8 / 8 Deluxe Weekend Cups, ARMS Party Crash, Pokémon SV Tera Raids, and Tetris 99 Maximus Cups are emitted by `internal/liveevents`. Custom course posts still wait for game servers to call `POST /v1/publisher/events`.
 - Splatoon 3 scheduling sets metadata, optional phase decryption keys, and team entry/results on NPLN; Splatoon 2 schedules update native BCAT (`bcatserve`) and track matches via `switch-nex`.

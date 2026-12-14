@@ -71,6 +71,7 @@ func RedactExtras(cfg config.Config) []string {
 	for _, rawURL := range []string{
 		cfg.SplatfestS1URL, cfg.SplatfestS1JuddURL, cfg.SplatfestS1PublishURL,
 		cfg.SplatfestS2URL, cfg.SplatfestS2PublishURL, cfg.SplatfestS3URL,
+		cfg.MK8URL, cfg.MK8DURL, cfg.ArmsURL, cfg.BCATURL, cfg.T99URL,
 		cfg.RewardsURL,
 	} {
 		add(rawURL)
@@ -83,6 +84,11 @@ func RedactExtras(cfg config.Config) []string {
 	add(cfg.SplatfestS2PublishKey)
 	add(cfg.SplatfestS2InternalKey)
 	add(cfg.SplatfestS3AdminKey)
+	add(cfg.MK8AdminKey)
+	add(cfg.MK8DAdminKey)
+	add(cfg.ArmsAdminKey)
+	add(cfg.BCATAdminKey)
+	add(cfg.T99InternalKey)
 	add(cfg.RewardsAdminKey)
 	if h, err := os.Hostname(); err == nil {
 		add(h)

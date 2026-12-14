@@ -20,6 +20,13 @@ type SplatfestBackend interface {
 	GrantRewards(ctx context.Context, actor string, plan SplatfestRewardPlan) (Result, error)
 }
 
+// LiveEventsBackend executes staff-approved live-event publishes and Rewards
+// grants across Splatoon 3, Mario Kart, ARMS, Pokémon SV, and Tetris 99.
+type LiveEventsBackend interface {
+	Publish(ctx context.Context, plan EventPlan) (Result, error)
+	GrantRewards(ctx context.Context, actor string, plan EventRewardPlan) (Result, error)
+}
+
 // Service is the publisher: it checks scopes, categories and the kill
 // switch, queues what needs a reviewer, runs what may go out, and audits
 // all of it.
@@ -29,6 +36,7 @@ type Service struct {
 	ov              OpenVerse
 	news            NewsAdmin
 	sf              SplatfestBackend
+	le              LiveEventsBackend
 	queue           *Queue
 	audit           *Audit
 	done            *doneStore
@@ -86,6 +94,9 @@ func (s *Service) Config() Config { return s.cfg }
 // SetSplatfest attaches the Splatfest publish backend.
 func (s *Service) SetSplatfest(b SplatfestBackend) { s.sf = b }
 
+// SetLiveEvents attaches the live-events backend.
+func (s *Service) SetLiveEvents(b LiveEventsBackend) { s.le = b }
+
 // ResolveCommunity returns the matching OpenVerse community when found, else fallbackName.
 func (s *Service) ResolveCommunity(ctx context.Context, preferred CommunityRef, fallbackName string) CommunityRef {
 	if s != nil && s.ov != nil && (preferred != CommunityRef{}) {
@@ -113,6 +124,8 @@ var toolScope = map[string]Scope{
 	ToolBoss:            ScopeBossQueue,
 	ToolSplatfest:       ScopeSplatfestPublish,
 	ToolSplatfestReward: ScopeRewardsGrant,
+	ToolEventPublish:    ScopeEventsPublish,
+	ToolEventReward:     ScopeRewardsGrant,
 }
 
 // validate normalises and checks an action's shape (not its permissions).
@@ -164,6 +177,20 @@ func (s *Service) validate(a *Action) error {
 		}
 		if err := a.SplatfestReward.Validate(); err != nil {
 			return err
+		}
+	case ToolEventPublish:
+		if err := a.LiveEvent.Validate(); err != nil {
+			return err
+		}
+		if wantCat := EventKindCategory(a.LiveEvent.Kind); a.Category != wantCat {
+			return fmt.Errorf("%w: events.publish (%s) requires category %q", ErrBadAction, a.LiveEvent.Kind, wantCat)
+		}
+	case ToolEventReward:
+		if err := a.LiveEventReward.Validate(); err != nil {
+			return err
+		}
+		if wantCat := EventKindCategory(a.LiveEventReward.Kind); a.Category != wantCat {
+			return fmt.Errorf("%w: events.reward (%s) requires category %q", ErrBadAction, a.LiveEventReward.Kind, wantCat)
 		}
 	}
 	if a.ImageURL != "" && a.Tool != ToolPost && a.Tool != ToolNews {
@@ -351,7 +378,7 @@ func (s *Service) run(ctx context.Context, by string, a Action) (Result, error) 
 
 func refsString(m map[string]string) string {
 	var parts []string
-	for _, k := range []string{"post", "url", "community", "articles", "build", "game", "fest", "data_ids", "item", "granted", "already_owned", "unknown"} {
+	for _, k := range []string{"post", "url", "community", "articles", "build", "game", "fest", "kind", "event", "data_ids", "item", "granted", "already_owned", "unknown"} {
 		if v := m[k]; v != "" {
 			parts = append(parts, k+"="+v)
 		}
@@ -375,8 +402,60 @@ func (s *Service) execute(ctx context.Context, actor string, a Action) (Result, 
 		return s.execSplatfest(ctx, a)
 	case ToolSplatfestReward:
 		return s.execSplatfestReward(ctx, actor, a)
+	case ToolEventPublish:
+		return s.execLiveEvent(ctx, a)
+	case ToolEventReward:
+		return s.execLiveEventReward(ctx, actor, a)
 	}
 	return Result{}, fmt.Errorf("%w: %s", ErrBadAction, a.Tool)
+}
+
+func (s *Service) execLiveEvent(ctx context.Context, a Action) (Result, error) {
+	if s.le == nil {
+		return Result{}, ErrNotConfigured
+	}
+	if a.LiveEvent == nil {
+		return Result{}, fmt.Errorf("%w: live event plan is required", ErrBadAction)
+	}
+	if a.EventID != "" {
+		key := "event:" + a.EventID
+		if r, ok := s.done.get(key); ok {
+			r.Status = "exists"
+			return r, nil
+		}
+	}
+	res, err := s.le.Publish(ctx, *a.LiveEvent)
+	if err != nil {
+		return Result{}, err
+	}
+	if a.EventID != "" && res.Status == "published" {
+		_ = s.done.put("event:"+a.EventID, res)
+	}
+	return res, nil
+}
+
+func (s *Service) execLiveEventReward(ctx context.Context, actor string, a Action) (Result, error) {
+	if s.le == nil {
+		return Result{}, ErrNotConfigured
+	}
+	if a.LiveEventReward == nil {
+		return Result{}, fmt.Errorf("%w: event reward plan is required", ErrBadAction)
+	}
+	if a.EventID != "" {
+		key := "event:" + a.EventID
+		if r, ok := s.done.get(key); ok {
+			r.Status = "exists"
+			return r, nil
+		}
+	}
+	res, err := s.le.GrantRewards(ctx, actor, *a.LiveEventReward)
+	if err != nil {
+		return Result{}, err
+	}
+	if a.EventID != "" && res.Status == "published" {
+		_ = s.done.put("event:"+a.EventID, res)
+	}
+	return res, nil
 }
 
 func (s *Service) execSplatfestReward(ctx context.Context, actor string, a Action) (Result, error) {
@@ -548,6 +627,35 @@ func (s *Service) preview(a Action) string {
 			filter += ", team " + r.Team
 		}
 		return fmt.Sprintf("grant %s reward %s for %s Splatfest %s (%s)", r.Kind, r.ItemID, r.Game, r.FestID, filter)
+	case ToolEventPublish:
+		if a.LiveEvent == nil {
+			return "publish live event (missing plan)"
+		}
+		p := a.LiveEvent
+		label := p.ID
+		if p.Title != "" && p.Title != p.ID {
+			if label != "" {
+				label += " " + p.Title
+			} else {
+				label = p.Title
+			}
+		}
+		if label == "" {
+			label = "(new)"
+		}
+		return fmt.Sprintf("publish %s %s", p.Kind, label)
+	case ToolEventReward:
+		if a.LiveEventReward == nil {
+			return "grant live event rewards (missing plan)"
+		}
+		r := a.LiveEventReward
+		filter := fmt.Sprintf("min %d", r.MinMatches)
+		if r.WinnerOnly {
+			filter += ", winner only"
+		} else if r.Team != "" {
+			filter += ", team " + r.Team
+		}
+		return fmt.Sprintf("grant %s reward %s for %s %s (%s)", r.RewardKind, r.ItemID, r.Kind, r.EventID, filter)
 	}
 	return a.Tool
 }

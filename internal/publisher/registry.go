@@ -20,12 +20,14 @@ type ToolSpec struct {
 // Registry lists the publisher tools and what each needs.
 func Registry() []ToolSpec {
 	return []ToolSpec{
-		{ToolPost, ScopeOpenVersePost, "Post as the official Pakka account in an OpenVerse community or announcement, optionally with an image from our own assets and a Discuss link; may also go out as News.", "auto for templated news_mirror/splatfest/tournament/course; approval for free text"},
+		{ToolPost, ScopeOpenVersePost, "Post as the official Pakka account in an OpenVerse community or announcement, optionally with an image from our own assets and a Discuss link; may also go out as News.", "auto for templated news_mirror/splatfest/live_event/tournament/course; approval for free text"},
 		{ToolCommunity, ScopeOpenVerseCommunity, "Create an OpenVerse community.", "approval"},
 		{ToolNews, ScopeNewsPublish, "Publish a News article to the Switch News channels that fit.", "approval"},
 		{ToolBoss, ScopeBossQueue, "Queue a Wii U/3DS BOSS notification (blocked until BOSS keys are provisioned).", "approval"},
 		{ToolSplatfest, ScopeSplatfestPublish, "Publish a scheduled Splatfest to the game's backend (Splatoon 1 BOSS, Splatoon 2 BCAT, or Splatoon 3 NPLN).", "approval"},
 		{ToolSplatfestReward, ScopeRewardsGrant, "Grant an OpenPak Rewards event or supporter item to verified Splatfest participants.", "approval"},
+		{ToolEventPublish, ScopeEventsPublish, "Publish a scheduled live event to the game's backend (Splatoon 3 NPLN, Mario Kart 8 / 8 Deluxe cups, ARMS Party Crash, or Switch BCAT for Pokémon SV / Tetris 99).", "approval"},
+		{ToolEventReward, ScopeRewardsGrant, "Grant an OpenPak Rewards event or supporter item to verified live-event participants.", "approval"},
 	}
 }
 

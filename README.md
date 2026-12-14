@@ -90,6 +90,7 @@ Commands (prefix `!pakka`, configurable via `PAKKA_DISCORD_PREFIX`):
 - `!pakka investigate [fixture [scenario]|live] <symptoms>` — diagnose a problem
 - `!pakka eshop` — eShop update watch status (tracked/behind titles, last sync)
 - `!pakka splatfest [status] [s1|s2|s3]` — Splatfest status across Splatoon 1, 2, and 3 (staff: `results`, `dry-run`, `propose`, `reward`, `approve`, `reject`, `poll`, `cancel s3 <id>`)
+- `!pakka events [status] [kind]` — Live events status across Splatoon 3 (Big Run, Eggstra Work, Challenges), Mario Kart 8 / 8 Deluxe cups, ARMS Party Crash, Pokémon SV Tera Raids, and Tetris 99 Maximus Cups (staff: `dry-run`, `propose`, `reward`, `approve`, `reject`, `poll`, `cancel <kind> <id>`)
 - `!pakka mod list|show|warn|reverse|dismiss|silence|kick|ban` — review and act on flagged chat moderation cases (staff only)
 
 In configured help channels, players can mention Pakka for support. The
@@ -273,6 +274,16 @@ cancel S3 schedules, and lets staff preview and grant verified event/supporter
 Rewards items (`splatfest.reward`) via `!pakka splatfest`, `@pakka`
 (`splatfest_status`, `propose_splatfest`), `/v1/splatfest/*`, and website `/admin/pakka/splatfest`.
 Each game's owner service keeps its own encoder, BOSS/BCAT keys, and DB.
+
+Live events orchestration: with `PAKKA_SPLATFEST_S3_URL` (`npln`), `PAKKA_MK8_URL` (`nex`),
+`PAKKA_MK8D_URL` / `PAKKA_ARMS_URL` / `PAKKA_T99_URL` (`switch-nex`), and `PAKKA_BCAT_URL`
+(`bcatserve` for Pokémon SV Tera Raids and Tetris 99 Maximus Cups), Pakka monitors all 8
+live-event kinds (`s3_big_run`, `s3_eggstra_work`, `s3_challenge`, `mk8_cup`, `mk8d_cup`,
+`arms_party_crash`, `sv_tera_raid`, `t99_maximus_cup`), baselines silently on first start, posts
+templated `announced`, `started`, and `result` updates (`live_event` and `tournament` categories),
+and supports dry-run validation, staff-approved scheduling (`events.publish`), cancellation, and
+participant reward grants (`events.reward`) via `!pakka events`, `/v1/events/*`, and website
+`/admin/pakka/events`.
 
 ## Community
 

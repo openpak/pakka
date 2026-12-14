@@ -1,6 +1,8 @@
 package publisher
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -21,6 +23,7 @@ const (
 	ScopeNewsPublish        Scope = "news:publish"
 	ScopeBossQueue          Scope = "boss:queue"
 	ScopeSplatfestPublish   Scope = "splatfest:publish"
+	ScopeEventsPublish      Scope = "events:publish"
 	ScopeRewardsGrant       Scope = "rewards:grant"
 	ScopeDraft              Scope = "queue:draft"
 	ScopeApprove            Scope = "queue:approve"
@@ -64,7 +67,7 @@ func Model() Actor {
 // Staff is a person with the staff role (or the admin key).
 func Staff(name string) Actor {
 	return Actor{Name: "staff:" + name, Kind: KindStaff, Scopes: scopes(
-		ScopeOpenVersePost, ScopeOpenVerseCommunity, ScopeNewsPublish, ScopeBossQueue, ScopeSplatfestPublish, ScopeRewardsGrant, ScopeDraft, ScopeApprove)}
+		ScopeOpenVersePost, ScopeOpenVerseCommunity, ScopeNewsPublish, ScopeBossQueue, ScopeSplatfestPublish, ScopeEventsPublish, ScopeRewardsGrant, ScopeDraft, ScopeApprove)}
 }
 
 // Tool names.
@@ -75,13 +78,16 @@ const (
 	ToolBoss            = "boss.notify"
 	ToolSplatfest       = "splatfest.publish"
 	ToolSplatfestReward = "splatfest.reward"
+	ToolEventPublish    = "events.publish"
+	ToolEventReward     = "events.reward"
 )
 
-// Categories. The first four may auto-publish when templated; the rest
+// Categories. The auto-eligible ones may auto-publish when templated; the rest
 // always wait for a staff member.
 const (
 	CatNewsMirror = "news_mirror"
 	CatSplatfest  = "splatfest"
+	CatLiveEvent  = "live_event"
 	CatTournament = "tournament"
 	CatCourse     = "course"
 	CatHighlights = "highlights"
@@ -93,11 +99,11 @@ const (
 
 // autoCategories are the only categories that may publish without a
 // reviewer, and only with a template. Fixed in code on purpose.
-var autoCategories = map[string]bool{CatNewsMirror: true, CatSplatfest: true, CatTournament: true, CatCourse: true}
+var autoCategories = map[string]bool{CatNewsMirror: true, CatSplatfest: true, CatLiveEvent: true, CatTournament: true, CatCourse: true}
 
 // AllCategories lists every category.
 func AllCategories() []string {
-	return []string{CatNewsMirror, CatSplatfest, CatTournament, CatCourse, CatHighlights, CatAnnounce, CatCommunity, CatNews, CatBoss}
+	return []string{CatNewsMirror, CatSplatfest, CatLiveEvent, CatTournament, CatCourse, CatHighlights, CatAnnounce, CatCommunity, CatNews, CatBoss}
 }
 
 // IsAutoCategory reports whether a category may publish unreviewed (when templated).
@@ -377,6 +383,161 @@ type Action struct {
 	// splatfest.publish & splatfest.reward
 	Splatfest       *SplatfestPlan       `json:"splatfest,omitempty"`
 	SplatfestReward *SplatfestRewardPlan `json:"splatfest_reward,omitempty"`
+
+	// events.publish & events.reward
+	LiveEvent       *EventPlan       `json:"live_event,omitempty"`
+	LiveEventReward *EventRewardPlan `json:"live_event_reward,omitempty"`
+}
+
+// Known live-event kinds managed across owner services.
+const (
+	EventS3BigRun        = "s3_big_run"
+	EventS3EggstraWork   = "s3_eggstra_work"
+	EventS3Challenge     = "s3_challenge"
+	EventMK8Cup          = "mk8_cup"
+	EventMK8DCup         = "mk8d_cup"
+	EventArmsPartyCrash  = "arms_party_crash"
+	EventSVTeraRaid      = "sv_tera_raid"
+	EventT99MaximusCup   = "t99_maximus_cup"
+)
+
+// AllEventKinds returns all 8 live-event kinds in stable display order.
+func AllEventKinds() []string {
+	return []string{
+		EventS3BigRun, EventS3EggstraWork, EventS3Challenge,
+		EventMK8Cup, EventMK8DCup,
+		EventArmsPartyCrash, EventSVTeraRaid, EventT99MaximusCup,
+	}
+}
+
+// IsValidEventKind reports whether kind names a supported live-event type.
+func IsValidEventKind(kind string) bool {
+	switch kind {
+	case EventS3BigRun, EventS3EggstraWork, EventS3Challenge,
+		EventMK8Cup, EventMK8DCup, EventArmsPartyCrash,
+		EventSVTeraRaid, EventT99MaximusCup:
+		return true
+	}
+	return false
+}
+
+// EventKindCategory maps each event kind to its publisher category.
+func EventKindCategory(kind string) string {
+	switch kind {
+	case EventMK8Cup, EventMK8DCup:
+		return CatTournament
+	default:
+		return CatLiveEvent
+	}
+}
+
+// EventPlan wraps an operator-submitted live-event definition for one backend kind.
+type EventPlan struct {
+	Kind    string          `json:"kind"`
+	ID      string          `json:"id,omitempty"`
+	Title   string          `json:"title,omitempty"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+// Validate normalizes and validates an EventPlan envelope.
+func (p *EventPlan) Validate() error {
+	if p == nil {
+		return fmt.Errorf("%w: live event plan is required", ErrBadAction)
+	}
+	p.Kind = strings.ToLower(strings.TrimSpace(p.Kind))
+	if !IsValidEventKind(p.Kind) {
+		return fmt.Errorf("%w: unknown event kind %q", ErrBadAction, p.Kind)
+	}
+	trimmed := bytes.TrimSpace(p.Payload)
+	if len(trimmed) < 2 || trimmed[0] != '{' || !json.Valid(trimmed) {
+		return fmt.Errorf("%w: payload must be a valid JSON object", ErrBadAction)
+	}
+	p.Payload = trimmed
+	var meta map[string]any
+	if err := json.Unmarshal(trimmed, &meta); err != nil {
+		return fmt.Errorf("%w: invalid payload JSON: %v", ErrBadAction, err)
+	}
+	p.ID = strings.TrimSpace(p.ID)
+	p.Title = strings.TrimSpace(p.Title)
+	if p.ID == "" {
+		for _, k := range []string{"id", "community_code"} {
+			switch v := meta[k].(type) {
+			case string:
+				p.ID = strings.TrimSpace(v)
+			case float64:
+				p.ID = strconv.FormatInt(int64(v), 10)
+			}
+			if p.ID != "" {
+				break
+			}
+		}
+	}
+	if p.Title == "" {
+		for _, k := range []string{"title", "name", "event_type_id"} {
+			if s, ok := meta[k].(string); ok && strings.TrimSpace(s) != "" {
+				p.Title = strings.TrimSpace(s)
+				break
+			}
+		}
+	}
+	return nil
+}
+
+// EventRewardPlan defines a staff-approved batch Rewards grant for a live event.
+type EventRewardPlan struct {
+	Kind       string `json:"kind"`
+	EventID    string `json:"event_id"`
+	Season     int    `json:"season,omitempty"`
+	ItemID     string `json:"item_id"`
+	RewardKind string `json:"reward_kind,omitempty"`
+	Reason     string `json:"reason"`
+	MinMatches int    `json:"min_matches,omitempty"`
+	WinnerOnly bool   `json:"winner_only,omitempty"`
+	Team       string `json:"team,omitempty"`
+}
+
+// Validate normalizes and checks an EventRewardPlan.
+func (p *EventRewardPlan) Validate() error {
+	if p == nil {
+		return fmt.Errorf("%w: event reward plan is required", ErrBadAction)
+	}
+	p.Kind = strings.ToLower(strings.TrimSpace(p.Kind))
+	if !IsValidEventKind(p.Kind) {
+		return fmt.Errorf("%w: unknown event kind %q", ErrBadAction, p.Kind)
+	}
+	p.EventID = strings.TrimSpace(p.EventID)
+	if p.EventID == "" || strings.Contains(p.EventID, "/") {
+		return fmt.Errorf("%w: event_id is invalid", ErrBadAction)
+	}
+	if p.Season < 0 {
+		return fmt.Errorf("%w: season must be >= 0", ErrBadAction)
+	}
+	p.ItemID = strings.TrimSpace(p.ItemID)
+	if p.ItemID == "" {
+		return fmt.Errorf("%w: item_id is required", ErrBadAction)
+	}
+	p.RewardKind = strings.ToLower(strings.TrimSpace(p.RewardKind))
+	if p.RewardKind == "" {
+		p.RewardKind = "event"
+	}
+	if p.RewardKind != "event" && p.RewardKind != "supporter" {
+		return fmt.Errorf("%w: reward_kind must be event or supporter", ErrBadAction)
+	}
+	p.Reason = strings.TrimSpace(p.Reason)
+	if p.Reason == "" {
+		return fmt.Errorf("%w: reason is required", ErrBadAction)
+	}
+	if p.MinMatches < 0 {
+		return fmt.Errorf("%w: min_matches must be >= 0", ErrBadAction)
+	}
+	if p.MinMatches == 0 {
+		p.MinMatches = 1
+	}
+	p.Team = strings.TrimSpace(p.Team)
+	if p.WinnerOnly && p.Team != "" {
+		return fmt.Errorf("%w: winner_only and team filter are mutually exclusive", ErrBadAction)
+	}
+	return nil
 }
 
 // Facts are the checked values a template fills in.

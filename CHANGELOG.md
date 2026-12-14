@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.0 - 2026-12-14
+
+- Unified live-events watcher, scheduling, and Rewards orchestration across Splatoon 3 (`npln`), Mario Kart 8 (`nex`), Mario Kart 8 Deluxe (`switch-nex`), ARMS (`switch-nex`), and Switch BCAT (`bcatserve` + `switch-nex` for Pokémon SV Tera Raids and Tetris 99 Maximus Cups):
+  - Add `internal/liveevents` covering all 8 kinds (`s3_big_run`, `s3_eggstra_work`, `s3_challenge`, `mk8_cup`, `mk8d_cup`, `arms_party_crash`, `sv_tera_raid`, `t99_maximus_cup`) with status aggregation, dry-run validation, approved publish/cancel flows, participant export + Rewards batch grants, and transition announcements (`announced`, `started`, `result`).
+  - Add `events:publish` scope, `events.publish` and `events.reward` publisher tools (`live_event` and `tournament` templates), `/v1/events/*` admin API routes, `!pakka events` Discord commands, config env vars (`PAKKA_EVENTS_*`, `PAKKA_MK8_*`, `PAKKA_MK8D_*`, `PAKKA_ARMS_*`, `PAKKA_BCAT_*`, `PAKKA_T99_*`), and Discord redaction for all new backend URLs/keys.
+
 ## 0.22.2 - 2026-12-14
 
 - Persist renewed OAuth credentials when the CLI replaces the token file in its temporary home.

@@ -221,6 +221,19 @@ type Config struct {
 	SplatfestCommunityS1   string
 	SplatfestCommunityS2   string
 	SplatfestCommunityS3   string
+	// Unified live-events orchestration across S3 (Big Run/Eggstra Work/Challenge), MK8/MK8D, ARMS, SV, T99.
+	EventsEnabled  bool
+	EventsInterval time.Duration
+	MK8URL         string
+	MK8AdminKey    string
+	MK8DURL        string
+	MK8DAdminKey   string
+	ArmsURL        string
+	ArmsAdminKey   string
+	BCATURL        string
+	BCATAdminKey   string
+	T99URL         string
+	T99InternalKey string
 	// StateDir persists watcher state across restarts (broken first-seen).
 	// Empty keeps memory only.
 	StateDir string
@@ -277,6 +290,14 @@ func Load() Config {
 	sfS3URL := strings.TrimRight(strings.TrimSpace(os.Getenv("PAKKA_SPLATFEST_S3_URL")), "/")
 	sfDefaultEnabled := sfS1URL != "" || sfS1JuddURL != "" || sfS1PubURL != "" || sfS2URL != "" || sfS2PubURL != "" || sfS3URL != ""
 	sfEnabled := getenvBool("PAKKA_SPLATFEST_ENABLED", sfDefaultEnabled)
+	mk8URL := strings.TrimRight(strings.TrimSpace(os.Getenv("PAKKA_MK8_URL")), "/")
+	mk8dURL := strings.TrimRight(strings.TrimSpace(os.Getenv("PAKKA_MK8D_URL")), "/")
+	armsURL := strings.TrimRight(strings.TrimSpace(os.Getenv("PAKKA_ARMS_URL")), "/")
+	bcatURL := strings.TrimRight(strings.TrimSpace(getenvFirst(sfS2PubURL, "PAKKA_BCAT_URL")), "/")
+	bcatKey := strings.TrimSpace(getenvFirst(os.Getenv("PAKKA_SPLATFEST_S2_PUBLISH_KEY"), "PAKKA_BCAT_ADMIN_KEY"))
+	t99URL := strings.TrimRight(strings.TrimSpace(os.Getenv("PAKKA_T99_URL")), "/")
+	evDefaultEnabled := mk8URL != "" || mk8dURL != "" || armsURL != "" || bcatURL != "" || t99URL != "" || sfS3URL != ""
+	evEnabled := getenvBool("PAKKA_EVENTS_ENABLED", evDefaultEnabled)
 	return Config{
 		Addr:                      getenv("PAKKA_ADDR", "127.0.0.1:24800"),
 		DNSHost:                   getenv("PAKKA_DNS_HOST", "localhost"),
@@ -369,6 +390,18 @@ func Load() Config {
 		SplatfestCommunityS1:      getenv("PAKKA_SPLATFEST_COMMUNITY_S1", "Splatoon"),
 		SplatfestCommunityS2:      getenv("PAKKA_SPLATFEST_COMMUNITY_S2", "Splatoon 2"),
 		SplatfestCommunityS3:      getenv("PAKKA_SPLATFEST_COMMUNITY_S3", "Splatoon 3"),
+		EventsEnabled:             evEnabled,
+		EventsInterval:            getenvDuration("PAKKA_EVENTS_INTERVAL", 5*time.Minute),
+		MK8URL:                    mk8URL,
+		MK8AdminKey:               strings.TrimSpace(os.Getenv("PAKKA_MK8_ADMIN_KEY")),
+		MK8DURL:                   mk8dURL,
+		MK8DAdminKey:              strings.TrimSpace(os.Getenv("PAKKA_MK8D_ADMIN_KEY")),
+		ArmsURL:                   armsURL,
+		ArmsAdminKey:              strings.TrimSpace(os.Getenv("PAKKA_ARMS_ADMIN_KEY")),
+		BCATURL:                   bcatURL,
+		BCATAdminKey:              bcatKey,
+		T99URL:                    t99URL,
+		T99InternalKey:            strings.TrimSpace(os.Getenv("PAKKA_T99_INTERNAL_KEY")),
 		StateDir:                  os.Getenv("PAKKA_STATE_DIR"),
 		MatchmakingChannel:        os.Getenv("PAKKA_DISCORD_MATCHMAKING_CHANNEL"),
 		MatchmakingMaxAge:         getenvDuration("PAKKA_MATCHMAKING_MAX_AGE", 24*time.Hour),

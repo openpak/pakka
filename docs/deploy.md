@@ -120,6 +120,12 @@ For [player chat](chat.md), share `PAKKA_CHAT_KEY` with the website, set `PAKKA_
 | `PAKKA_SPLATFEST_S3_URL`, `PAKKA_SPLATFEST_S3_ADMIN_KEY` | NPLN `splatoon-3` read/admin/participant endpoint and `X-Internal-Key` secret |
 | `PAKKA_REWARDS_URL`, `PAKKA_REWARDS_ADMIN_KEY` | OpenPak Rewards internal base URL (`http://openpak-rewards:20180`) and `X-Admin-Key` for staff-approved badge grants and operator Rewards commands |
 | `PAKKA_SPLATFEST_COMMUNITY_S1`, `_S2`, `_S3` | target OpenVerse community names (falling back to `Announcements`) |
+| `PAKKA_EVENTS_ENABLED`, `PAKKA_EVENTS_INTERVAL` | live-events watcher enable flag (auto-enabled when any event URL is set unless explicitly `false`) and poll interval (default `5m`) |
+| `PAKKA_MK8_URL`, `PAKKA_MK8_ADMIN_KEY` | `nex` Mario Kart 8 Weekend Cups URL and `X-Internal-Key` (`MK8_TOURNAMENT_ADMIN_KEY`) |
+| `PAKKA_MK8D_URL`, `PAKKA_MK8D_ADMIN_KEY` | `switch-nex` Mario Kart 8 Deluxe Weekend Cups URL and `X-Internal-Key` (`MK8D_TOURNAMENT_ADMIN_KEY`) |
+| `PAKKA_ARMS_URL`, `PAKKA_ARMS_ADMIN_KEY` | `switch-nex` ARMS Party Crash URL and `X-Internal-Key` (`ARMS_FESTA_ADMIN_KEY`) |
+| `PAKKA_BCAT_URL`, `PAKKA_BCAT_ADMIN_KEY` | `bcatserve` Switch BCAT admin URL and `X-Internal-Key` (falls back to `PAKKA_SPLATFEST_S2_PUBLISH_URL`/`_KEY`) |
+| `PAKKA_T99_URL`, `PAKKA_T99_INTERNAL_KEY` | `switch-nex` Tetris 99 participant tracker URL and `X-Internal-Key` (`NX_INTERNAL_KEY`) |
 
 Never commit credentials, player logs or account data.
 

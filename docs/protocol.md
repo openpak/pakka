@@ -22,6 +22,7 @@ Listens on `PAKKA_ADDR` (default `127.0.0.1:24800`).
 - `POST /v1/log-events` - journal shipper ingest (`journalctl -o json` lines).
   Reachable only over localhost and the private ZeroTier network; never expose it publicly.
 - `GET /v1/splatfest/status`, `POST /v1/splatfest/dry-run`, `POST /v1/splatfest/propose`, `POST /v1/splatfest/reward/preview`, `POST /v1/splatfest/reward/propose`, `POST /v1/splatfest/poll`, `DELETE /v1/splatfest/s3/{id}` - Splatfest status, dry-run validation, schedule/reward draft proposals, manual poll, and S3 cancellation (`X-Admin-Key` required; `404` when unset).
+- `GET /v1/events/status`, `POST /v1/events/dry-run`, `POST /v1/events/propose`, `POST /v1/events/reward/preview`, `POST /v1/events/reward/propose`, `POST /v1/events/poll`, `DELETE /v1/events/{kind}/{id}` - Unified live-event status, dry-run validation, schedule/reward draft proposals, manual poll, and cancellation across all 8 kinds (`s3_big_run`, `s3_eggstra_work`, `s3_challenge`, `mk8_cup`, `mk8d_cup`, `arms_party_crash`, `sv_tera_raid`, `t99_maximus_cup`) (`X-Admin-Key` required; `404` when unset).
 
 Live-check targets come only from the environment, never from requests. Fixture
 scenarios: `all-pass`, `local-misconfig`, `service-outage`.
@@ -35,6 +36,7 @@ Prefix `!pakka` (`PAKKA_DISCORD_PREFIX`):
 - `investigate [fixture [scenario]|live] <symptoms>` - diagnose a problem
 - `eshop` - eShop update watch status
 - `splatfest [status] [s1|s2|s3]` - Splatfest status (staff: `results`, `dry-run`, `propose`, `reward`, `approve`, `reject`, `poll`, `cancel s3 <id>`)
+- `events [status] [kind]` - Live events status across S3/MK8/MK8D/ARMS/SV/T99 (staff: `dry-run`, `propose`, `reward`, `approve`, `reject`, `poll`, `cancel <kind> <id>`)
 - `mod list|show|warn|reverse|dismiss|silence|kick|ban` - moderation review queue (staff only; buttons on review cards also act)
 
 `@pakka <question>` talks to the moderator agent (live diagnostics, service

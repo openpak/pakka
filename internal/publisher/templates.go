@@ -70,16 +70,98 @@ var templates = map[string]map[string]template{
 			},
 		},
 	},
-	CatTournament: {"winner": {
-		required: []string{"tournament", "winner"},
-		render: func(f Facts) (string, string) {
-			body := fmt.Sprintf("%s won %s!", f["winner"], f["tournament"])
-			if g := f["game"]; g != "" {
-				body += " Game: " + g + "."
-			}
-			return "Tournament winner", body
+	CatTournament: {
+		"announced": {
+			required: []string{"game", "event", "start"},
+			render: func(f Facts) (string, string) {
+				body := fmt.Sprintf("A new %s cup is scheduled: %s! Starts %s.", f["game"], f["event"], f["start"])
+				if e := f["end"]; e != "" {
+					body += " Ends " + e + "."
+				}
+				if d := f["detail"]; d != "" {
+					body += " " + d
+				}
+				return "Cup scheduled", body
+			},
 		},
-	}},
+		"started": {
+			required: []string{"game", "event"},
+			render: func(f Facts) (string, string) {
+				body := fmt.Sprintf("%s cup %s is live now!", f["game"], f["event"])
+				if e := f["end"]; e != "" {
+					body += " Ends " + e + "."
+				}
+				if d := f["detail"]; d != "" {
+					body += " " + d
+				}
+				return "Cup live", body
+			},
+		},
+		"result": {
+			required: []string{"game", "event"},
+			render: func(f Facts) (string, string) {
+				body := fmt.Sprintf("%s cup %s has concluded.", f["game"], f["event"])
+				if w := f["winner"]; w != "" {
+					body = fmt.Sprintf("%s won %s (%s)!", w, f["event"], f["game"])
+				}
+				if s := f["score"]; s != "" {
+					body += " Final score: " + s + "."
+				}
+				return "Cup results", body
+			},
+		},
+		"winner": {
+			required: []string{"tournament", "winner"},
+			render: func(f Facts) (string, string) {
+				body := fmt.Sprintf("%s won %s!", f["winner"], f["tournament"])
+				if g := f["game"]; g != "" {
+					body += " Game: " + g + "."
+				}
+				return "Tournament winner", body
+			},
+		},
+	},
+	CatLiveEvent: {
+		"announced": {
+			required: []string{"game", "event", "start"},
+			render: func(f Facts) (string, string) {
+				body := fmt.Sprintf("A new %s event is coming: %s! Starts %s.", f["game"], f["event"], f["start"])
+				if e := f["end"]; e != "" {
+					body += " Ends " + e + "."
+				}
+				if d := f["detail"]; d != "" {
+					body += " " + d
+				}
+				return "Live event announced", body
+			},
+		},
+		"started": {
+			required: []string{"game", "event"},
+			render: func(f Facts) (string, string) {
+				body := fmt.Sprintf("The %s event (%s) is live now!", f["game"], f["event"])
+				if e := f["end"]; e != "" {
+					body += " Ends " + e + "."
+				}
+				if d := f["detail"]; d != "" {
+					body += " " + d
+				}
+				return "Live event active", body
+			},
+		},
+		"result": {
+			required: []string{"game", "event"},
+			render: func(f Facts) (string, string) {
+				body := fmt.Sprintf("The %s event (%s) has wrapped up.", f["game"], f["event"])
+				if w := f["winner"]; w != "" {
+					body = fmt.Sprintf("%s won the %s event (%s)!", w, f["event"], f["game"])
+				}
+				if s := f["score"]; s != "" {
+					body += " Results: " + s + "."
+				}
+				return "Live event results", body
+			},
+		},
+	},
 	CatCourse: {"featured": {
 		required: []string{"course", "creator"},
 		render: func(f Facts) (string, string) {
