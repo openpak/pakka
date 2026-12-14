@@ -1,6 +1,6 @@
 # Multi-stage, cross-compiled: the build stage runs on the runner's native arch and Go
 # emits the target arch, so linux/arm64 builds need no QEMU.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
 ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -9,7 +9,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/app .
 
 # Fetch and verify the target-arch musl build of Antigravity CLI (agy).
-FROM --platform=$BUILDPLATFORM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS agy
+FROM --platform=$BUILDPLATFORM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS agy
 ARG TARGETARCH
 RUN apk add --no-cache ca-certificates curl tar
 RUN set -eu; \
@@ -28,7 +28,7 @@ RUN set -eu; \
     mv /staging/antigravity /out/agy; \
     chmod 0755 /out/agy
 
-FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 LABEL org.opencontainers.image.source=https://github.com/openpak/pakka
 RUN apk add --no-cache ca-certificates tzdata libgcc libstdc++ \
  && adduser -D -u 65532 -h /app app
