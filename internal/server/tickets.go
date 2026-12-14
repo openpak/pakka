@@ -49,3 +49,25 @@ func (s *Server) createTicketEvent(w http.ResponseWriter, r *http.Request) {
 		"discord_thread_id": threadID,
 	})
 }
+
+func (s *Server) assistTicket(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if s.ticketsIngestKey == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.ticketsIngestKey)) != 1 {
+		writeError(w, 401, "unauthorized")
+		return
+	}
+	var cmd struct {
+		ID            int64
+		Actor, Action string
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&cmd) != nil || cmd.ID < 1 || cmd.Actor == "" || (cmd.Action != "draft" && cmd.Action != "t3") {
+		writeError(w, 400, "invalid request")
+		return
+	}
+	result, ok := s.tickets.AssistTicket(r.Context(), cmd.ID, cmd.Actor, cmd.Action)
+	if !ok {
+		writeError(w, 502, "ticket assistance unavailable")
+		return
+	}
+	writeJSON(w, 200, map[string]string{"result": result})
+}

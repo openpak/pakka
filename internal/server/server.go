@@ -117,6 +117,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/community/calendar", s.communityCalendar)
 	mux.HandleFunc("POST /v1/moderation/community", s.assessCommunity)
 	mux.HandleFunc("POST /v1/tickets/events", s.createTicketEvent)
+	mux.HandleFunc("POST /v1/tickets/assist", s.assistTicket)
 	s.registerPublisher(mux)
 	s.registerSplatfest(mux)
 	s.registerEvents(mux)

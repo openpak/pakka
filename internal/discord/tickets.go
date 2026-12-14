@@ -1499,3 +1499,37 @@ func truncateRunes(s string, max int) string {
 	}
 	return string(runes[:max-1]) + "…"
 }
+
+// AssistTicket uses the existing triage pipeline without publishing a draft to Discord.
+func (tb *TicketBridge) AssistTicket(ctx context.Context, id int64, actor, action string) (string, bool) {
+	if tb == nil || tb.triage == nil || tb.store == nil {
+		return "", false
+	}
+	res, err := tb.store.Get(ctx, id)
+	if err != nil {
+		return "", false
+	}
+	t := res.Ticket
+	if t.ID != id {
+		return "", false
+	}
+	var parts []string
+	for _, m := range res.Messages {
+		if m != nil && !m.Internal && m.Body != "" {
+			parts = append(parts, m.Body)
+		}
+	}
+	in := TicketTriageInput{TicketID: id, Subject: t.Subject, Category: t.Category, Source: "app", Body: strings.Join(parts, "\n---\n"), ThreadID: t.DiscordThreadID, AdminURL: fmt.Sprintf("%s/admin/tickets/%d", tb.publicURL, id)}
+	switch action {
+	case "draft":
+		out, err := tb.triage.evaluateTicket(ctx, in)
+		if err == nil && strings.TrimSpace(out.SuggestedReply) != "" {
+			return strings.TrimSpace(out.SuggestedReply), true
+		}
+	case "t3":
+		if _, ok := tb.triage.triggerTicketT3(ctx, in, actor, ""); ok {
+			return "T3 Code thread opened", true
+		}
+	}
+	return "", false
+}

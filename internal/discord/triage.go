@@ -1209,8 +1209,13 @@ func (t *TriageMonitor) ProcessTicket(ctx context.Context, in TicketTriageInput)
 // TriggerManualTicketT3 opens a T3 Code investigation thread immediately for a
 // ticket when staff runs `!t3 [note]` inside its #tickets forum thread.
 func (t *TriageMonitor) TriggerManualTicketT3(ctx context.Context, in TicketTriageInput, actorID, note string) string {
+	msg, _ := t.triggerTicketT3(ctx, in, actorID, note)
+	return msg
+}
+
+func (t *TriageMonitor) triggerTicketT3(ctx context.Context, in TicketTriageInput, actorID, note string) (string, bool) {
 	if t == nil || t.t3 == nil {
-		return "T3 Code webhook is not configured (`PAKKA_T3_WEBHOOK_URL`)."
+		return "T3 Code webhook is not configured (`PAKKA_T3_WEBHOOK_URL`).", false
 	}
 	summary := strings.TrimSpace(note)
 	if summary == "" {
@@ -1224,14 +1229,14 @@ func (t *TriageMonitor) TriggerManualTicketT3(ctx context.Context, in TicketTria
 	})
 	if err := t.t3.OpenThread(ctx, rep, actorID); err != nil {
 		t.log.Warn("manual ticket T3 trigger failed", "ticket", in.TicketID, "actor", actorID, "err", err)
-		return fmt.Sprintf("Failed to open T3 thread for ticket #%d: %v", in.TicketID, err)
+		return fmt.Sprintf("Failed to open T3 thread for ticket #%d: %v", in.TicketID, err), false
 	}
 	rep.Status = "opened"
 	rep.ActedBy = actorID
 	rep.ActedAt = time.Now().UTC()
 	t.saveBug(rep)
 	t.log.Info("manual ticket T3 thread opened", "ticket", in.TicketID, "report_id", rep.ID, "actor", actorID)
-	return fmt.Sprintf("Opened a new T3 Code thread for **ticket #%d** (`%s`).", in.TicketID, rep.ID)
+	return fmt.Sprintf("Opened a new T3 Code thread for **ticket #%d** (`%s`).", in.TicketID, rep.ID), true
 }
 
 func (t *TriageMonitor) evaluateTicket(ctx context.Context, in TicketTriageInput) (TicketTriageOutcome, error) {
