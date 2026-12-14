@@ -937,3 +937,123 @@ func TestBotRoutesDirectReplyToPakkaInHelpToTriage(t *testing.T) {
 		t.Fatalf("expected ReplyToBot hint in prompt and human reply ignored, got %v", model.prompts)
 	}
 }
+
+type blockingTriageModel struct {
+	started chan struct{}
+	release chan struct{}
+	reply   agy.Message
+}
+
+func (b *blockingTriageModel) Complete(ctx context.Context, _ []agy.Message, _ []agy.Tool) (agy.Message, error) {
+	select {
+	case b.started <- struct{}{}:
+	default:
+	}
+	select {
+	case <-b.release:
+		return b.reply, nil
+	case <-ctx.Done():
+		return agy.Message{}, ctx.Err()
+	}
+}
+
+func TestTriageRunDrainsInFlightOnShutdown(t *testing.T) {
+	model := &blockingTriageModel{
+		started: make(chan struct{}, 1),
+		release: make(chan struct{}),
+		reply:   agy.Message{Role: agy.RoleAssistant, Content: `{"action":"valid_help","valid":true,"reply":"Ejecuta Network Diagnostics con X en Switch Patcher.","staff_summary":"","reason":"splatoon 3 help"}`},
+	}
+	rep := &fakeTriageReplier{}
+	tm := NewTriageMonitor(TriageOptions{
+		Model:        model,
+		HelpChannel:  "ayuda-es=es",
+		Replier:      rep,
+		DrainTimeout: 2 * time.Second,
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	runDone := make(chan struct{})
+	go func() {
+		defer close(runDone)
+		tm.Run(ctx)
+	}()
+
+	if !tm.Submit(Incoming{
+		AuthorID:  "u90",
+		GuildID:   "g1",
+		ChannelID: "ayuda-es",
+		MessageID: "m900",
+		Content:   "En Splatoon 3 al entrar al vestibulo sale el error 2321-4992",
+	}) {
+		t.Fatal("expected message to be queued")
+	}
+
+	// Wait until the worker has entered the model call, then cancel Run's ctx
+	// (simulating SIGTERM mid-evaluation).
+	select {
+	case <-model.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for triage model call to start")
+	}
+	cancel()
+
+	// Give Run a moment to notice shutdown, then let the in-flight model call finish.
+	time.Sleep(30 * time.Millisecond)
+	close(model.release)
+
+	select {
+	case <-runDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for TriageMonitor.Run to drain")
+	}
+
+	rep.mu.Lock()
+	defer rep.mu.Unlock()
+	if len(rep.replies) != 1 || !strings.Contains(rep.replies[0].content, "Network Diagnostics") {
+		t.Fatalf("expected in-flight evaluation to finish and post reply during drain, got %+v", rep.replies)
+	}
+}
+
+func TestTriageRunDrainTimeoutCancelsHungEvaluation(t *testing.T) {
+	model := &blockingTriageModel{
+		started: make(chan struct{}, 1),
+		release: make(chan struct{}), // never closed
+	}
+	rep := &fakeTriageReplier{}
+	tm := NewTriageMonitor(TriageOptions{
+		Model:        model,
+		HelpChannel:  "ayuda-es=es",
+		Replier:      rep,
+		DrainTimeout: 50 * time.Millisecond,
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	runDone := make(chan struct{})
+	go func() {
+		defer close(runDone)
+		tm.Run(ctx)
+	}()
+
+	if !tm.Submit(Incoming{
+		AuthorID:  "u91",
+		GuildID:   "g1",
+		ChannelID: "ayuda-es",
+		MessageID: "m901",
+		Content:   "Necesito ayuda con OpenPak Switch Patcher",
+	}) {
+		t.Fatal("expected message to be queued")
+	}
+
+	select {
+	case <-model.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for triage model call to start")
+	}
+	cancel()
+
+	select {
+	case <-runDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected DrainTimeout to cancel hung evaluation and return promptly")
+	}
+}

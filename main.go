@@ -132,7 +132,7 @@ func run() error {
 	chatSvc := startChat(ctx, cfg, investigator, decisionClient, model, st, log)
 	modSvc := startModeration(ctx, cfg, bot, chatSvc, monitorClient, decisionClient, st, log)
 	ticketBridge := startTickets(cfg, bot, log)
-	startTriage(ctx, cfg, bot, ticketBridge, runner, decisionClient, st, log)
+	triageDone := startTriage(ctx, cfg, bot, ticketBridge, runner, decisionClient, st, log)
 	fp, err := fairplay.New(st)
 	if err != nil {
 		return err
@@ -186,7 +186,12 @@ func run() error {
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		log.Info("pakka shutting down")
-		return srv.Shutdown(shutdown)
+		err := srv.Shutdown(shutdown)
+		if triageDone != nil {
+			log.Info("draining in-flight triage evaluations")
+			<-triageDone
+		}
+		return err
 	case err := <-errCh:
 		return err
 	}
@@ -569,14 +574,14 @@ func startTickets(cfg config.Config, b *discord.Bot, log *slog.Logger) *discord.
 // startTriage monitors #help, #bug-reports, and newly opened support tickets
 // using the Neon decision/triage model, validating each post against docs and
 // live service status and offering one-click T3 Code threads for verified bugs.
-func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, tb *discord.TicketBridge, runner *diagnostics.Runner, decisionClient *agy.Client, st *store.Store, log *slog.Logger) {
+func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, tb *discord.TicketBridge, runner *diagnostics.Runner, decisionClient *agy.Client, st *store.Store, log *slog.Logger) <-chan struct{} {
 	if b == nil || !cfg.DiscordGateway || !cfg.DiscordTriageEnabled || decisionClient == nil {
 		log.Info("support triage monitor disabled: needs discord gateway, agy CLI, PAKKA_DISCORD_TRIAGE, and help/bug channels")
-		return
+		return nil
 	}
 	if cfg.SupportSetupChannel == "" && len(cfg.SupportHelpChannels) == 0 && cfg.SupportBugChannel == "" && tb == nil {
 		log.Info("support triage monitor disabled: no help, bug-reports, or tickets configured")
-		return
+		return nil
 	}
 	triageClient := decisionClient.WithModel(cfg.AgyTriageModel, cfg.AgyTriageEffort)
 	ccfg := chat.LoadConfig("")
@@ -600,13 +605,17 @@ func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, tb *dis
 		Log:            log,
 	})
 	if tm == nil {
-		return
+		return nil
 	}
 	b.SetTriage(tm)
 	if tb != nil {
 		tb.SetTriage(tm)
 	}
-	go tm.Run(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tm.Run(ctx)
+	}()
 	log.Info("support triage monitor started",
 		"model", triageClient.ModelName(),
 		"help_channels", tm.HelpChannelIDs(),
@@ -615,6 +624,7 @@ func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, tb *dis
 		"tickets", tb != nil,
 		"t3_webhook", t3Trigger != nil,
 		"cooldown", cfg.TriageCooldown.String())
+	return done
 }
 
 func envTrue(key string) bool {

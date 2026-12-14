@@ -32,6 +32,7 @@ const (
 	needsInfoTriageCooldown = 15 * time.Second
 	defaultTriageQueue      = 64
 	defaultTriageWorkers    = 2
+	defaultTriageDrain      = 45 * time.Second
 	triageMinChars          = 6
 	triageBugStoreDoc       = "triage-bugs"
 	triageMaxStoredBugs     = 200
@@ -285,6 +286,7 @@ type TriageOptions struct {
 	T3             T3Trigger
 	Store          *store.Store
 	Cooldown       time.Duration
+	DrainTimeout   time.Duration
 	Steps          int
 	Log            *slog.Logger
 }
@@ -310,6 +312,7 @@ type TriageMonitor struct {
 	t3            T3Trigger
 	store         *store.Store
 	cooldown      time.Duration
+	drainTimeout  time.Duration
 	steps         int
 	log           *slog.Logger
 
@@ -376,6 +379,9 @@ func NewTriageMonitor(opts TriageOptions) *TriageMonitor {
 	if opts.Cooldown <= 0 {
 		opts.Cooldown = defaultTriageCooldown
 	}
+	if opts.DrainTimeout <= 0 {
+		opts.DrainTimeout = defaultTriageDrain
+	}
 	if opts.Steps <= 0 {
 		opts.Steps = defaultTriageSteps
 	}
@@ -402,6 +408,7 @@ func NewTriageMonitor(opts TriageOptions) *TriageMonitor {
 		t3:            opts.T3,
 		store:         opts.Store,
 		cooldown:      opts.Cooldown,
+		drainTimeout:  opts.DrainTimeout,
 		steps:         opts.Steps,
 		log:           opts.Log,
 		history:       map[string][]triageHistoryItem{},
@@ -448,29 +455,56 @@ func (t *TriageMonitor) HelpChannelIDs() []string {
 	return append([]string(nil), t.helpOrder...)
 }
 
-// Run starts background triage workers until ctx is canceled.
+// Run starts background triage workers until ctx is canceled. On shutdown,
+// workers stop dequeuing new items and are given up to drainTimeout to finish
+// any in-flight evaluations before canceling their context.
 func (t *TriageMonitor) Run(ctx context.Context) {
 	if t == nil {
 		return
 	}
+	workCtx, cancelWork := context.WithCancel(context.Background())
+	defer cancelWork()
+
 	for range defaultTriageWorkers {
 		t.wg.Add(1)
 		go func() {
 			defer t.wg.Done()
 			for {
+				if ctx.Err() != nil {
+					return
+				}
 				select {
 				case <-ctx.Done():
 					return
 				case in := <-t.queue:
-					t.Process(ctx, in)
+					t.Process(workCtx, in)
 				case tk := <-t.ticketQueue:
-					t.ProcessTicket(ctx, tk)
+					t.ProcessTicket(workCtx, tk)
 				}
 			}
 		}()
 	}
 	<-ctx.Done()
-	t.wg.Wait()
+
+	done := make(chan struct{})
+	go func() {
+		t.wg.Wait()
+		close(done)
+	}()
+
+	drain := t.drainTimeout
+	if drain <= 0 {
+		drain = defaultTriageDrain
+	}
+	timer := time.NewTimer(drain)
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
+		t.log.Warn("triage shutdown drain timed out; canceling in-flight evaluations", "timeout", drain.String())
+		cancelWork()
+		<-done
+	}
 }
 
 func shouldTriageContent(in Incoming) bool {

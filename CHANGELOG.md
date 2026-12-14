@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.1 - 2026-12-14
+
+- Gracefully drain in-flight `#help`/`#ajuda`/`#ayuda`/`#bug-reports`/`#tickets` Neon triage evaluations during shutdown (up to 45s) instead of immediately canceling active `agy` calls on `SIGTERM`, preventing dropped replies across service restarts.
+
 ## 0.21.0 - 2026-12-14
 
 - Full Splatoon 2 BCAT scheduling and Splatfest OpenPak Rewards orchestration (`openpak/prds#274`):
