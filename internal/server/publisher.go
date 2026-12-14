@@ -118,7 +118,7 @@ func (s *Server) pubStatus(w http.ResponseWriter, _ *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"killed": s.publisher.Killed(), "configured": cfg.Enabled(), "categories_on": on,
-		"auto_categories": []string{publisher.CatNewsMirror, publisher.CatSplatfest, publisher.CatTournament, publisher.CatCourse},
+		"auto_categories": []string{publisher.CatNewsMirror, publisher.CatSplatfest, publisher.CatLiveEvent, publisher.CatTournament, publisher.CatCourse},
 		"queue":           s.publisher.Queue().Counts(), "tools": publisher.Registry(),
 	})
 }

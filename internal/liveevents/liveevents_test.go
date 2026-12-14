@@ -3,6 +3,7 @@ package liveevents
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,13 +19,19 @@ import (
 )
 
 type fakeOpenVerse struct {
-	mu    sync.Mutex
-	posts []publisher.PostRequest
+	mu           sync.Mutex
+	posts        []publisher.PostRequest
+	missing      map[string]bool
+	failPostOnce bool
 }
 
 func (f *fakeOpenVerse) Post(_ context.Context, p publisher.PostRequest) (publisher.PostResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.failPostOnce {
+		f.failPostOnce = false
+		return publisher.PostResult{}, errors.New("transient post failure")
+	}
 	f.posts = append(f.posts, p)
 	return publisher.PostResult{ID: "post-" + string(rune('0'+len(f.posts))), Created: true}, nil
 }
@@ -37,6 +44,12 @@ func (f *fakeOpenVerse) FindCommunity(_ context.Context, ref publisher.Community
 	name := ref.Name
 	if name == "" {
 		name = "community"
+	}
+	f.mu.Lock()
+	miss := f.missing[name]
+	f.mu.Unlock()
+	if miss {
+		return publisher.CommunityResult{}, false, nil
 	}
 	return publisher.CommunityResult{ID: "comm-" + strings.ToLower(strings.ReplaceAll(name, " ", "-")), Name: name}, true, nil
 }
@@ -541,5 +554,49 @@ func TestRewardsPreviewAndGrant(t *testing.T) {
 
 	if len(h.rewardGrants) != 1 || len(h.rewardGrants[0].Identities) != 1 || h.rewardGrants[0].Identities[0].Subject != "sub-red-1" {
 		t.Fatalf("unexpected reward grant calls: %+v", h.rewardGrants)
+	}
+}
+
+func TestPollOnceFallbackToAnnouncementsAndRetryOnFailure(t *testing.T) {
+	base := time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC)
+	svc, _, ov, h := newHarness(t, base)
+	ctx := context.Background()
+
+	// Baseline pass.
+	sum, err := svc.PollOnce(ctx, base)
+	if err != nil || !sum.Baselined {
+		t.Fatalf("baseline: %+v err=%v", sum, err)
+	}
+
+	// Simulate missing "Splatoon 3" OpenVerse community and a transient Post failure on first attempt.
+	ov.mu.Lock()
+	ov.missing = map[string]bool{"Splatoon 3": true}
+	ov.failPostOnce = true
+	ov.mu.Unlock()
+	h.mu.Lock()
+	h.s3Phase = "live"
+	h.armsPhase = "ended" // isolate single transition on S3 Big Run
+	h.mu.Unlock()
+	// Remove other transitions by letting ARMS/MK8 finish cleanly first or just verify S3 Big Run retries!
+	// First poll fails once on S3 Big Run and keeps s3_big_run:br-1 out of seen as "live".
+	t2 := base.Add(time.Minute)
+	sum1, err := svc.PollOnce(ctx, t2)
+	if err != nil || len(sum1.Errors) != 1 {
+		t.Fatalf("expected 1 transient post error, got %+v err=%v", sum1, err)
+	}
+
+	// Second poll retries S3 Big Run cleanly and falls back to "Announcements".
+	sum2, err := svc.PollOnce(ctx, t2.Add(time.Minute))
+	if err != nil || len(sum2.Errors) != 0 || sum2.Posted != 1 {
+		t.Fatalf("expected 1 retry post with 0 errors, got %+v err=%v", sum2, err)
+	}
+	foundAnnouncements := false
+	for _, p := range ov.posts {
+		if strings.Contains(p.Body, "Wahoo Big Run") && p.Community.Name == "Announcements" {
+			foundAnnouncements = true
+		}
+	}
+	if !foundAnnouncements {
+		t.Fatalf("expected fallback to Announcements community, got posts: %+v", ov.posts)
 	}
 }

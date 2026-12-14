@@ -350,6 +350,7 @@ func normalizeWatchPhase(raw string) string {
 type pendingAnnouncement struct {
 	key      string
 	kind     string
+	phase    string
 	template string
 	facts    publisher.Facts
 }
@@ -393,28 +394,34 @@ func (s *Service) PollOnce(ctx context.Context, now time.Time) (PollSummary, err
 			}
 			key := kind + ":" + ev.ID
 			prev := seen[key]
-			seen[key] = phase
 			if baselining {
+				seen[key] = phase
 				continue
 			}
 			tpl := transitionTemplate(prev, phase)
 			if tpl == "" {
+				seen[key] = phase
 				continue
 			}
 			facts := buildEventFacts(meta, ev, tpl)
 			queue = append(queue, pendingAnnouncement{
 				key:      key,
 				kind:     kind,
+				phase:    phase,
 				template: tpl,
 				facts:    facts,
 			})
 		}
 	}
 
-	if s.pub != nil && len(queue) > 0 {
+	if len(queue) > 0 {
 		for _, item := range queue {
+			if s.pub == nil {
+				seen[item.key] = item.phase
+				continue
+			}
 			meta, _ := MetaFor(item.kind)
-			comm := s.pub.ResolveCommunity(ctx, publisher.CommunityRef{}, meta.CommunityFallback)
+			comm := s.pub.ResolveCommunity(ctx, publisher.CommunityRef{Name: meta.CommunityFallback}, "Announcements")
 			act := publisher.Action{
 				Tool:      publisher.ToolPost,
 				Category:  meta.Category,
@@ -432,6 +439,7 @@ func (s *Service) PollOnce(ctx context.Context, now time.Time) (PollSummary, err
 				}
 				continue
 			}
+			seen[item.key] = item.phase
 			if out.Mode == "published" && out.Result != nil && out.Result.Status == "published" {
 				summary.Posted++
 			}

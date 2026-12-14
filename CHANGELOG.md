@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.2 - 2026-12-14
+
+- Fall back to OpenVerse `"Announcements"` in `internal/liveevents` when a game's named community does not exist, and only advance `seen` phase state after a transition announcement publishes so failed posts retry on the next poll.
+- Include `live_event` in `GET /v1/publisher/status` `auto_categories`.
+
 ## v0.23.1 — 2026-12-14
 
 - Handle termination during service restarts. HTTP shutdown and the wait for triage work share the same six-second deadline.
