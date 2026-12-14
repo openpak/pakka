@@ -202,7 +202,7 @@ set -eu
 test "$TMPDIR" = "$HOME"
 test "$XDG_CACHE_HOME" = "$HOME/cache"
 test "$XDG_CONFIG_HOME" = "$HOME/config"
-test -L "$HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified"
+test -f "$HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified"
 test ! -e "$HOME/.gemini/antigravity-cli/cli.log"
 echo private > "$HOME/.gemini/antigravity-cli/cli.log"
 echo ok > ` + quoteSH(marker) + "\n"
@@ -245,7 +245,7 @@ func TestLoginRefreshSurvivesNewClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := filepath.Join(dir, "antigravity-oauth-token-unified")
-	if err := os.WriteFile(token, []byte("expired"), 0600); err != nil {
+	if err := os.WriteFile(token, []byte(expiredLogin), 0600); err != nil {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(parent, "fake-agy")
@@ -253,8 +253,8 @@ func TestLoginRefreshSurvivesNewClient(t *testing.T) {
 set -eu
 file="$HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified"
 case "$(cat "$file")" in
- expired) printf renewed > "$file"; result=refresh;;
- renewed) result=reuse;;
+ *expired*) printf '%s' '` + renewedLogin + `' > "$file.new"; mv "$file.new" "$file"; result=refresh;;
+ *renewed*) result=reuse;;
  *) exit 1;;
 esac
 printf '{"event":"result","result":{"status":"SUCCESS","response":"%s"}}\n' "$result"
@@ -267,5 +267,34 @@ printf '{"event":"result","result":{"status":"SUCCESS","response":"%s"}}\n' "$re
 		if err != nil || got.Content != want {
 			t.Fatalf("%v %v", got, err)
 		}
+	}
+}
+
+const expiredLogin = `{"token":{"access_token":"expired","refresh_token":"fake","expiry":"2000-01-01T00:00:00Z"},"id_token_email":"user@example.org"}`
+const renewedLogin = `{"token":{"access_token":"renewed","refresh_token":"fake","expiry":"2099-01-01T00:00:00Z"},"id_token_email":"user@example.org"}`
+
+func TestRefreshDoesNotReplaceNewLogin(t *testing.T) {
+	dir := t.TempDir()
+	l := loginSnapshot{source: filepath.Join(dir, "login"), local: filepath.Join(dir, "session"), original: []byte(expiredLogin)}
+	write := func(path, data string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(l.source, expiredLogin)
+	for _, bad := range []string{"broken", strings.Replace(renewedLogin, "user@", "other@", 1), strings.Replace(renewedLogin, "2099", "1999", 1)} {
+		write(l.local, bad)
+		if l.persist() == nil {
+			t.Error("accepted invalid token")
+		}
+	}
+	write(l.source, "new login")
+	write(l.local, renewedLogin)
+	if err := l.persist(); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(l.source); err != nil || string(data) != "new login" {
+		t.Fatal("overwrote newer login")
 	}
 }

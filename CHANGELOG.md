@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.2 - 2026-12-14
+
+- Persist renewed OAuth credentials when the CLI replaces the token file in its temporary home.
+- Keep a changed login intact when concurrent calls finish out of order.
+
 ## 0.22.1 - 2026-12-14
 
 - Limit staff commands to authorized guilds and protect alert controls and public status posts.

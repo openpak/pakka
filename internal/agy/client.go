@@ -311,7 +311,7 @@ func (c *Client) invoke(ctx context.Context, prompt string, schema any) (result 
 		cmd.Dir = c.opts.WorkDir
 	}
 	// A nil Env would inherit database, Discord and service credentials.
-	home, err := sessionHome(c.opts.GeminiAPIKey == "" && os.Getenv("AGY_ADC_AUTH") != "true")
+	home, login, err := sessionHome(c.opts.GeminiAPIKey == "" && os.Getenv("AGY_ADC_AUTH") != "true")
 	if err != nil {
 		return zero, err
 	}
@@ -369,6 +369,9 @@ func (c *Client) invoke(ctx context.Context, prompt string, schema any) (result 
 	}
 	if !found {
 		return zero, fmt.Errorf("agy: no result event in stream output")
+	}
+	if err := login.persist(); err != nil {
+		return zero, errors.New("agy: could not persist OAuth renewal")
 	}
 	return res, nil
 }

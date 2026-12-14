@@ -73,8 +73,12 @@ root, and Pakka creates each invocation directory with mode 0700. This
 works with Podman versions that reject tmpfs uid and gid options.
 
 For OAuth, mount a dedicated login directory at `/app/.gemini`. The client
-links only the unified OAuth token, its session file and the installation ID
-from `antigravity-cli/` when available. API key and ADC mode skip these links.
+copies the unified OAuth token to the private session with mode 0600 and
+links the session lock and installation ID. After a successful call, Pakka
+checks the account and expiration time before atomically saving a renewed
+token to the login directory. A concurrent change to the stored login takes
+precedence. Use one Pakka process per writable login directory. API key and
+ADC modes skip OAuth setup.
 Provide an explicit ADC credential path with `GOOGLE_APPLICATION_CREDENTIALS`
 when using a credentials file.
 
