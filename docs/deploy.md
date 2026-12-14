@@ -47,8 +47,12 @@ data. Size it for peak concurrent requests. Example Quadlet setting:
 
 ```ini
 [Container]
-Tmpfs=/app/agy-sessions:rw,noexec,nosuid,nodev,size=512m,uid=65532,gid=65532,mode=0700
+Tmpfs=/app/agy-sessions:rw,noexec,nosuid,nodev,size=512m,mode=1777
 ```
+
+The mount is private to the container. The sticky bit protects the shared
+root, and Pakka creates each invocation directory with mode 0700. This
+works with Podman versions that reject tmpfs uid and gid options.
 
 For OAuth, mount a dedicated login directory at `/app/.gemini`. The client
 links only the unified OAuth token, its session file and the installation ID
