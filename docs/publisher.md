@@ -73,3 +73,17 @@ All need `X-Admin-Key`; with no admin key set they answer 404. `X-Approver` name
 - The Discord approval commands need the process that holds the queue to have the Discord gateway. In prod the publisher runs on the REST-only instance, so approvals go through the admin API there.
 - Splatoon 1, Splatoon 2, and Splatoon 3 Splatfest lifecycle notices (`announced`, `started`, `halftime`, `result`) are emitted by Pakka's Splatfest watcher (`internal/splatfest`); S1/S2 result posts skip cleanly with a staff alert if no matches or leader are recorded. Live-event lifecycle notices (`announced`, `started`, `result`) for Splatoon 3 events, Mario Kart 8 / 8 Deluxe Weekend Cups, ARMS Party Crash, Pokémon SV Tera Raids, and Tetris 99 Maximus Cups are emitted by `internal/liveevents`. Custom course posts still wait for game servers to call `POST /v1/publisher/events`.
 - Splatoon 3 scheduling sets metadata, optional phase decryption keys, and team entry/results on NPLN; Splatoon 2 schedules update native BCAT (`bcatserve`) and track matches via `switch-nex`.
+
+### Community Updates
+
+With the existing OpenVerse publisher and admin API enabled, add
+`announcement` to PAKKA_PUBLISH_CATEGORIES, set PAKKA_COMMUNITY_URL
+to the internal chat origin and match PAKKA_COMMUNITY_PUBLISH_KEY to
+CHAT_COMMUNITY_PUBLISH_KEY. Use a separate secret from all read keys.
+
+A website administrator proposes a `community.publish` draft. A different
+administrator reviews the destination, publication key, revision, title and
+message before approving. Start at revision 1. Use the same key and the
+next revision for corrections. A lost response can be retried unchanged.
+The kill switch stops publication. Discord commands and model proposals
+cannot publish these drafts.

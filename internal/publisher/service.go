@@ -118,6 +118,7 @@ func (s *Service) Kill(by string) {
 }
 
 var toolScope = map[string]Scope{
+	ToolChat:            ScopeChatPublish,
 	ToolPost:            ScopeOpenVersePost,
 	ToolCommunity:       ScopeOpenVerseCommunity,
 	ToolNews:            ScopeNewsPublish,
@@ -144,6 +145,11 @@ func (s *Service) validate(a *Action) error {
 		return fmt.Errorf("%w: a templated action takes facts, not free text", ErrBadAction)
 	}
 	switch a.Tool {
+	case ToolChat:
+		if a.Category != CatAnnounce || !bulletinKey.MatchString(a.Bulletin) || a.Revision < 1 || a.Revision > 1000000 || strings.TrimSpace(a.Title) == "" || strings.TrimSpace(a.Body) == "" || len(a.Title) > 180 || len(a.Body) > 4000 || a.Template != "" || a.SendAsNews || a.Discuss || a.ImageURL != "" {
+			return ErrBadAction
+		}
+		a.EventID = fmt.Sprintf("community:%s:%d", a.Bulletin, a.Revision)
 	case ToolPost:
 		if a.Template == "" && strings.TrimSpace(a.Body) == "" {
 			return fmt.Errorf("%w: a post needs text or a template", ErrBadAction)
@@ -216,6 +222,14 @@ func (s *Service) deny(actor Actor, a Action, err error) error {
 // publish immediately (it is their own approval); everything else either
 // auto-publishes under the rule above or is queued.
 func (s *Service) Submit(ctx context.Context, actor Actor, a Action, now bool) (Outcome, error) {
+	if a.Tool == ToolChat {
+		if now || actor.Kind != KindStaff || !strings.HasPrefix(actor.Name, "staff:web:") || !actor.Scopes[ScopeChatPublish] {
+			return Outcome{}, s.deny(actor, a, ErrForbidden)
+		}
+		if s.cfg.ChatURL == "" || s.cfg.ChatKey == "" {
+			return Outcome{}, ErrNotConfigured
+		}
+	}
 	if err := s.validate(&a); err != nil {
 		return Outcome{}, s.deny(actor, a, err)
 	}
@@ -253,7 +267,7 @@ func (s *Service) Submit(ctx context.Context, actor Actor, a Action, now bool) (
 			return Outcome{}, err
 		}
 		_ = s.audit.Record(AuditEntry{Actor: actor.Name, Event: "queued", Tool: a.Tool, Category: a.Category, EventID: d.Action.EventID, DraftID: d.ID, Detail: d.Preview})
-		if s.Notify != nil {
+		if s.Notify != nil && a.Tool != ToolChat {
 			s.Notify(fmt.Sprintf("[Pakka - publisher] draft #%s waiting for approval (%s/%s): %s", d.ID, a.Tool, a.Category, truncRunes(d.Preview, 300)))
 		}
 		return Outcome{Mode: "queued", DraftID: d.ID}, nil
@@ -277,6 +291,9 @@ func (s *Service) ApproveEdited(ctx context.Context, reviewer Actor, id string, 
 		return Draft{}, ErrNoDraft
 	}
 	a := d.Action
+	if a.Tool == ToolChat && (reviewer.Kind != KindStaff || !strings.HasPrefix(reviewer.Name, "staff:web:") || reviewer.Name == d.CreatedBy) {
+		return Draft{}, s.deny(reviewer, a, ErrForbidden)
+	}
 	if !reviewer.Scopes[ScopeApprove] || !reviewer.Scopes[toolScope[a.Tool]] {
 		return Draft{}, s.deny(reviewer, a, ErrForbidden)
 	}
@@ -388,6 +405,8 @@ func refsString(m map[string]string) string {
 
 func (s *Service) execute(ctx context.Context, actor string, a Action) (Result, error) {
 	switch a.Tool {
+	case ToolChat:
+		return s.publishChat(ctx, a)
 	case ToolPost:
 		return s.execPost(ctx, a)
 	case ToolCommunity:
@@ -580,6 +599,8 @@ func (s *Service) execCommunity(ctx context.Context, a Action) (Result, error) {
 
 func (s *Service) preview(a Action) string {
 	switch a.Tool {
+	case ToolChat:
+		return fmt.Sprintf("Pakka Updates · %s · revision %d · %s\n%s", a.Bulletin, a.Revision, a.Title, a.Body)
 	case ToolPost:
 		text, err := postText(a)
 		if err != nil {

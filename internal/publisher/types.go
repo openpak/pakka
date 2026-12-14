@@ -20,6 +20,7 @@ type Scope string
 const (
 	ScopeOpenVersePost      Scope = "openverse:post"
 	ScopeOpenVerseCommunity Scope = "openverse:community"
+	ScopeChatPublish        Scope = "community:publish"
 	ScopeNewsPublish        Scope = "news:publish"
 	ScopeBossQueue          Scope = "boss:queue"
 	ScopeSplatfestPublish   Scope = "splatfest:publish"
@@ -67,11 +68,12 @@ func Model() Actor {
 // Staff is a person with the staff role (or the admin key).
 func Staff(name string) Actor {
 	return Actor{Name: "staff:" + name, Kind: KindStaff, Scopes: scopes(
-		ScopeOpenVersePost, ScopeOpenVerseCommunity, ScopeNewsPublish, ScopeBossQueue, ScopeSplatfestPublish, ScopeEventsPublish, ScopeRewardsGrant, ScopeDraft, ScopeApprove)}
+		ScopeOpenVersePost, ScopeOpenVerseCommunity, ScopeChatPublish, ScopeNewsPublish, ScopeBossQueue, ScopeSplatfestPublish, ScopeEventsPublish, ScopeRewardsGrant, ScopeDraft, ScopeApprove)}
 }
 
 // Tool names.
 const (
+	ToolChat            = "community.publish"
 	ToolPost            = "openverse.post"
 	ToolCommunity       = "openverse.community"
 	ToolNews            = "news.publish"
@@ -359,6 +361,8 @@ func (p *SplatfestPlan) Validate() error {
 
 // Action is one thing Pakka may do. It is also what the queue stores.
 type Action struct {
+	Bulletin string `json:"bulletin,omitempty"`
+	Revision int    `json:"revision,omitempty"`
 	Tool     string `json:"tool"`
 	Category string `json:"category"`
 	// EventID makes the action idempotent end to end. Empty = assigned.
@@ -391,14 +395,14 @@ type Action struct {
 
 // Known live-event kinds managed across owner services.
 const (
-	EventS3BigRun        = "s3_big_run"
-	EventS3EggstraWork   = "s3_eggstra_work"
-	EventS3Challenge     = "s3_challenge"
-	EventMK8Cup          = "mk8_cup"
-	EventMK8DCup         = "mk8d_cup"
-	EventArmsPartyCrash  = "arms_party_crash"
-	EventSVTeraRaid      = "sv_tera_raid"
-	EventT99MaximusCup   = "t99_maximus_cup"
+	EventS3BigRun       = "s3_big_run"
+	EventS3EggstraWork  = "s3_eggstra_work"
+	EventS3Challenge    = "s3_challenge"
+	EventMK8Cup         = "mk8_cup"
+	EventMK8DCup        = "mk8d_cup"
+	EventArmsPartyCrash = "arms_party_crash"
+	EventSVTeraRaid     = "sv_tera_raid"
+	EventT99MaximusCup  = "t99_maximus_cup"
 )
 
 // AllEventKinds returns all 8 live-event kinds in stable display order.

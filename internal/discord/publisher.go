@@ -42,9 +42,19 @@ func (b *Bot) cmdPublish(ctx context.Context, in Incoming, args []string) string
 	}
 	reviewer := publisher.Staff("discord:" + in.AuthorID)
 	q := b.publisher.Queue()
+	if len(args) > 1 {
+		if d, ok := q.Get(args[1]); ok && d.Action.Tool == publisher.ToolChat {
+			return "no such draft"
+		}
+	}
 	switch args[0] {
 	case "list":
-		drafts := q.List(publisher.StatusPending)
+		var drafts []publisher.Draft
+		for _, d := range q.List(publisher.StatusPending) {
+			if d.Action.Tool != publisher.ToolChat {
+				drafts = append(drafts, d)
+			}
+		}
 		if len(drafts) == 0 {
 			return "nothing is waiting for approval"
 		}

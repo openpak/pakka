@@ -20,6 +20,7 @@ type ToolSpec struct {
 // Registry lists the publisher tools and what each needs.
 func Registry() []ToolSpec {
 	return []ToolSpec{
+		{ToolChat, ScopeChatPublish, "Publish a reviewed Pakka update to native Community.", "approval"},
 		{ToolPost, ScopeOpenVersePost, "Post as the official Pakka account in an OpenVerse community or announcement, optionally with an image from our own assets and a Discuss link; may also go out as News.", "auto for templated news_mirror/splatfest/live_event/tournament/course; approval for free text"},
 		{ToolCommunity, ScopeOpenVerseCommunity, "Create an OpenVerse community.", "approval"},
 		{ToolNews, ScopeNewsPublish, "Publish a News article to the Switch News channels that fit.", "approval"},

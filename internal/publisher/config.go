@@ -9,6 +9,7 @@ import (
 
 // Config is the publisher's environment-only configuration.
 type Config struct {
+	ChatURL, ChatKey string
 	// Kill stops every publish (PAKKA_PUBLISH_KILL=1).
 	Kill bool
 	// Categories are the categories switched on (PAKKA_PUBLISH_CATEGORIES,
@@ -71,6 +72,7 @@ func LoadConfig(getenv func(string) string) Config {
 	kill, _ := strconv.ParseBool(strings.TrimSpace(getenv("PAKKA_PUBLISH_KILL")))
 	boss, _ := strconv.ParseBool(strings.TrimSpace(getenv("PAKKA_BOSS_KEYS")))
 	return Config{
+		ChatURL: strings.TrimRight(strings.TrimSpace(getenv("PAKKA_COMMUNITY_URL")), "/"), ChatKey: strings.TrimSpace(getenv("PAKKA_COMMUNITY_PUBLISH_KEY")),
 		Kill:            kill,
 		Categories:      cats,
 		OpenVerseURL:    strings.TrimRight(strings.TrimSpace(getenv("PAKKA_OPENVERSE_URL")), "/"),

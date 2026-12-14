@@ -367,3 +367,6 @@ original rate for staff review. Omitting the rate on an update preserves it.
 The optional [Community assessment endpoint](docs/data-use.md#community-screening)
 lets chat use Pakka's monitor and second reviewer independently of Discord.
 It does not publish to any channel or issue automatic penalties.
+
+The optional [Community publisher](docs/publisher.md#community-updates) sends
+reviewed bulletins to Pakka Updates from the website staff queue.
