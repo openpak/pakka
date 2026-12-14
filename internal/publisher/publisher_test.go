@@ -970,3 +970,64 @@ func TestRejectKeepsTheReasonInDraftAndAudit(t *testing.T) {
 		t.Fatalf("approved a rejected draft: %v", err)
 	}
 }
+
+type fakeSplatfestBackend struct {
+	calls int
+	last  SplatfestPlan
+	err   error
+}
+
+func (f *fakeSplatfestBackend) Publish(_ context.Context, p SplatfestPlan) (Result, error) {
+	f.calls++
+	f.last = p
+	if f.err != nil {
+		return Result{}, f.err
+	}
+	return Result{Status: "published", Refs: map[string]string{"game": p.Game, "fest": p.ID}}, nil
+}
+
+func TestSplatfestPublishToolApprovalIdempotencyAndModelDraft(t *testing.T) {
+	s, _, _ := newSvc(t, CatSplatfest)
+	fb := &fakeSplatfestBackend{}
+	s.SetSplatfest(fb)
+	ctx := context.Background()
+
+	// Lifecycle templates render valid factual text.
+	for name, facts := range map[string]Facts{
+		"announced": {"game": "Splatoon", "event": "Dawn vs Dusk", "teams": "Dawn vs Dusk", "start": "2030-01-05 10:00 UTC"},
+		"started":   {"game": "Splatoon 3", "event": "JUEA-00201", "teams": "alpha vs bravo vs charlie"},
+		"halftime":  {"game": "Splatoon 3", "event": "JUEA-00201", "leader": "alpha", "score": "51%"},
+	} {
+		if _, body, err := RenderTemplate(CatSplatfest, name, facts); err != nil || body == "" {
+			t.Fatalf("template %s: body=%q err=%v", name, body, err)
+		}
+	}
+
+	// Model tool only queues a draft and validates S1/S3 plans.
+	out := s.ExecModelTool(ctx, "propose_splatfest", `{"game":"s1","id":"2101","teams":["Dawn","Dusk"],"stages":[1,7,8],"announce":"2030-01-01T10:00:00Z","start":"2030-01-05T10:00:00Z","end":"2030-01-06T10:00:00Z","result":"2030-01-06T11:00:00Z"}`)
+	if !strings.Contains(out, `"queued"`) || fb.calls != 0 {
+		t.Fatalf("model tool: %s calls=%d", out, fb.calls)
+	}
+	if bad := s.ExecModelTool(ctx, "propose_splatfest", `{"game":"s2","id":"1","teams":["A","B"],"announce":"2030-01-01T00:00:00Z","start":"2030-01-02T00:00:00Z","end":"2030-01-03T00:00:00Z"}`); !strings.Contains(bad, "error") {
+		t.Fatalf("s2 must be refused: %s", bad)
+	}
+
+	drafts := s.Queue().List(StatusPending)
+	if len(drafts) != 1 || drafts[0].Action.Tool != ToolSplatfest {
+		t.Fatalf("drafts: %+v", drafts)
+	}
+	// Editing a splatfest publish draft in place is refused.
+	if _, err := s.Queue().Edit(drafts[0].ID, "rev", Edit{Body: "x"}, s.preview); !errors.Is(err, ErrBadAction) {
+		t.Fatalf("expected edit refusal, got %v", err)
+	}
+	// Approving runs backend once.
+	d, err := s.Approve(ctx, Staff("alice"), drafts[0].ID)
+	if err != nil || d.Status != StatusPublished || fb.calls != 1 {
+		t.Fatalf("approve: %+v err=%v calls=%d", d, err, fb.calls)
+	}
+	// Re-submitting the same event_id returns exists without calling backend again.
+	res, err := s.execSplatfest(ctx, drafts[0].Action)
+	if err != nil || res.Status != "exists" || fb.calls != 1 {
+		t.Fatalf("idempotent re-exec: %+v err=%v calls=%d", res, err, fb.calls)
+	}
+}

@@ -24,6 +24,7 @@ func Registry() []ToolSpec {
 		{ToolCommunity, ScopeOpenVerseCommunity, "Create an OpenVerse community.", "approval"},
 		{ToolNews, ScopeNewsPublish, "Publish a News article to the Switch News channels that fit.", "approval"},
 		{ToolBoss, ScopeBossQueue, "Queue a Wii U/3DS BOSS notification (blocked until BOSS keys are provisioned).", "approval"},
+		{ToolSplatfest, ScopeSplatfestPublish, "Publish a scheduled Splatfest to the game's backend (Splatoon 1 BOSS or Splatoon 3 NPLN).", "approval"},
 	}
 }
 
@@ -34,6 +35,12 @@ func ModelTools() []agy.Tool {
 		return map[string]any{"type": "object", "properties": props, "required": required}
 	}
 	str := func(d string) map[string]any { return map[string]any{"type": "string", "description": d} }
+	strArr := func(d string) map[string]any {
+		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": d}
+	}
+	intArr := func(d string) map[string]any {
+		return map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": d}
+	}
 	return []agy.Tool{
 		{Type: "function", Function: agy.FunctionDef{
 			Name:        "propose_post",
@@ -54,6 +61,26 @@ func ModelTools() []agy.Tool {
 			Name:        "propose_news",
 			Description: "Draft a News article for the Switch News channels. A staff member must approve it.",
 			Parameters:  obj(map[string]any{"title": str("title, at most 100 characters"), "text": str("one paragraph")}, "title", "text"),
+		}},
+		{Type: "function", Function: agy.FunctionDef{
+			Name:        "propose_splatfest",
+			Description: "Draft a Splatoon 1 (s1) or Splatoon 3 (s3) Splatfest schedule/pack publish for staff approval. Nothing is published until staff approve it.",
+			Parameters: obj(map[string]any{
+				"game":               str("s1 or s3"),
+				"id":                 str("festival ID (positive integer string for s1, e.g. 2101; string id for s3, e.g. JUEA-00201)"),
+				"title":              str("optional human display title"),
+				"teams":              strArr("2 team names <=12 chars for s1, or 2-3 team IDs for s3"),
+				"stages":             intArr("for s1: 3 distinct stage IDs in 0..15"),
+				"regions":            strArr("for s3: optional regions (e.g. us, eu, jp, ap)"),
+				"game_data":          str("for s3: FestResourceID"),
+				"game_data_revision": str("for s3: FestResourceRevision"),
+				"announce":           str("RFC3339 announce/open timestamp"),
+				"start":              str("RFC3339 start timestamp"),
+				"mid":                str("for s3: RFC3339 halftime timestamp"),
+				"end":                str("RFC3339 end timestamp"),
+				"result":             str("for s1: RFC3339 result timestamp"),
+				"close":              str("for s3: RFC3339 close timestamp"),
+			}, "game", "id", "teams", "announce", "start", "end"),
 		}},
 	}
 }
@@ -84,6 +111,20 @@ func (s *Service) ExecModelTool(ctx context.Context, name, arguments string) str
 		a = Action{Tool: ToolCommunity, Category: CatCommunity, Title: str("name"), Description: str("description")}
 	case "propose_news":
 		a = Action{Tool: ToolNews, Category: CatNews, Title: str("title"), Body: str("text")}
+	case "propose_splatfest":
+		var plan SplatfestPlan
+		if err := json.Unmarshal([]byte(arguments), &plan); err != nil {
+			return `{"error":"bad splatfest plan"}`
+		}
+		if err := plan.Validate(); err != nil {
+			return fmt.Sprintf(`{"error":%q}`, err.Error())
+		}
+		a = Action{
+			Tool:      ToolSplatfest,
+			Category:  CatSplatfest,
+			EventID:   "splatfest:publish:" + plan.Game + ":" + plan.ID,
+			Splatfest: &plan,
+		}
 	default:
 		return `{"error":"unknown tool"}`
 	}

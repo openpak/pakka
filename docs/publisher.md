@@ -9,7 +9,7 @@ Only templated, factual posts, and only to OpenVerse. The text comes from a fixe
 | Category | Source | Template |
 | --- | --- | --- |
 | `news_mirror` | every published News article | the article's title and text, plus a Discuss link |
-| `splatfest` | `POST /v1/publisher/events` | "{winner} won the {event} Splatfest!" |
+| `splatfest` | Splatfest watcher / `POST /v1/publisher/events` | `announced`, `started`, `halftime`, `result` (`"{winner} won the {event} Splatfest!"`) |
 | `tournament` | `POST /v1/publisher/events` | "{winner} won {tournament}!" |
 | `course` | `POST /v1/publisher/events` | "Featured course: {course} by {creator}." |
 
@@ -31,7 +31,7 @@ Staff approve with `!pakka publish list|show|approve|reject <id>` in Discord (mo
 | `model` (anything the language model asked for) | `queue:draft` only |
 | `staff:*` (Discord staff, admin key) | all of them, including `queue:approve` |
 
-Tool scopes: `openverse:post`, `openverse:community`, `news:publish`, `boss:queue`. The model's tools (`propose_post`, `propose_community`, `propose_news`) only create drafts.
+Tool scopes: `openverse:post`, `openverse:community`, `news:publish`, `boss:queue`, `splatfest:publish`. The model's tools (`propose_post`, `propose_community`, `propose_news`, `propose_splatfest`) only create drafts.
 
 ## Tools
 
@@ -39,6 +39,7 @@ Tool scopes: `openverse:post`, `openverse:community`, `news:publish`, `boss:queu
 - `openverse.community`: create a community (artwork is generated; found again by name or title id, so it is repeatable).
 - `news.publish`: optional `image_url` (own host, JPEG) becomes the article banner. One article per fitting channel (the game's channel by title id, plus `openpak_news`) and one publish. The article text is one paragraph. Wii U and 3DS News are not involved.
 - `boss.notify`: always answers `blocked: no BOSS keys`; the draft stays failed and retryable.
+- `splatfest.publish`: always waits for staff approval (`splatfest:publish`). Dispatches validated plans to Rotationator's internal API for Splatoon 1 (BOSS `optdat2`) or NPLN for Splatoon 3 (`PUT /internal/v1/fests`); idempotent per `event_id`. Splatoon 2 publishing stays rejected until a native `fesdata/` BCAT pack generator exists.
 - The Xbox 360 feed and OpenVerse Lite read from OpenVerse, so posts reach them without anything extra.
 
 ## Controls
@@ -61,4 +62,5 @@ All need `X-Admin-Key`; with no admin key set they answer 404. `X-Approver` name
 
 - `news.publish` goes through the News admin API (create article, publish). Consoles read News from nx-bcat; while nx-bcat serves its static tree (`NX_BCAT_SYNC_URL` unset) an article published this way does not reach consoles. The News to OpenVerse mirror does not depend on that.
 - The Discord approval commands need the process that holds the queue to have the Discord gateway. In prod the publisher runs on the REST-only instance, so approvals go through the admin API there.
-- Splatfest, tournament and course posts wait for those game servers to call `POST /v1/publisher/events`.
+- Splatoon 1 and Splatoon 3 Splatfest lifecycle notices (`announced`, `started`, `halftime`, S1 `result`) are emitted by Pakka's Splatfest watcher (`internal/splatfest`); S1 result posts skip cleanly with a staff alert if 0 matches are recorded. Tournament and course posts still wait for those game servers to call `POST /v1/publisher/events`.
+- Splatoon 3 scheduling sets metadata and opens team entry on NPLN, while pack decryption keys and referee match tallies remain console-research gaps. Splatoon 2 supports tally monitoring only.

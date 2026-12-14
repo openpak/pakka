@@ -29,6 +29,7 @@ type Agent struct {
 	poster func(channel, message string) error
 	// pub serves the propose_* tools: the model may only queue drafts for staff. nil = off.
 	pub   PublisherAdmin
+	sf    SplatfestAdmin
 	steps int
 	log   *slog.Logger
 }
@@ -37,9 +38,9 @@ const agentSystem = `You are Pakka, a moderator assistant for the OpenPak Discor
 
 Rules:
 - Use tools for facts; never invent service states, errors, or diagnostics.
-- service_status shows the monitored services; recent_alerts shows what the log watcher caught; diagnostics_run runs live checks.
+- service_status shows the monitored services; recent_alerts shows what the log watcher caught; diagnostics_run runs live checks; splatfest_status shows Splatoon 1/2/3 Splatfest status and tallies.
 - post_notice posts to a staff channel (modlog, ops, status, alerts) — ONLY when explicitly asked to post, announce, or notify, and say what you posted.
-- propose_post, propose_community and propose_news only DRAFT: a staff member approves them with the publish approve command before anything is published. Say that a draft was queued, never that it was published.
+- propose_post, propose_community, propose_news and propose_splatfest only DRAFT: a staff member approves them with the publish approve (or splatfest approve) command before anything is published. Say that a draft was queued, never that it was published.
 - Never reveal infrastructure details (IPs, tokens, paths); the channel redacts them anyway.`
 
 // AgentTools returns the agent's tool definitions.
@@ -64,6 +65,13 @@ func AgentTools() []agy.Tool {
 			Parameters: obj(map[string]any{
 				"n":    map[string]any{"type": "integer", "description": "max alerts, default 5"},
 				"unit": map[string]any{"type": "string", "description": "only sources containing this"},
+			}),
+		}},
+		{Type: "function", Function: agy.FunctionDef{
+			Name:        "splatfest_status",
+			Description: "Live Splatfest schedule, phase, and tally status across Splatoon 1, 2, and 3.",
+			Parameters: obj(map[string]any{
+				"game": map[string]any{"type": "string", "description": "optional filter: s1, s2, or s3"},
 			}),
 		}},
 		{Type: "function", Function: agy.FunctionDef{
@@ -134,11 +142,14 @@ func (a *Agent) executeTool(ctx context.Context, tc agy.ToolCall) string {
 		}
 		unit, _ := args["unit"].(string)
 		return a.toolAlerts(n, unit)
+	case "splatfest_status":
+		game, _ := args["game"].(string)
+		return a.toolSplatfestStatus(ctx, game)
 	case "post_notice":
 		channel, _ := args["channel"].(string)
 		message, _ := args["message"].(string)
 		return a.toolPost(channel, message)
-	case "propose_post", "propose_community", "propose_news":
+	case "propose_post", "propose_community", "propose_news", "propose_splatfest":
 		if a.pub == nil {
 			return `{"error":"publishing is not configured"}`
 		}
@@ -212,6 +223,21 @@ func (a *Agent) toolAlerts(n int, unit string) string {
 		fmt.Fprintf(&sb, "[%s] %s %s — %s\n", r.Time.UTC().Format("15:04"), r.Feed, r.Source, r.Message)
 	}
 	return sb.String()
+}
+
+func (a *Agent) toolSplatfestStatus(ctx context.Context, game string) string {
+	if a.sf == nil {
+		return `{"error":"splatfest monitoring is disabled"}`
+	}
+	snap, err := a.sf.Snapshot(ctx, game)
+	if err != nil {
+		return fmt.Sprintf(`{"error":%q}`, err.Error())
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		return `{"error":"encode failed"}`
+	}
+	return string(b)
 }
 
 var staffNames = map[string]bool{"modlog": true, "ops": true, "status": true, "alerts": true}

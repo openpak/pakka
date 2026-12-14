@@ -23,16 +23,51 @@ var templates = map[string]map[string]template{
 		required: []string{"title", "body"},
 		render:   func(f Facts) (string, string) { return f["title"], f["body"] },
 	}},
-	CatSplatfest: {"result": {
-		required: []string{"event", "winner"},
-		render: func(f Facts) (string, string) {
-			body := fmt.Sprintf("%s won the %s Splatfest!", f["winner"], f["event"])
-			if s := f["score"]; s != "" {
-				body += " Final score: " + s + "."
-			}
-			return "Splatfest results", body
+	CatSplatfest: {
+		"announced": {
+			required: []string{"game", "event", "teams", "start"},
+			render: func(f Facts) (string, string) {
+				body := fmt.Sprintf("A new %s Splatfest is coming: %s (%s)! Starts %s.", f["game"], f["event"], f["teams"], f["start"])
+				if e := f["end"]; e != "" {
+					body += " Ends " + e + "."
+				}
+				return "Splatfest announced", body
+			},
 		},
-	}},
+		"started": {
+			required: []string{"game", "event", "teams"},
+			render: func(f Facts) (string, string) {
+				body := fmt.Sprintf("The %s Splatfest (%s: %s) is live now!", f["game"], f["event"], f["teams"])
+				if e := f["end"]; e != "" {
+					body += " Ends " + e + "."
+				}
+				return "Splatfest live", body
+			},
+		},
+		"halftime": {
+			required: []string{"game", "event", "leader"},
+			render: func(f Facts) (string, string) {
+				body := fmt.Sprintf("%s leads at halftime in the %s %s Splatfest!", f["leader"], f["game"], f["event"])
+				if s := f["score"]; s != "" {
+					body += " Score: " + s + "."
+				}
+				return "Splatfest halftime", body
+			},
+		},
+		"result": {
+			required: []string{"event", "winner"},
+			render: func(f Facts) (string, string) {
+				body := fmt.Sprintf("%s won the %s Splatfest!", f["winner"], f["event"])
+				if s := f["score"]; s != "" {
+					body += " Final score: " + s + "."
+				}
+				if g := f["game"]; g != "" {
+					body += " Game: " + g + "."
+				}
+				return "Splatfest results", body
+			},
+		},
+	},
 	CatTournament: {"winner": {
 		required: []string{"tournament", "winner"},
 		render: func(f Facts) (string, string) {

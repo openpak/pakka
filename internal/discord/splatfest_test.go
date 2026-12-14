@@ -1,0 +1,157 @@
+package discord
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"pakka/internal/agy"
+	"pakka/internal/publisher"
+	"pakka/internal/splatfest"
+	"pakka/internal/store"
+)
+
+func splatfestBot(t *testing.T) (*Bot, *int, *string) {
+	t.Helper()
+	published := 0
+	s3Deleted := ""
+	now := time.Date(2030, 1, 5, 12, 0, 0, 0, time.UTC)
+
+	openSplat := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"fests":    []map[string]any{{"festId": 2101, "matches": 10, "players": 6}},
+			"selected": 2101,
+			"judd": map[string]any{
+				"festId": 2101, "matches": 10, "players": 6, "leader": 0,
+				"teams": []map[string]any{
+					{"team": 0, "players": 3, "matches": 10, "wins": 7, "winPercent": 70.0},
+					{"team": 1, "players": 3, "matches": 10, "wins": 3, "winPercent": 30.0},
+				},
+			},
+			"schedule": map[string]any{
+				"id": 2101, "start": "2030-01-05T10:00:00Z", "end": "2030-01-06T10:00:00Z",
+				"result": "2030-01-06T11:00:00Z", "stages": []int{1, 7, 8}, "teams": []string{"Ice Cream", "Cake"},
+			},
+		})
+	}))
+	t.Cleanup(openSplat.Close)
+
+	rot := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/internal/v1/festival/current":
+			_, _ = w.Write([]byte(`{"current":null}`))
+		case "/internal/v1/festival/dry-run":
+			_, _ = w.Write([]byte(`{"ok":true,"dry_run":true,"id":2102,"bytes":1000,"sha256":"abc123456789"}`))
+		case "/internal/v1/festival/publish":
+			published++
+			_, _ = w.Write([]byte(`{"ok":true,"dry_run":false,"id":2102,"data_ids":{"app1":"55"}}`))
+		}
+	}))
+	t.Cleanup(rot.Close)
+
+	s3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/v1/fests.json":
+			_, _ = w.Write([]byte(`{"game":"s3","fests":[]}`))
+		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/internal/v1/fests/"):
+			s3Deleted = strings.TrimPrefix(r.URL.Path, "/internal/v1/fests/")
+			_, _ = w.Write([]byte(`{"deleted":true}`))
+		}
+	}))
+	t.Cleanup(s3.Close)
+
+	st := store.MustFiles(t.TempDir())
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ov := &discordOV{}
+	pub, err := publisher.New(publisher.Config{
+		Categories:   map[string]bool{publisher.CatSplatfest: true},
+		OpenVerseURL: "x", OpenVerseKey: "k", Store: st,
+	}, ov, nil, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sf, err := splatfest.New(splatfest.Options{
+		S1:        splatfest.NewS1Client(openSplat.URL, "", rot.URL, "rk"),
+		S3:        splatfest.NewS3Client(s3.URL, "sk"),
+		Publisher: pub,
+		Store:     st,
+		Log:       log,
+		Now:       func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub.SetSplatfest(sf)
+
+	b := testBot()
+	b.modRoles = map[string]bool{"staff": true}
+	b.SetPublisher(pub)
+	b.SetSplatfest(sf)
+	return b, &published, &s3Deleted
+}
+
+func TestSplatfestDiscordStatusAndStaffWorkflow(t *testing.T) {
+	b, published, s3Deleted := splatfestBot(t)
+
+	// Non-staff can read status, refused on mutations.
+	member := Incoming{AuthorID: "u1", GuildID: "g", ChannelID: "c", Roles: []string{"member"}}
+	member.Content = "!pakka splatfest s1"
+	got := strings.Join(handle(t, b, member), "\n")
+	if !strings.Contains(got, "Ice Cream vs Cake") || !strings.Contains(got, "leading: **Ice Cream**") {
+		t.Fatalf("status: %q", got)
+	}
+	for _, cmd := range []string{"splatfest results", "splatfest poll", "splatfest approve x", "splatfest cancel s3 F1"} {
+		member.Content = "!pakka " + cmd
+		if got := strings.Join(handle(t, b, member), "\n"); !strings.Contains(got, "staff only") {
+			t.Fatalf("%s: %q", cmd, got)
+		}
+	}
+
+	staff := Incoming{AuthorID: "u9", GuildID: "g", ChannelID: "c", Roles: []string{"staff"}}
+
+	// Quoted team names in dry-run + propose.
+	staff.Content = `!pakka splatfest dry-run s1 2102 "Ice Cream" "Cake" 1,7,8 2030-02-01T00:00:00Z 2030-02-02T00:00:00Z 2030-02-03T00:00:00Z 2030-02-03T01:00:00Z`
+	if got := strings.Join(handle(t, b, staff), "\n"); !strings.Contains(got, "dry-run OK") || *published != 0 {
+		t.Fatalf("dry-run: %q published=%d", got, *published)
+	}
+
+	staff.Content = `!pakka splatfest propose s1 2102 "Ice Cream" "Cake" 1,7,8 2030-02-01T00:00:00Z 2030-02-02T00:00:00Z 2030-02-03T00:00:00Z 2030-02-03T01:00:00Z`
+	got = strings.Join(handle(t, b, staff), "\n")
+	if !strings.Contains(got, "queued draft") || *published != 0 {
+		t.Fatalf("propose: %q published=%d", got, *published)
+	}
+
+	// Extract draft id from "`<id>`".
+	drafts := b.publisher.Queue().List(publisher.StatusPending)
+	if len(drafts) != 1 {
+		t.Fatalf("expected 1 draft, got %d", len(drafts))
+	}
+
+	staff.Content = "!pakka splatfest approve " + drafts[0].ID
+	if got := strings.Join(handle(t, b, staff), "\n"); !strings.Contains(got, "published Splatfest draft") || *published != 1 {
+		t.Fatalf("approve: %q published=%d", got, *published)
+	}
+
+	staff.Content = "!pakka splatfest results s1"
+	if got := strings.Join(handle(t, b, staff), "\n"); !strings.Contains(got, "70.0%") {
+		t.Fatalf("results: %q", got)
+	}
+
+	staff.Content = "!pakka splatfest cancel s3 JUEA-00201"
+	if got := strings.Join(handle(t, b, staff), "\n"); !strings.Contains(got, "cancelled") || *s3Deleted != "JUEA-00201" {
+		t.Fatalf("cancel: %q deleted=%q", got, *s3Deleted)
+	}
+
+	// Agent splatfest_status tool works cleanly.
+	ag := &Agent{sf: b.splatfest, pub: b.publisher}
+	out := ag.executeTool(context.Background(), agy.ToolCall{Function: agy.FunctionCall{Name: "splatfest_status", Arguments: `{"game":"s1"}`}})
+	if !strings.Contains(out, "Ice Cream") {
+		t.Fatalf("agent splatfest_status: %s", out)
+	}
+}

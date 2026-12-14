@@ -9,8 +9,15 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unicode/utf8"
 )
+
+// SplatfestBackend executes staff-approved Splatfest schedule/pack publishes on the
+// target game's owner service (Rotationator for S1, NPLN for S3).
+type SplatfestBackend interface {
+	Publish(ctx context.Context, plan SplatfestPlan) (Result, error)
+}
 
 // Service is the publisher: it checks scopes, categories and the kill
 // switch, queues what needs a reviewer, runs what may go out, and audits
@@ -19,6 +26,7 @@ type Service struct {
 	cfg    Config
 	ov     OpenVerse
 	news   NewsAdmin
+	sf     SplatfestBackend
 	queue  *Queue
 	audit  *Audit
 	done   *doneStore
@@ -73,6 +81,19 @@ func (s *Service) Audit() *Audit { return s.audit }
 // Config returns the configuration.
 func (s *Service) Config() Config { return s.cfg }
 
+// SetSplatfest attaches the Splatfest publish backend.
+func (s *Service) SetSplatfest(b SplatfestBackend) { s.sf = b }
+
+// ResolveCommunity returns the matching OpenVerse community when found, else fallbackName.
+func (s *Service) ResolveCommunity(ctx context.Context, preferred CommunityRef, fallbackName string) CommunityRef {
+	if s != nil && s.ov != nil && (preferred != CommunityRef{}) {
+		if c, ok, err := s.ov.FindCommunity(ctx, preferred); err == nil && ok && c.ID != "" {
+			return CommunityRef{ID: c.ID, Name: c.Name}
+		}
+	}
+	return CommunityRef{Name: fallbackName}
+}
+
 // Killed reports the kill switch.
 func (s *Service) Killed() bool { return s.killed.Load() }
 
@@ -84,7 +105,7 @@ func (s *Service) Kill(by string) {
 }
 
 var toolScope = map[string]Scope{
-	ToolPost: ScopeOpenVersePost, ToolCommunity: ScopeOpenVerseCommunity, ToolNews: ScopeNewsPublish, ToolBoss: ScopeBossQueue,
+	ToolPost: ScopeOpenVersePost, ToolCommunity: ScopeOpenVerseCommunity, ToolNews: ScopeNewsPublish, ToolBoss: ScopeBossQueue, ToolSplatfest: ScopeSplatfestPublish,
 }
 
 // validate normalises and checks an action's shape (not its permissions).
@@ -122,6 +143,13 @@ func (s *Service) validate(a *Action) error {
 	case ToolNews:
 		if strings.TrimSpace(a.Title) == "" || strings.TrimSpace(a.Body) == "" {
 			return fmt.Errorf("%w: a News article needs a title and text", ErrBadAction)
+		}
+	case ToolSplatfest:
+		if a.Category != CatSplatfest {
+			return fmt.Errorf("%w: splatfest.publish requires category %q", ErrBadAction, CatSplatfest)
+		}
+		if err := a.Splatfest.Validate(); err != nil {
+			return err
 		}
 	}
 	if a.ImageURL != "" && a.Tool != ToolPost && a.Tool != ToolNews {
@@ -309,7 +337,7 @@ func (s *Service) run(ctx context.Context, by string, a Action) (Result, error) 
 
 func refsString(m map[string]string) string {
 	var parts []string
-	for _, k := range []string{"post", "url", "community", "articles", "build"} {
+	for _, k := range []string{"post", "url", "community", "articles", "build", "game", "fest", "data_ids"} {
 		if v := m[k]; v != "" {
 			parts = append(parts, k+"="+v)
 		}
@@ -329,8 +357,34 @@ func (s *Service) execute(ctx context.Context, a Action) (Result, error) {
 		// No BOSS sender yet: nn-boss is not wired for Pakka and no BOSS
 		// keys are provisioned to it. Say so rather than pretend.
 		return Result{Status: "blocked", Detail: "blocked: no BOSS keys"}, nil
+	case ToolSplatfest:
+		return s.execSplatfest(ctx, a)
 	}
 	return Result{}, fmt.Errorf("%w: %s", ErrBadAction, a.Tool)
+}
+
+func (s *Service) execSplatfest(ctx context.Context, a Action) (Result, error) {
+	if s.sf == nil {
+		return Result{}, ErrNotConfigured
+	}
+	if a.Splatfest == nil {
+		return Result{}, fmt.Errorf("%w: splatfest plan is required", ErrBadAction)
+	}
+	if a.EventID != "" {
+		key := "splatfest:" + a.EventID
+		if r, ok := s.done.get(key); ok {
+			r.Status = "exists"
+			return r, nil
+		}
+	}
+	res, err := s.sf.Publish(ctx, *a.Splatfest)
+	if err != nil {
+		return Result{}, err
+	}
+	if a.EventID != "" && res.Status == "published" {
+		_ = s.done.put("splatfest:"+a.EventID, res)
+	}
+	return res, nil
 }
 
 // postText is the text of a post from its template or free text.
@@ -429,6 +483,16 @@ func (s *Service) preview(a Action) string {
 		return fmt.Sprintf("News %q to %s: %s", a.Title, channelsLabel(a), truncRunes(a.Body, 200))
 	case ToolBoss:
 		return "BOSS notification: " + truncRunes(a.Title+" "+a.Body, 200)
+	case ToolSplatfest:
+		if a.Splatfest == nil {
+			return "publish Splatfest (missing plan)"
+		}
+		p := a.Splatfest
+		teams := strings.Join(p.Teams, " vs ")
+		if p.Game == "s1" {
+			return fmt.Sprintf("publish %s Splatfest #%s (%s, stages %v, start %s)", p.Game, p.ID, teams, p.Stages, p.Start.UTC().Format(time.RFC3339))
+		}
+		return fmt.Sprintf("publish %s Splatfest %s (%s, pack %s, start %s)", p.Game, p.ID, teams, p.GameData, p.Start.UTC().Format(time.RFC3339))
 	}
 	return a.Tool
 }

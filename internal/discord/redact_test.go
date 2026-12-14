@@ -39,10 +39,16 @@ func TestRedact(t *testing.T) {
 }
 
 func TestRedactExtras(t *testing.T) {
-	cfg := config.Config{DNSHost: "localhost", TCPAddr: "db.internal:5432", HealthURL: "http://mon.internal:8080/hz"}
+	cfg := config.Config{
+		DNSHost:               "localhost",
+		TCPAddr:               "db.internal:5432",
+		HealthURL:             "http://mon.internal:8080/hz",
+		SplatfestS1PublishURL: "http://openpak-rotationator-api:20260",
+		SplatfestS1PublishKey: "sf-secret-key",
+	}
 	extras := RedactExtras(cfg)
 	joined := strings.Join(extras, " ")
-	for _, want := range []string{"db.internal:5432", "db.internal", "mon.internal:8080"} {
+	for _, want := range []string{"db.internal:5432", "db.internal", "mon.internal:8080", "openpak-rotationator-api:20260", "sf-secret-key"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("extras %q missing %q", extras, want)
 		}

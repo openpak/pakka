@@ -16,6 +16,7 @@ import (
 	"pakka/internal/moderation"
 	"pakka/internal/news"
 	"pakka/internal/publisher"
+	"pakka/internal/splatfest"
 )
 
 // maxBody caps run requests; targets never come from the body.
@@ -33,6 +34,7 @@ type Options struct {
 	Model            investigate.Model
 	LogWatcher       *discord.LogWatcher
 	Publisher        *publisher.Service // nil = publisher API off
+	Splatfest        *splatfest.Service // nil = splatfest endpoints return 503
 	Writer           publisher.Writer   // drafts the weekly highlights; nil = plain list
 	Chat             *chat.Service
 	Moderation       *moderation.Service // nil = moderation message ingest off
@@ -54,6 +56,7 @@ type Server struct {
 	model            investigate.Model
 	logWatcher       *discord.LogWatcher
 	publisher        *publisher.Service
+	splatfest        *splatfest.Service
 	writer           publisher.Writer
 	chat             *chat.Service
 	moderation       *moderation.Service
@@ -80,6 +83,7 @@ func New(opts Options) *Server {
 		model:            opts.Model,
 		logWatcher:       opts.LogWatcher,
 		publisher:        opts.Publisher,
+		splatfest:        opts.Splatfest,
 		writer:           opts.Writer,
 		chat:             opts.Chat,
 		moderation:       opts.Moderation,
@@ -108,6 +112,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/moderation/messages", s.createModerationMessage)
 	mux.HandleFunc("POST /v1/tickets/events", s.createTicketEvent)
 	s.registerPublisher(mux)
+	s.registerSplatfest(mux)
 	if s.chat != nil && s.chat.Enabled() {
 		s.chat.Mount(mux)
 	}

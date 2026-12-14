@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.0 - 2026-12-14
+
+- End-to-end Splatfest orchestration (`openpak/prds#268`):
+  - New `internal/splatfest` watcher and backend clients for Splatoon 1 (OpenSplat, Judd, Rotationator API), Splatoon 2 (`switch-nex` read-only tally), and Splatoon 3 (`npln` read + internal admin API), with silent Postgres-backed baselining (`splatfest-watch`) and idempotent lifecycle announcements (`announced`, `started`, `halftime`, `result`) to OpenVerse and `#announcements`.
+  - New publisher tool `splatfest.publish` (`splatfest:publish`, approval-gated, audited, idempotent), `@pakka` tools (`splatfest_status`, `propose_splatfest`), HTTP admin routes (`/v1/splatfest/*`), and `!pakka splatfest` Discord staff/status commands.
+
 ## 0.19.0 - 2026-12-14
 
 - Add prospective Discord warnings, timed restrictions, reversal and two-person ban approval. Reserve the Discord source for gateway messages.

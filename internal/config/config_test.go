@@ -37,6 +37,11 @@ func clearEnv(t *testing.T) {
 		"PAKKA_STATUS_DOWN_AFTER", "PAKKA_STATUS_DEPENDS",
 		"PAKKA_NEWS_ADMIN_BASE", "PAKKA_NEWS_ADMIN_KEY",
 		"PAKKA_RELEASE_WATCH", "PAKKA_RELEASE_STALE_AFTER",
+		"PAKKA_SPLATFEST_ENABLED", "PAKKA_SPLATFEST_INTERVAL",
+		"PAKKA_SPLATFEST_S1_URL", "PAKKA_SPLATFEST_S1_JUDD_URL",
+		"PAKKA_SPLATFEST_S1_PUBLISH_URL", "PAKKA_SPLATFEST_S1_PUBLISH_KEY",
+		"PAKKA_SPLATFEST_S2_URL", "PAKKA_SPLATFEST_S3_URL", "PAKKA_SPLATFEST_S3_ADMIN_KEY",
+		"PAKKA_SPLATFEST_COMMUNITY_S1", "PAKKA_SPLATFEST_COMMUNITY_S2", "PAKKA_SPLATFEST_COMMUNITY_S3",
 	} {
 		t.Setenv(key, "")
 	}
@@ -288,5 +293,29 @@ func TestBadValuesFallBack(t *testing.T) {
 	}
 	if cfg.InvestigateSteps != 5 {
 		t.Errorf("InvestigateSteps = %d, want default", cfg.InvestigateSteps)
+	}
+}
+
+func TestSplatfestConfig(t *testing.T) {
+	clearEnv(t)
+	cfg := Load()
+	if cfg.SplatfestEnabled || cfg.SplatfestInterval != 5*time.Minute {
+		t.Fatalf("default splatfest: %+v", cfg)
+	}
+	if cfg.SplatfestCommunityS1 != "Splatoon" || cfg.SplatfestCommunityS2 != "Splatoon 2" || cfg.SplatfestCommunityS3 != "Splatoon 3" {
+		t.Fatalf("communities: %q/%q/%q", cfg.SplatfestCommunityS1, cfg.SplatfestCommunityS2, cfg.SplatfestCommunityS3)
+	}
+	t.Setenv("PAKKA_SPLATFEST_S1_URL", "http://openpak-splatnet:8080/")
+	t.Setenv("PAKKA_SPLATFEST_S1_PUBLISH_KEY", "s1key")
+	t.Setenv("PAKKA_SPLATFEST_INTERVAL", "2m")
+	t.Setenv("PAKKA_SPLATFEST_COMMUNITY_S1", "Splatoon Wii U")
+	cfg = Load()
+	if !cfg.SplatfestEnabled || cfg.SplatfestS1URL != "http://openpak-splatnet:8080" || cfg.SplatfestS1PublishKey != "s1key" ||
+		cfg.SplatfestInterval != 2*time.Minute || cfg.SplatfestCommunityS1 != "Splatoon Wii U" {
+		t.Fatalf("overrides: %+v", cfg)
+	}
+	t.Setenv("PAKKA_SPLATFEST_ENABLED", "false")
+	if cfg := Load(); cfg.SplatfestEnabled {
+		t.Fatal("explicit PAKKA_SPLATFEST_ENABLED=false must win")
 	}
 }

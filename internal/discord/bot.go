@@ -69,6 +69,7 @@ type Bot struct {
 	agentWatcher     *LogWatcher
 	eshopWatcher     *eshop.Watcher
 	shop             *ShopAdmin
+	splatfest        SplatfestAdmin
 	publisher        PublisherAdmin      // nil = no publish commands
 	mod              *moderation.Service // nil = chat moderation monitor off
 	modReviewChannel string
@@ -454,7 +455,7 @@ func (b *Bot) runAgent(ctx context.Context, sender Sender, in Incoming, question
 	}
 	notice := Redacting(sender, b.redactExtra...)
 	ag := &Agent{
-		model: b.model, runner: b.runner, pub: b.publisher,
+		model: b.model, runner: b.runner, pub: b.publisher, sf: b.splatfest,
 		monitor: b.agentMonitor, watcher: b.agentWatcher,
 		poster: func(channel, message string) error {
 			id, ok := b.staff[channel]
@@ -497,6 +498,8 @@ func (b *Bot) runCommand(ctx context.Context, sender Sender, in Incoming, args [
 		out = b.cmdEshop()
 	case "shop":
 		out = b.cmdShop(ctx, in, args[1:])
+	case "splatfest":
+		out = b.cmdSplatfest(ctx, in, args[1:])
 	case "publish":
 		out = b.cmdPublish(ctx, in, args[1:])
 	case "mod":
@@ -555,7 +558,7 @@ func (b *Bot) routeText(in Incoming, content string) (string, bool) {
 // isCommand reports whether name is a built-in command.
 func isCommand(name string) bool {
 	switch name {
-	case "help", "network", "run", "investigate", "eshop", "shop", "publish", "mod", "tickets", "ack", "unack":
+	case "help", "network", "run", "investigate", "eshop", "shop", "splatfest", "publish", "mod", "tickets", "ack", "unack":
 		return true
 	}
 	return false
@@ -568,11 +571,12 @@ func usage(prefix string) string {
 		"`%s investigate [fixture [scenario]|live] <symptoms>` — diagnose a problem (ops channels only)\n"+
 		"`%s eshop` — eShop update watch status\n"+
 		"`%s shop [console]` — shop status for every console (staff: sync, pause, retire, broken, runs)\n"+
+		"`%s splatfest [status] [s1|s2|s3]` — Splatfest status across S1/S2/S3 (staff: results, dry-run, propose, approve, reject, poll, cancel)\n"+
 		"`%s publish list|show|approve|reject` — publishing review queue (staff only)\n"+
 		"`%s mod list|show|dismiss|silence|kick|ban` — chat moderation review queue (staff only)\n"+
 		"`%s tickets panel|setup-tags|list` — unified Discord + website support tickets (staff only)\n"+
 		"`%s ack|unack [service] [duration]` — silence DOWN alerts (default 1h); bare `ack` lists",
-		prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix)
+		prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix)
 }
 
 // cmdRun executes a diagnostic suite: `run [scenario] [fixture|live]`.

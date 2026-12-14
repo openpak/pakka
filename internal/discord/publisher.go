@@ -11,8 +11,10 @@ import (
 // PublisherAdmin is what the staff commands need from the publisher.
 type PublisherAdmin interface {
 	Queue() *publisher.Queue
+	Submit(ctx context.Context, actor publisher.Actor, a publisher.Action, now bool) (publisher.Outcome, error)
 	Approve(ctx context.Context, reviewer publisher.Actor, id string) (publisher.Draft, error)
 	Reject(reviewer publisher.Actor, id string) (publisher.Draft, error)
+	RejectWithReason(reviewer publisher.Actor, id, reason string) (publisher.Draft, error)
 	Killed() bool
 	ExecModelTool(ctx context.Context, name, arguments string) string
 }

@@ -45,6 +45,10 @@ func keyEqual(a, b string) bool {
 
 func (s *Server) pubAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if s.publisher == nil {
+			writeError(w, http.StatusNotFound, "not found")
+			return
+		}
 		key := s.publisher.Config().AdminKey
 		if key == "" {
 			writeError(w, http.StatusNotFound, "not found")

@@ -33,6 +33,7 @@ import (
 	"pakka/internal/releases"
 	"pakka/internal/server"
 	"pakka/internal/shopcore"
+	"pakka/internal/splatfest"
 	"pakka/internal/store"
 	"pakka/internal/tickets"
 )
@@ -127,6 +128,7 @@ func run() error {
 		log.Info("log watcher disabled: needs bot plus alert channels")
 	}
 	pub, writer := startPublisher(ctx, cfg, bot, decisionClient, st, log)
+	sf := startSplatfest(ctx, cfg, bot, pub, st, log)
 	chatSvc := startChat(ctx, cfg, investigator, decisionClient, model, st, log)
 	modSvc := startModeration(ctx, cfg, bot, chatSvc, monitorClient, decisionClient, st, log)
 	ticketBridge := startTickets(cfg, bot, log)
@@ -151,6 +153,7 @@ func run() error {
 			Model:            model,
 			LogWatcher:       watcher,
 			Publisher:        pub,
+			Splatfest:        sf,
 			Writer:           writer,
 			Chat:             chatSvc,
 			Moderation:       modSvc,
@@ -721,8 +724,66 @@ func statefulFeatures(cfg config.Config) []string {
 	if publisher.LoadConfig(os.Getenv).Enabled() {
 		f = append(f, "publisher")
 	}
+	if cfg.SplatfestEnabled {
+		f = append(f, "splatfest watch")
+	}
 	if strings.TrimSpace(os.Getenv("PAKKA_CHAT_KEY")) != "" {
 		f = append(f, "player chat")
 	}
 	return f
+}
+
+func startSplatfest(ctx context.Context, cfg config.Config, b *discord.Bot, pub *publisher.Service, st *store.Store, log *slog.Logger) *splatfest.Service {
+	if !cfg.SplatfestEnabled {
+		log.Info("splatfest watcher disabled")
+		return nil
+	}
+	var announce func(channel, msg string) error
+	if b != nil {
+		annPub := discord.SenderAnnouncer{Sender: b.NewsRedactingSender(cfg.EshopAnnounceChannel)}
+		annStaff := discord.SenderAnnouncer{Sender: b.RedactingSender()}
+		announce = func(ch, msg string) error {
+			if ch == cfg.EshopAnnounceChannel {
+				return annPub.Announce(ch, msg)
+			}
+			return annStaff.Announce(ch, msg)
+		}
+	}
+	sf, err := splatfest.New(splatfest.Options{
+		S1:              splatfest.NewS1Client(cfg.SplatfestS1URL, cfg.SplatfestS1JuddURL, cfg.SplatfestS1PublishURL, cfg.SplatfestS1PublishKey),
+		S2:              splatfest.NewS2Client(cfg.SplatfestS2URL),
+		S3:              splatfest.NewS3Client(cfg.SplatfestS3URL, cfg.SplatfestS3AdminKey),
+		Publisher:       pub,
+		Store:           st,
+		Announce:        announce,
+		AnnounceChannel: cfg.EshopAnnounceChannel,
+		AlertsChannel:   cfg.AlertsChannel,
+		Communities: map[string]string{
+			"s1": cfg.SplatfestCommunityS1,
+			"s2": cfg.SplatfestCommunityS2,
+			"s3": cfg.SplatfestCommunityS3,
+		},
+		Log: log,
+	})
+	if err != nil {
+		log.Error("splatfest watcher disabled", "err", err)
+		return nil
+	}
+	if pub != nil {
+		pub.SetSplatfest(sf)
+	}
+	if b != nil {
+		b.SetSplatfest(sf)
+	}
+	if sf.Enabled() {
+		go sf.Run(ctx, cfg.SplatfestInterval)
+	}
+	log.Info("splatfest watcher started",
+		"s1", cfg.SplatfestS1URL != "" || cfg.SplatfestS1JuddURL != "",
+		"s1_publish", cfg.SplatfestS1PublishURL != "" && cfg.SplatfestS1PublishKey != "",
+		"s2", cfg.SplatfestS2URL != "",
+		"s3", cfg.SplatfestS3URL != "",
+		"s3_publish", cfg.SplatfestS3URL != "" && cfg.SplatfestS3AdminKey != "",
+		"interval", cfg.SplatfestInterval.String())
+	return sf
 }

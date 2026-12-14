@@ -40,6 +40,11 @@ wins. See `.env.example` for the full list. Core variables:
 | `PAKKA_MOD_MONITOR`, `PAKKA_DISCORD_MOD_REVIEW_CHANNEL`, `PAKKA_MOD_CHANNELS`, `PAKKA_MOD_COOLDOWN`, `PAKKA_MOD_MIN_SEVERITY`, `PAKKA_MOD_INGEST_KEY` | conversation moderation monitor and Discord moderator review/action queue |
 | `PAKKA_INVESTIGATE_STEPS` | investigation step limit |
 | `PAKKA_DISCORD_TOKEN` | enables the bot; channel/guild/role IDs per `.env.example` |
+| `PAKKA_SPLATFEST_ENABLED`, `PAKKA_SPLATFEST_INTERVAL` | Splatfest watcher enable flag and poll interval (default `5m`) |
+| `PAKKA_SPLATFEST_S1_URL`, `PAKKA_SPLATFEST_S1_JUDD_URL`, `PAKKA_SPLATFEST_S1_PUBLISH_URL`, `PAKKA_SPLATFEST_S1_PUBLISH_KEY` | OpenSplat, Judd, and Rotationator internal API endpoints for S1 |
+| `PAKKA_SPLATFEST_S2_URL` | switch-nex `splatoon-2` internal read endpoint (`/api/v1/fests.json`) |
+| `PAKKA_SPLATFEST_S3_URL`, `PAKKA_SPLATFEST_S3_ADMIN_KEY` | NPLN `splatoon-3` read/admin endpoint and `X-Internal-Key` secret |
+| `PAKKA_SPLATFEST_COMMUNITY_S1`, `_S2`, `_S3` | target OpenVerse community names (falling back to `Announcements`) |
 
 Never commit credentials, player logs or account data.
 

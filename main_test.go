@@ -26,6 +26,11 @@ func TestOpenStateRefusesStatefulFeaturesWithoutDatabase(t *testing.T) {
 	if _, err := openState(context.Background(), config.Config{}, quiet()); err == nil || !strings.Contains(err.Error(), "publisher") {
 		t.Fatalf("publisher: %v", err)
 	}
+	t.Setenv("PAKKA_OPENVERSE_URL", "")
+	t.Setenv("PAKKA_OPENVERSE_KEY", "")
+	if _, err := openState(context.Background(), config.Config{SplatfestEnabled: true}, quiet()); err == nil || !strings.Contains(err.Error(), "splatfest watch") {
+		t.Fatalf("splatfest watch: %v", err)
+	}
 }
 
 func TestOpenStateFileStoreNeedsExplicitOptIn(t *testing.T) {
