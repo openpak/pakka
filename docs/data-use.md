@@ -66,3 +66,15 @@ The default retention period is 30 days after the last message. Pakka checks
 at startup and hourly and retries failed cleanup on subsequent sweeps.
 OpenPak does not train on chats. Deletion cannot recall data already sent to
 Google, which follows Google's own terms and retention policies.
+
+## Community screening
+
+POST /v1/moderation/community requires an explicit PAKKA_MOD_INGEST_KEY in
+X-Internal-Key and a working moderation monitor. Only the private chat
+service should call it. Supply a room ID, message ID, author ID and content.
+Community posts, including restricted channel posts, are evaluated using
+the configured moderation models. This endpoint returns only clear, review,
+urgent or warning_review, with an optional category. It creates no Discord
+review message, assistant conversation or warning. The chat service owns the
+report and staff access. Screening failures remain retryable. An uncertain
+second assessment sends the first flag to human review.

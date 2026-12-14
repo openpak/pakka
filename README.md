@@ -361,3 +361,9 @@ and any activity already rewarded by a mission. Only enable it for authoritative
 awards with stable occurrence IDs. The daily cap times the rate cannot exceed
 1,000 automatic points per account for that metric. Held events keep their
 original rate for staff review. Omitting the rate on an update preserves it.
+
+## Native Community pilot
+
+The optional [Community assessment endpoint](docs/data-use.md#community-screening)
+lets chat use Pakka's monitor and second reviewer independently of Discord.
+It does not publish to any channel or issue automatic penalties.

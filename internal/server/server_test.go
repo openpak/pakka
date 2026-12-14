@@ -445,3 +445,16 @@ func TestModerationMessageIngest(t *testing.T) {
 		t.Fatalf("missing fields code = %d, want 400", res.Code)
 	}
 }
+
+func TestNativeAssessmentRequiresKeyAndReturnsNoExcerpt(t *testing.T) {
+	srv := New(Options{Moderation: moderation.New(moderation.Options{Screener: noopScreener{}}), ModIngestKey: "test-only", MaxRuns: 4, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	for key, want := range map[string]int{"": 401, "wrong": 401, "test-only": 200} {
+		req := httptest.NewRequest("POST", "/v1/moderation/community", strings.NewReader(`{"message_id":"42","room_id":"private","author_id":"member","content":"synthetic private message"}`))
+		req.Header.Set("X-Internal-Key", key)
+		res := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(res, req)
+		if res.Code != want || strings.Contains(res.Body.String(), "private") || want == 200 && !strings.Contains(res.Body.String(), `"clear"`) {
+			t.Fatal(res.Code, res.Body.String())
+		}
+	}
+}

@@ -49,3 +49,23 @@ func (s *Server) createModerationMessage(w http.ResponseWriter, r *http.Request)
 	queued := s.moderation.Submit(msg)
 	writeJSON(w, http.StatusAccepted, map[string]any{"queued": queued})
 }
+
+// Native assessments have a mandatory key and no Discord side effects.
+func (s *Server) assessCommunity(w http.ResponseWriter, r *http.Request) {
+	if s.modIngestKey == "" || subtle.ConstantTimeCompare([]byte(s.modIngestKey), []byte(r.Header.Get("X-Internal-Key"))) != 1 {
+		writeError(w, 401, "unauthorized")
+		return
+	}
+	var msg moderation.Message
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&msg) != nil ||
+		msg.RoomID == "" || msg.MessageID == "" || msg.AuthorID == "" || strings.TrimSpace(msg.Content) == "" {
+		writeError(w, 400, "invalid message")
+		return
+	}
+	result, err := s.moderation.AssessCommunity(r.Context(), msg)
+	if err != nil {
+		writeError(w, 503, "assessment unavailable")
+		return
+	}
+	writeJSON(w, 200, result)
+}
