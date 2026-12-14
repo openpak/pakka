@@ -27,6 +27,7 @@ import (
 	"pakka/internal/eshop"
 	"pakka/internal/fairplay"
 	"pakka/internal/investigate"
+	"pakka/internal/liveevents"
 	"pakka/internal/moderation"
 	"pakka/internal/news"
 	"pakka/internal/ops"
@@ -34,7 +35,6 @@ import (
 	"pakka/internal/releases"
 	"pakka/internal/server"
 	"pakka/internal/shopcore"
-	"pakka/internal/liveevents"
 	"pakka/internal/splatfest"
 	"pakka/internal/store"
 	"pakka/internal/tickets"
@@ -197,13 +197,21 @@ func run() error {
 
 	select {
 	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		shutdown, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 		defer cancel()
 		log.Info("pakka shutting down")
 		err := srv.Shutdown(shutdown)
+		if errors.Is(err, context.DeadlineExceeded) {
+			_ = srv.Close()
+			err = nil
+		}
 		if triageDone != nil {
 			log.Info("draining in-flight triage evaluations")
-			<-triageDone
+			select {
+			case <-triageDone:
+			case <-shutdown.Done():
+				log.Warn("triage shutdown deadline reached")
+			}
 		}
 		return err
 	case err := <-errCh:

@@ -166,3 +166,9 @@ timeouts and only changes a matching policy timeout. Check any later removal
 manually and send the outcome via the appeal route if DMs fail. For a ban,
 a second moderator must confirm the same case. Record reasons in the review
 channel. See the [player policy](https://docs.openpak.org/players/chat-rules/).
+
+## Process termination
+
+Send `SIGTERM` or `SIGINT` and allow at least ten seconds before forcing a stop.
+HTTP shutdown and the wait for triage work share the same six-second deadline.
+Check the service logs before retrying interrupted writes.

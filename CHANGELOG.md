@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.23.1 — 2026-12-14
+
+- Handle termination during service restarts. HTTP shutdown and the wait for triage work share the same six-second deadline.
+
 ## 0.23.0 - 2026-12-14
 
 - Unified live-events watcher, scheduling, and Rewards orchestration across Splatoon 3 (`npln`), Mario Kart 8 (`nex`), Mario Kart 8 Deluxe (`switch-nex`), ARMS (`switch-nex`), and Switch BCAT (`bcatserve` + `switch-nex` for Pokémon SV Tera Raids and Tetris 99 Maximus Cups):
