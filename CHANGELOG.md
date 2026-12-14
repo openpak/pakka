@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.2 - 2026-12-14
+
+- Remove identity metadata from moderation prompts and filter bearer tokens.
+- Report chat persistence failures and retry failed retention cleanup.
+- Limit the CLI environment, pin agy 1.5.30 and update Alpine to 3.23.
+- Refresh configuration, deployment and privacy guidance.
+
 ## 0.21.1 - 2026-12-14
 
 - Gracefully drain in-flight `#help`/`#ajuda`/`#ayuda`/`#bug-reports`/`#tickets` Neon triage evaluations during shutdown (up to 45s) instead of immediately canceling active `agy` calls on `SIGTERM`, preventing dropped replies across service restarts.

@@ -100,8 +100,10 @@ func (s *Store) Create(account string) (Conversation, error) {
 	}
 	now := s.clock().UTC()
 	c := &Conversation{ID: newID(), Account: account, Created: now, Updated: now, Messages: []Message{}}
+	if err := s.persist(c); err != nil {
+		return Conversation{}, err
+	}
 	s.byID[c.ID] = c
-	s.persist(c)
 	return *c, nil
 }
 
@@ -147,12 +149,16 @@ func (s *Store) Append(account, id string, m Message) error {
 		m.ID = newID()
 	}
 	m.At = s.clock().UTC()
+	prev := *c
 	c.Messages = append(c.Messages, m)
 	c.Updated = m.At
 	if c.Title == "" && m.Role == RoleUser {
 		c.Title = titleOf(m.Text)
 	}
-	s.persist(c)
+	if err := s.persist(c); err != nil {
+		*c = prev
+		return err
+	}
 	return nil
 }
 
@@ -164,50 +170,61 @@ func (s *Store) Delete(account, id string) error {
 	if !ok || c.Account != account {
 		return ErrNotFound
 	}
+	if err := s.st.ChatDelete(id); err != nil {
+		return err
+	}
 	delete(s.byID, id)
-	_ = s.st.ChatDelete(id)
 	return nil
 }
 
 // EraseAccount deletes every conversation account owns and reports how many.
 // Used when the account is erased everywhere; repeating it is harmless.
-func (s *Store) EraseAccount(account string) int {
+func (s *Store) EraseAccount(account string) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.st.ChatDeleteAccount(account); err != nil {
+		return 0, err
+	}
 	n := 0
 	for id, c := range s.byID {
-		if c.Account == account {
-			delete(s.byID, id)
-			_ = s.st.ChatDelete(id)
-			n++
+		if c.Account != account {
+			continue
 		}
+		if s.st.Backend() == "files" {
+			if err := s.st.ChatDelete(id); err != nil {
+				return n, err
+			}
+		}
+		delete(s.byID, id)
+		n++
 	}
-	_ = s.st.ChatDeleteAccount(account)
-	return n
+	return n, nil
 }
 
-// Purge deletes conversations idle longer than retention and returns how many.
-func (s *Store) Purge(retention time.Duration) int {
+// Purge keeps failed deletions eligible for the next sweep.
+func (s *Store) Purge(retention time.Duration) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cut := s.clock().Add(-retention)
 	n := 0
 	for id, c := range s.byID {
 		if c.Updated.Before(cut) {
+			if err := s.st.ChatDelete(id); err != nil {
+				return n, err
+			}
 			delete(s.byID, id)
-			_ = s.st.ChatDelete(id)
 			n++
 		}
 	}
-	return n
+	return n, nil
 }
 
-func (s *Store) persist(c *Conversation) {
+func (s *Store) persist(c *Conversation) error {
 	data, err := json.Marshal(c)
 	if err != nil {
-		return
+		return err
 	}
-	_ = s.st.ChatSave(c.ID, c.Account, data)
+	return s.st.ChatSave(c.ID, c.Account, data)
 }
 
 func titleOf(text string) string {

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"maps"
 	"sync"
 	"time"
 
@@ -25,16 +26,18 @@ type consent struct {
 }
 
 // NewConsents loads consents from st (nil = memory only).
-func NewConsents(st *store.Store) *Consents {
+func NewConsents(st *store.Store) (*Consents, error) {
 	c := &Consents{m: map[string]consent{}}
 	if st.Durable() {
 		c.doc, c.on = st.Doc("chat-consent"), true
-		_ = c.doc.Load(&c.m)
+		if err := c.doc.Load(&c.m); err != nil {
+			return nil, err
+		}
 		if c.m == nil {
 			c.m = map[string]consent{}
 		}
 	}
-	return c
+	return c, nil
 }
 
 // Accepted reports whether account accepted the current notice.
@@ -45,23 +48,30 @@ func (c *Consents) Accepted(account string) bool {
 }
 
 // Accept stores account's acceptance of the current notice.
-func (c *Consents) Accept(account string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.m[account] = consent{Version: NoticeVersion, At: time.Now().UTC()}
-	c.save()
+func (c *Consents) Accept(account string) error {
+	return c.update(account, true)
 }
 
-// Withdraw removes account's consent.
-func (c *Consents) Withdraw(account string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	delete(c.m, account)
-	c.save()
+// Withdraw revokes consent in memory even if the caller must retry persistence.
+func (c *Consents) Withdraw(account string) error {
+	return c.update(account, false)
 }
 
-func (c *Consents) save() {
-	if c.on {
-		_ = c.doc.Save(c.m)
+func (c *Consents) update(account string, accept bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	next := maps.Clone(c.m)
+	if accept {
+		next[account] = consent{Version: NoticeVersion, At: time.Now().UTC()}
+	} else {
+		delete(next, account)
+		delete(c.m, account)
 	}
+	if c.on {
+		if err := c.doc.Save(next); err != nil {
+			return err
+		}
+	}
+	c.m = next
+	return nil
 }

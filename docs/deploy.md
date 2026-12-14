@@ -2,7 +2,7 @@
 
 ## Build and test
 
-Go 1.26+, standard library only. Builds standalone; the workspace `go.work` is ignored.
+Use Go 1.26 or later. The standalone build downloads DiscordGo, pgx and transitive dependencies pinned in [go.mod](../go.mod) and verified with go.sum.
 
 ```sh
 GOWORK=off go build ./...
@@ -13,12 +13,15 @@ gofmt -l .
 
 ## Image
 
-`Dockerfile`: static Go build + verified target-arch musl `agy` CLI binary, alpine
+`Dockerfile`: static Go build + verified target-arch musl `agy` CLI binary, Alpine 3.23
 runtime, runs as uid 65532 with `/app/data` writable and `/app/workdir` empty read-only
 for `agy` subprocess isolation. Every listener is >= 20000, so no capability is needed
 (rootless podman). Release images are built by CI on `v*.*.*` tags.
 
-For `agy` authentication in the container, either:
+The Dockerfile pins agy 1.5.30 by versioned URL and SHA-512 for amd64 and arm64. Update both checksums with the URLs and verify both builds before releasing. The child receives only selected runtime, certificate and Google authentication variables. Use `PAKKA_AGY_GEMINI_API_KEY` for API key mode. A bare `GEMINI_API_KEY` is ignored.
+
+Choose one authentication method.
+
 - mount authenticated Antigravity CLI credentials at `/app/.gemini` (read-write if token refresh is needed), or
 - set `PAKKA_AGY_GEMINI_API_KEY` (uses Gemini API key mode without a Google account session), or
 - mount Google Cloud ADC credentials and set `AGY_ADC_AUTH=true`.
@@ -26,7 +29,9 @@ For `agy` authentication in the container, either:
 ## Configuration
 
 Environment only; `.env` (git-ignored) is read if present and plain environment
-wins. See `.env.example` for the full list. Core variables:
+wins. See [.env.example](../.env.example) for a starter configuration. Set `PAKKA_DATABASE_URL` for stateful features. The database role needs permission to create tables at startup. For local JSON development set both `PAKKA_ALLOW_FILE_STORE=1` and `PAKKA_STATE_DIR`.
+
+For [player chat](chat.md), share `PAKKA_CHAT_KEY` with the website, set `PAKKA_CHAT_WEBSITE_URL` to its private base URL and configure model authentication. Run a single chat writer because conversations and consent are cached in memory. Keep the listener private. Other settings follow.
 
 | Variable | Purpose |
 |---|---|

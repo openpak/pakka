@@ -9,14 +9,17 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/app .
 
 # Fetch and verify the target-arch musl build of Antigravity CLI (agy).
-FROM --platform=$BUILDPLATFORM alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc AS agy
+FROM --platform=$BUILDPLATFORM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS agy
 ARG TARGETARCH
 RUN apk add --no-cache ca-certificates curl tar
 RUN set -eu; \
-    manifest=$(curl -fsSL "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_${TARGETARCH}_musl.json"); \
-    url=$(printf '%s\n' "$manifest" | sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'); \
-    sha512=$(printf '%s\n' "$manifest" | sed -n 's/.*"sha512"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'); \
-    test -n "$url" && test -n "$sha512"; \
+    case "$TARGETARCH" in \
+      amd64) url="https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.30-6546581994995712/linux-x64-musl/cli_linux_x64_musl.tar.gz"; \
+        sha512="a0e4dca2cfb9b745bc8ece3724529438ab9ec970b316c97d4765e0bee8d018425d466892d5e31e415615849143858a9cd0935ebfdfb4a295ccc9e8bd1562ba6c" ;; \
+      arm64) url="https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.30-6546581994995712/linux-arm-musl/cli_linux_arm64_musl.tar.gz"; \
+        sha512="5bd84a425bcf2a6c7491c741ba26cf2446f121912ee5bbb484cb45413a72d66da0461defe6f26798460ea9e02aae43fec8ed34e507a719eb594d5d95d3398c7b" ;; \
+      *) exit 1 ;; \
+    esac; \
     mkdir -p /out /staging; \
     curl -fsSL -o /staging/agy.tar.gz "$url"; \
     actual=$(sha512sum /staging/agy.tar.gz | cut -d' ' -f1); \
@@ -25,7 +28,7 @@ RUN set -eu; \
     mv /staging/antigravity /out/agy; \
     chmod 0755 /out/agy
 
-FROM alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 LABEL org.opencontainers.image.source=https://github.com/openpak/pakka
 RUN apk add --no-cache ca-certificates tzdata libgcc libstdc++ \
  && adduser -D -u 65532 -h /app app

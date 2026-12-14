@@ -8,7 +8,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"pakka/internal/store"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -442,9 +444,9 @@ func TestSanitizeAndModelOnlySeesRedactedText(t *testing.T) {
 	}}
 	r := newRig(t, model, nil)
 	id := mustConv(t, r, "acct-a", "g-a")
-	r.as(t, "acct-a", "g-a", "POST", "/v1/chat/conversations/"+id+"/messages", map[string]string{"text": "my email is jane.doe@example.com"})
-	if strings.Contains(seen, "jane.doe") {
-		t.Errorf("model saw the email: %s", seen)
+	r.as(t, "acct-a", "g-a", "POST", "/v1/chat/conversations/"+id+"/messages", map[string]string{"text": "my email is jane.doe@example.com bEaReR fake-token.abc+def/=="})
+	if strings.Contains(seen, "jane.doe") || strings.Contains(seen, "fake-token") || !strings.Contains(seen, "[token]") {
+		t.Errorf("unexpected model input: %s", seen)
 	}
 	// The player's own transcript keeps what they typed.
 	if _, b := r.as(t, "acct-a", "g-a", "GET", "/v1/chat/conversations/"+id, nil); !strings.Contains(b, "jane.doe") {
@@ -457,7 +459,7 @@ func TestPurgeExpired(t *testing.T) {
 	c, _ := st.Create("a")
 	now := time.Now().Add(48 * time.Hour)
 	st.clock = func() time.Time { return now }
-	if n := st.Purge(24 * time.Hour); n != 1 {
+	if n, err := st.Purge(24 * time.Hour); err != nil || n != 1 {
 		t.Errorf("purged %d", n)
 	}
 	if _, err := st.Get("a", c.ID); err == nil {
@@ -506,5 +508,63 @@ func TestEraseAccountRemovesOnlyThatAccountsChats(t *testing.T) {
 	st, _ := NewStore(store.MustFiles(r.svc.cfg.StateDir), 3)
 	if _, err := st.Get("acct-a", a); err == nil {
 		t.Error("conversation survived reload")
+	}
+}
+
+func TestStorageFailuresAndRetry(t *testing.T) {
+	dir := t.TempDir()
+	r := newRig(t, nil, func(c *Config) { c.StateDir = dir })
+	id := mustConv(t, r, "acct-a", "g-a")
+	check := func(method, path string, want int) {
+		t.Helper()
+		if got, body := r.as(t, "acct-a", "g-a", method, "/v1/chat/"+path, nil); got != want {
+			t.Fatalf("%s %s: %d %s", method, path, got, body)
+		}
+	}
+	block := func(path string) func() {
+		t.Helper()
+		if err := os.Rename(path, path+".saved"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("blocked"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return func() {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(path+".saved", path); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	restore := block(filepath.Join(dir, "chat"))
+	check("DELETE", "conversations/"+id, 503)
+	if _, err := r.svc.store.Purge(-time.Hour); err == nil {
+		t.Fatal("purge ignored failure")
+	}
+	check("DELETE", "account", 503)
+	check("GET", "conversations/"+id, 200)
+	restore()
+	check("POST", "consent", 200)
+	restore = block(dir)
+	check("DELETE", "consent", 503)
+	if r.svc.consents.Accepted("acct-a") {
+		t.Fatal("withdrawal should immediately block use")
+	}
+	check("POST", "consent", 503)
+	if r.svc.consents.Accepted("acct-a") {
+		t.Fatal("failed acceptance enabled chat")
+	}
+	restore()
+	check("DELETE", "account", 200)
+	ds := store.MustFiles(dir)
+	consents, err := NewConsents(ds)
+	if err != nil || consents.Accepted("acct-a") {
+		t.Fatal("consent after restart", err)
+	}
+	st, err := NewStore(ds, 3)
+	if err != nil || len(st.List("acct-a")) != 0 {
+		t.Fatal("conversation after restart", err)
 	}
 }

@@ -4,7 +4,7 @@ OpenPak's AI assistant for players and network maintainers, powered by the Googl
 
 [OpenPak](https://github.com/openpak) is an open-source, multi-console network where players can keep their identity, friends and community across devices. Multiplayer compatibility depends on each game.
 
-## What we are building
+## Roadmap
 
 Pakka will investigate connection problems, collect diagnostic evidence, suggest repairs and verify the outcome. Console homebrew apps and dashboards are intended entry points, starting with selected platforms.
 
@@ -12,13 +12,13 @@ Players will also be able to invite their own AI agent into a shared troubleshoo
 
 For maintainers, Pakka will combine network health signals, player feedback and consented diagnostic results to identify recurring problems, prepare bug reports and propose fixes for human review.
 
-## Initial foundation: server-side Go harness
+## Current service
 
-Pakka runs as a Go agent harness deployed on an OpenPak server. It connects multi-tier Antigravity CLI (`agy`) model reasoning (a lightweight monitor model for screening/routing and a stronger decision model for investigations, agent replies, and moderation confirmation) to a registered tool set for OpenPak services, with Discord, website and app adapters sharing the same session and authorization layer. Built-in CLI tools are strictly denied on every invocation so untrusted chat can never execute host commands. Model credentials stay on the server.
+Pakka runs as a Go agent harness deployed on an OpenPak server. It connects multi-tier Antigravity CLI (`agy`) model reasoning (a lightweight monitor model for screening/routing and a stronger decision model for investigations, agent replies, and moderation confirmation) to a registered tool set for OpenPak services, with Discord role checks and website-authenticated player chat. Each invocation requests strict CLI permissions and denies built-in command, file, URL and MCP tools. Model credentials stay on the server.
 
-The first vertical slice is a request from one entry point, an authorized read-only service check, and an evidence-backed response. Implement the website/app API and Discord entry points around the same core rather than separate agents. Console clients and personal-agent collaboration follow this foundation.
+See [player chat](docs/chat.md) for access and retention settings and [data use](docs/data-use.md) for filtering, moderation and deletion. Console clients and personal-agent collaboration remain planned.
 
-## First milestone
+## Planned recovery milestone
 
 One supported platform, one reproducible connection failure, one reversible repair and a verified retest. Include a service outage scenario where Pakka correctly avoids unnecessary local changes. Broader console support follows working evidence rather than a blanket compatibility claim.
 
@@ -28,13 +28,11 @@ One supported platform, one reproducible connection failure, one reversible repa
 - [Implementation plan](docs/plan.md)
 - [M1 evidence proposal](docs/m1-proposal.md)
 - [Hackathon contribution record](HACKATHON.md)
-- [Contributing](CONTRIBUTING.md)
 - [Agent instructions](AGENTS.md)
 
 ## Development
 
-Go 1.26+, standard library only (no external dependencies). The repo builds
-standalone; the workspace `go.work` is ignored:
+Use Go 1.26 or later. [go.mod](go.mod) pins DiscordGo, pgx and their dependencies. Build standalone with the workspace disabled.
 
 ```sh
 GOWORK=off go build ./...
@@ -90,8 +88,7 @@ Mentions: `@pakka <question>` talks to the moderator agent — the model
 answers in chat using live diagnostics, service status, and recent log
 alerts, and can post a notice to a staff channel when asked. Mentions can
 be limited to moderator roles with `PAKKA_DISCORD_MOD_ROLES` (the guild
-owner always passes); both user and role mentions trigger. All chat-bound
-output is redacted (IPs, tokens, secrets, paths never reach Discord).
+owner always passes); both user and role mentions trigger. Pakka filters common IPs, tokens, secrets and paths from chat output. Keep sensitive information out of messages.
 
 Set `PAKKA_DISCORD_GUILDS` to a comma-separated guild allowlist to restrict
 where the bot answers (empty = everywhere it can read). Live investigations

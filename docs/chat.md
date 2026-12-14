@@ -36,3 +36,9 @@ Tools: `docs_search` (docs.openpak.org search index), `service_status`,
 `my_consoles`, `my_friends`, `my_rewards`, `diagnose_connection` (existing
 investigator, read-only). There are no write tools. See `data-use.md` for what is
 sent to the model.
+
+A failed consent write, conversation deletion or account erasure returns HTTP
+503. Retry until the server confirms success. A failed withdrawal blocks new
+requests in the running process, but needs a successful retry to survive a
+restart. A failed reply save emits an SSE `storage_error` instead of `done`.
+Retention cleanup runs at startup and hourly.

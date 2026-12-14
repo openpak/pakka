@@ -21,6 +21,7 @@ func writeFakeAgy(t *testing.T, scriptOut string, exitCode int) (bin, recordPath
 		"{\n" +
 		"  printf 'ARGS: %s\\n' \"$*\"\n" +
 		"  printf 'GEMINI_API_KEY=%s\\n' \"$GEMINI_API_KEY\"\n" +
+		"  echo ENV=$PAKKA_DATABASE_URL:$PAKKA_DISCORD_TOKEN:$AGY_ADC_AUTH\n" +
 		"  printf 'STDIN: '\n" +
 		"  cat\n" +
 		"} > " + quoteSH(recordPath) + "\n" +
@@ -156,5 +157,23 @@ func TestWithModelAndEqualProfile(t *testing.T) {
 	}
 	if def := NewClient(Options{}).ModelName(); def != "default" {
 		t.Fatalf("default ModelName = %q", def)
+	}
+}
+
+func TestChildEnvironment(t *testing.T) {
+	t.Setenv("PAKKA_DATABASE_URL", "synthetic")
+	t.Setenv("PAKKA_DISCORD_TOKEN", "synthetic")
+	t.Setenv("GEMINI_API_KEY", "synthetic")
+	t.Setenv("AGY_ADC_AUTH", "true")
+	for _, key := range []string{"", "explicit"} {
+		bin, rec := writeFakeAgy(t, `{"event":"result","result":{"status":"SUCCESS","response":"ok"}}`, 0)
+		_, err := NewClient(Options{Bin: bin, GeminiAPIKey: key}).Chat(context.Background(), []Message{{Role: RoleUser, Content: "hi"}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(rec)
+		if err != nil || !strings.Contains(string(data), "ENV=::true\n") || !strings.Contains(string(data), "GEMINI_API_KEY="+key+"\n") {
+			t.Fatal("incorrect CLI environment", err)
+		}
 	}
 }

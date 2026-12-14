@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"pakka/internal/agy"
+	"pakka/internal/privacy"
 )
 
 // Screener evaluates a message within its recent conversation window.
@@ -107,18 +108,29 @@ func (d AgyDecider) Decide(ctx context.Context, msg Message, recent []Message, i
 
 func formatConversation(msg Message, recent []Message, initial *Assessment) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "Source: %s | Room: %s\n\n", msg.Source, roomLabel(msg))
+	// Labels are local to this prompt. Keep case and routing metadata on the server.
+	speakers := make(map[string]string)
+	label := func(m Message) string {
+		key := m.AuthorID
+		if key == "" {
+			key = "name:" + m.AuthorName
+		}
+		if speakers[key] == "" {
+			speakers[key] = fmt.Sprintf("speaker-%d", len(speakers)+1)
+		}
+		return speakers[key]
+	}
 	if len(recent) > 0 {
 		sb.WriteString("Recent conversation context (oldest to newest):\n")
 		for _, m := range recent {
-			fmt.Fprintf(&sb, "- [%s]: %s\n", authorLabel(m), clip(m.Content, 400))
+			fmt.Fprintf(&sb, "- [%s]: %s\n", label(m), clip(privacy.Sanitize(m.Content), 400))
 		}
 		sb.WriteString("\n")
 	}
-	fmt.Fprintf(&sb, "Latest message to evaluate:\n[%s]: %s\n", authorLabel(msg), clip(msg.Content, 1000))
+	fmt.Fprintf(&sb, "Latest message to evaluate:\n[%s]: %s\n", label(msg), clip(privacy.Sanitize(msg.Content), 1000))
 	if initial != nil {
 		fmt.Fprintf(&sb, "\nInitial screener flag: severity=%s category=%s suggested=%s reason=%q\n",
-			initial.Severity, initial.Category, initial.SuggestedAction, initial.Reason)
+			initial.Severity, initial.Category, initial.SuggestedAction, privacy.Sanitize(initial.Reason))
 	}
 	return sb.String()
 }
@@ -150,24 +162,6 @@ func normalizeAssessment(a Assessment) Assessment {
 	}
 	return a
 }
-
-func roomLabel(m Message) string {
-	if m.RoomName != "" {
-		return m.RoomName
-	}
-	return m.RoomID
-}
-
-func authorLabel(m Message) string {
-	if m.AuthorName != "" {
-		return m.AuthorName
-	}
-	if m.AuthorID != "" {
-		return m.AuthorID
-	}
-	return "unknown"
-}
-
 func clip(s string, maxLen int) string {
 	s = strings.TrimSpace(strings.ReplaceAll(s, "\r", ""))
 	if len(s) > maxLen {

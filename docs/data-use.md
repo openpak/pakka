@@ -1,8 +1,5 @@
 # Pakka chat: data use
 
-Updated 2026-12-13 after migrating Pakka from the Meta Model API (`muse-spark-1.3-contributor`)
-to Google Antigravity CLI (`agy`) via `internal/agy`.
-
 ## Model backend
 
 Pakka invokes `agy` in headless `stream-json` mode with all built-in CLI tools
@@ -36,25 +33,30 @@ Multi-model tiers are supported through configuration:
 - Pakka chat remains restricted to accounts aged 18 or over, with no parental
   override. Pakka asks the website (`eligibility`) on every gated call and
   refuses when the answer is no or cannot be obtained.
-- Everything sent to the model passes through `chat.Sanitize` (emails, friend
-  codes, IP addresses, IDs, serials, phone-like numbers, `"password is ..."`
-  statements, bearer tokens). Players are told not to share passwords or
-  personal details.
+- Pakka filters player messages and tool results for common identifiers and
+  credentials, including bearer tokens. Pattern matching can miss personal data.
+  Never paste passwords, access tokens or personal details into chat.
 
 ## What is sent to Google Antigravity
 
-- The system prompt, the last 20 turns of the conversation (sanitised), and tool
-  results (sanitised and infrastructure-redacted).
-- Tool results are summaries: console names (not serials), the friends count (no
-  names), the Rewards balance and mission progress, public service status,
-  documentation excerpts, connection check outcomes.
-- Never sent: account id, email, display name, session or grant tokens, friend names.
-- For chat moderation screening, recent room messages (bounded and redacted when
-  flagged) are evaluated in context; confirmed flags are queued only for human
-  moderators on Discord.
+- Replies use a system prompt, up to 20 recent messages and filtered tool
+  summaries such as console names, friend counts and service status.
+- When moderation is enabled, screening and optional confirmation use filtered
+  message text and temporary speaker labels. Pakka keeps account, author and
+  room metadata and website grants out of these prompts.
+- Staff may receive flagged excerpts and identifiers for review. Player chat
+  flags require human review. The separate [Discord warning policy](deploy.md#discord-warning-policy)
+  can act on eligible Discord messages.
 
 ## What OpenPak stores
 
-Conversation text per account, for 30 days after the last message, or until the
-player deletes it (removed at once). OpenPak does not train on it. Data already
-sent to Google follows Google's terms and retention policies.
+Pakka stores conversation text, including the original player messages, and
+records acceptance of the notice. Withdrawing consent stops new requests.
+Delete conversations separately to remove history. Successful deletion removes
+the saved conversation. If a storage error occurs, retry the request. An
+account erasure can complete in stages and is safe to repeat.
+
+The default retention period is 30 days after the last message. Pakka checks
+at startup and hourly and retries failed cleanup on subsequent sweeps.
+OpenPak does not train on chats. Deletion cannot recall data already sent to
+Google, which follows Google's own terms and retention policies.

@@ -286,8 +286,15 @@ func (c *Client) invoke(ctx context.Context, prompt string, schema any) (headles
 	if c.opts.WorkDir != "" {
 		cmd.Dir = c.opts.WorkDir
 	}
+	// A nil Env would inherit database, Discord and service credentials.
+	cmd.Env = []string{}
+	for _, key := range []string{"PATH", "HOME", "TMPDIR", "LANG", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "SSL_CERT_FILE", "SSL_CERT_DIR", "AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION"} {
+		if value, ok := os.LookupEnv(key); ok {
+			cmd.Env = append(cmd.Env, key+"="+value)
+		}
+	}
 	if c.opts.GeminiAPIKey != "" {
-		cmd.Env = append(os.Environ(), "GEMINI_API_KEY="+c.opts.GeminiAPIKey)
+		cmd.Env = append(cmd.Env, "GEMINI_API_KEY="+c.opts.GeminiAPIKey)
 	}
 
 	inputLine, err := json.Marshal(map[string]any{

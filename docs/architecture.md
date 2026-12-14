@@ -1,6 +1,8 @@
-# Architecture proposal
+# Architecture
 
-This is a design, not a description of deployed functionality.
+The Go service exposes HTTP diagnostics and [player chat](chat.md), integrates with Discord and supports [publishing](publisher.md). PostgreSQL stores durable state. The Google Antigravity CLI runs with an explicit environment allowlist. See [deployment](deploy.md) and [data use](data-use.md).
+
+The following sections describe the original design and future client work.
 
 ## Go harness foundation
 
@@ -8,7 +10,7 @@ The initial runtime will be a server-side Go service. Keep the agent loop, model
 
 Start service integration with allowlisted read-only tools and short-lived request context. Add mutations only with explicitly scoped permission, audit records and rollback where supported. Do not equate Discord identity with an OpenPak account without a verified link.
 
-Deploy as an independently built container, following existing OpenPak service conventions after confirming current deployment requirements. Include health/readiness, graceful shutdown, bounded concurrency, request timeouts, structured redacted logs and server-only secret injection. No deployment has been implemented yet.
+Deploy as an independently built container, following existing OpenPak service conventions after confirming current deployment requirements. Include health/readiness, graceful shutdown, bounded concurrency, request timeouts, structured redacted logs and server-only secret injection.
 
 Publishing (OpenVerse posts as the official account, News articles, a staff review queue) is described in [publisher.md](publisher.md).
 
@@ -16,7 +18,7 @@ Publishing (OpenVerse posts as the official account, News articles, a staff revi
 
 1. Entry adapters: console interfaces and, later, community integrations start a support session.
 2. Session service: tracks player consent, participating agents, evidence and investigation state.
-3. Meta model adapter: powers tool selection, diagnosis and repair proposals through Meta Model API. Confirm current API contracts and select a model before implementation. Provider credentials stay on the backend.
+3. Model adapter: the current implementation uses Google Antigravity CLI for tool selection and diagnosis. Provider credentials stay on the backend.
 4. Diagnostic tools: execute bounded, typed checks against approved OpenPak endpoints. Return structured evidence rather than asking the model to infer success from prose.
 5. Local adapters: the player's agent or console client performs supported local checks and explicitly authorized repairs.
 6. Verification: repeat relevant checks and report recovered, unresolved or insufficient evidence.

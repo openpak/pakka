@@ -1,12 +1,14 @@
 # Implementation plan
 
+This is the original milestone plan. The Go service, container releases, Discord integration and website-backed player chat are implemented. The current model adapter uses Google Antigravity CLI. See the [runtime guide](../README.md) for supported features and the [contribution record](../HACKATHON.md) for historical milestones.
+
 ## Preparation baseline
 
 Create the public project, document scope and record existing OpenPak dependencies. Do not present this preparation as event-built functionality. Confirm event dates and eligibility boundaries before implementation.
 
 ## Foundation: Go harness and server deployment
 
-Build the shared Go runtime first: Meta adapter, bounded agent loop, session handling, authorization and registered service tools. Expose an authenticated conversation API shared by the website and app, and add a Discord adapter using the same runtime. Choose the first entry point for an end-to-end read-only service check before expanding surfaces.
+Build the shared Go runtime first: model adapter, bounded agent loop, session handling, authorization and registered service tools. Expose an authenticated conversation API shared by the website and app, and add a Discord adapter using the same runtime. Choose the first entry point for an end-to-end read-only service check before expanding surfaces.
 
 Prepare container packaging, CI, health/readiness checks, graceful shutdown, redacted logs and configuration documentation. Validate locally before a separately authorized server deployment. Confirm account linking and per-tool permissions for every entry point.
 
@@ -22,9 +24,9 @@ Choose a platform based on available hardware and toolchains. Reproduce one loca
 
 Done when both cases produce deterministic structured results.
 
-## Milestone 2: Meta investigation
+## Milestone 2: model investigation
 
-Implement a backend, a current Meta API integration and a small allowlisted tool registry. Add bounded investigation, evidence-backed findings and an insufficient-evidence outcome.
+Implement a backend, a model integration and a small allowlisted tool registry. Add bounded investigation, evidence-backed findings and an insufficient-evidence outcome.
 
 Done when the model chooses useful checks and distinguishes local failure from outage on the fixtures and a real integration.
 

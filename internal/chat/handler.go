@@ -54,9 +54,13 @@ func New(cfg Config, agent *Agent, log *slog.Logger) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	consents, err := NewConsents(ds)
+	if err != nil {
+		return nil, err
+	}
 	lim := NewLimiter(cfg.BurstPerMinute, cfg.DailyCap, cfg.DiagnosesPerHour)
 	agent.Limits = lim
-	return &Service{cfg: cfg, store: st, consents: NewConsents(ds), limits: lim, agent: agent,
+	return &Service{cfg: cfg, store: st, consents: consents, limits: lim, agent: agent,
 		sem: make(chan struct{}, cfg.MaxConcurrent), log: log}, nil
 }
 
@@ -65,7 +69,11 @@ func (s *Service) Run(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
-		if n := s.store.Purge(s.cfg.Retention); n > 0 {
+		n, err := s.store.Purge(s.cfg.Retention)
+		if err != nil {
+			s.log.Error("chat: retention sweep incomplete, will retry")
+		}
+		if n > 0 {
 			s.log.Info("chat: purged expired conversations", "count", n)
 		}
 		s.limits.Sweep()
@@ -166,12 +174,18 @@ func (s *Service) accept(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 		writeErr(w, http.StatusForbidden, "not_available", "Pakka isn't available on this account")
 		return
 	}
-	s.consents.Accept(rc.account)
+	if err := s.consents.Accept(rc.account); err != nil {
+		storageError(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"consent": true, "notice_version": NoticeVersion})
 }
 
 func (s *Service) withdraw(w http.ResponseWriter, _ *http.Request, rc reqCtx) {
-	s.consents.Withdraw(rc.account)
+	if err := s.consents.Withdraw(rc.account); err != nil {
+		storageError(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"consent": false})
 }
 
@@ -184,8 +198,15 @@ func (s *Service) eraseAccount(w http.ResponseWriter, _ *http.Request, rc reqCtx
 			return
 		}
 	}
-	n := s.store.EraseAccount(rc.account)
-	s.consents.Withdraw(rc.account)
+	if err := s.consents.Withdraw(rc.account); err != nil {
+		storageError(w)
+		return
+	}
+	n, err := s.store.EraseAccount(rc.account)
+	if err != nil {
+		storageError(w)
+		return
+	}
 	s.limits.Forget(rc.account)
 	writeJSON(w, http.StatusOK, map[string]any{"erased": true, "conversations": n})
 }
@@ -212,7 +233,7 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 		return
 	}
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "internal", "internal error")
+		storageError(w)
 		return
 	}
 	writeJSON(w, http.StatusCreated, view(c))
@@ -231,6 +252,10 @@ func (s *Service) get(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 
 func (s *Service) remove(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 	if err := s.store.Delete(rc.account, r.PathValue("id")); err != nil {
+		if !errors.Is(err, ErrNotFound) {
+			storageError(w)
+			return
+		}
 		writeErr(w, http.StatusNotFound, "not_found", "conversation not found")
 		return
 	}
@@ -286,6 +311,10 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 		return
 	}
 	if err := s.store.Append(rc.account, id, Message{Role: RoleUser, Text: text}); err != nil {
+		if !errors.Is(err, ErrNotFound) {
+			storageError(w)
+			return
+		}
 		writeErr(w, http.StatusNotFound, "not_found", "conversation not found")
 		return
 	}
@@ -322,7 +351,10 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 		time.Sleep(15 * time.Millisecond)
 	}
 	m := Message{ID: newID(), Role: RoleAssistant, Text: reply}
-	_ = s.store.Append(rc.account, id, m)
+	if err := s.store.Append(rc.account, id, m); err != nil {
+		emit("error", map[string]string{"code": "storage_error"})
+		return
+	}
 	emit("done", map[string]string{"message_id": m.ID})
 }
 
@@ -348,6 +380,10 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+func storageError(w http.ResponseWriter) {
+	writeErr(w, http.StatusServiceUnavailable, "storage_error", "storage unavailable, please retry")
 }
 
 func writeErr(w http.ResponseWriter, status int, code, msg string) {
