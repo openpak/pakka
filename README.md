@@ -370,3 +370,10 @@ It does not publish to any channel or issue automatic penalties.
 
 The optional [Community publisher](docs/publisher.md#community-updates) sends
 reviewed bulletins to Pakka Updates from the website staff queue.
+
+Community calendar reads use GET /v1/community/calendar with the existing
+Community ingest key in X-Internal-Key. Keep this route private. Enable
+the Splatfest and live event watchers for the corresponding sources. Only
+scheduled times, opaque identifiers, labels and halftime details go to chat.
+Each Challenge slot has its own entry. An unavailable source is reported
+separately. No publisher credentials or participant lists go to the client.

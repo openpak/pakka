@@ -98,8 +98,11 @@ func MetaFor(kind string) (KindMeta, bool) {
 	return m, ok
 }
 
+type ChallengeSlot struct{ Start, End time.Time }
+
 // EventSummary normalizes status for one active, upcoming, or concluded event.
 type EventSummary struct {
+	Slots        []ChallengeSlot   `json:"-"`
 	Kind         string            `json:"kind"`
 	ID           string            `json:"id"`
 	Title        string            `json:"title,omitempty"`

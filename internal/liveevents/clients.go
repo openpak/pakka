@@ -227,14 +227,15 @@ func stringOr(v any, fallback string) string {
 }
 
 type s3EventItem struct {
-	ID           string    `json:"id"`
-	Title        string    `json:"title"`
-	Phase        string    `json:"phase"`
-	Start        time.Time `json:"start"`
-	End          time.Time `json:"end"`
-	ShiftID      string    `json:"shift_id"`
-	Participants int64     `json:"participants"`
-	TopScore     int64     `json:"top_score"`
+	Slots        []ChallengeSlot `json:"slots"`
+	ID           string          `json:"id"`
+	Title        string          `json:"title"`
+	Phase        string          `json:"phase"`
+	Start        time.Time       `json:"start"`
+	End          time.Time       `json:"end"`
+	ShiftID      string          `json:"shift_id"`
+	Participants int64           `json:"participants"`
+	TopScore     int64           `json:"top_score"`
 }
 
 func (c *S3Client) Status(ctx context.Context) (map[string]KindStatus, error) {
@@ -258,6 +259,7 @@ func (c *S3Client) Status(ctx context.Context) (map[string]KindStatus, error) {
 			}
 			out = append(out, EventSummary{
 				Kind:         kind,
+				Slots:        it.Slots,
 				ID:           it.ID,
 				Title:        it.Title,
 				Phase:        it.Phase,

@@ -538,3 +538,19 @@ func (s *Service) Run(ctx context.Context, every time.Duration) {
 		}
 	}
 }
+
+// CalendarKinds reads the sources that chat cannot obtain from its own
+// rotation and tournament feeds. Bound slow sources independently.
+func (s *Service) CalendarKinds(ctx context.Context) map[string]KindStatus {
+	var wg sync.WaitGroup
+	out := map[string]KindStatus{}
+	now := s.now()
+	var arms, sv, t99 KindStatus
+	wg.Go(func() { arms = s.collectArmsStatus(ctx) })
+	wg.Go(func() { sv = s.collectSVStatus(ctx, now) })
+	wg.Go(func() { t99 = s.collectT99Status(ctx, now) })
+	s.collectS3Status(ctx, map[string]bool{KindS3BigRun: true, KindS3EggstraWork: true, KindS3Challenge: true}, out)
+	wg.Wait()
+	out[KindArmsPartyCrash], out[KindSVTeraRaid], out[KindT99MaximusCup] = arms, sv, t99
+	return out
+}
