@@ -13,6 +13,11 @@ Only templated, factual posts, and only to OpenVerse. The text comes from a fixe
 | `tournament` | `POST /v1/publisher/events` | "{winner} won {tournament}!" |
 | `course` | `POST /v1/publisher/events` | "Featured course: {course} by {creator}." |
 
+Pakka composes accented letters and replaces unsupported symbols such as
+emoji with spaces in the OpenVerse preview. The original article and event
+ID are unchanged. The OpenVerse API reserves space for the Discuss link
+when shortening the preview.
+
 The News mirror baselines silently on first start (the archive is not flooded into OpenVerse), then posts each new article once into the matching game community, or a general room (Announcements, Switch, Help) when the game has no community. A post that Pakka itself sent as News is never mirrored back. Badge-earned activity is not Pakka's job; that is the OpenVerse activity system.
 
 The event endpoint is ready; the game servers do not call it yet.

@@ -177,3 +177,61 @@ func TestChildEnvironment(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionIsolationAndCleanup(t *testing.T) {
+	parent := t.TempDir()
+	root := t.TempDir()
+	t.Setenv("HOME", parent)
+	t.Setenv("TMPDIR", root)
+	t.Setenv("AGY_ADC_AUTH", "")
+	login := filepath.Join(parent, ".gemini", "antigravity-cli")
+	if err := os.MkdirAll(login, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"antigravity-oauth-token-unified", "cli.log"} {
+		if err := os.WriteFile(filepath.Join(login, name), []byte("synthetic"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, mode := range []string{"success", "failure", "timeout"} {
+		t.Run(mode, func(t *testing.T) {
+			bin := filepath.Join(parent, "agy")
+			marker := filepath.Join(parent, "checked-"+mode)
+			body := `#!/bin/sh
+set -eu
+test "$TMPDIR" = "$HOME"
+test "$XDG_CACHE_HOME" = "$HOME/cache"
+test "$XDG_CONFIG_HOME" = "$HOME/config"
+test -L "$HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified"
+test ! -e "$HOME/.gemini/antigravity-cli/cli.log"
+echo private > "$HOME/.gemini/antigravity-cli/cli.log"
+echo ok > ` + quoteSH(marker) + "\n"
+			timeout := 5 * time.Second
+			switch mode {
+			case "success":
+				body += `echo '{"event":"result","result":{"status":"SUCCESS","response":"ok"}}'`
+			case "failure":
+				body += "exit 1"
+			case "timeout":
+				body += "exec sleep 10"
+				timeout = time.Second
+			}
+			if err := os.WriteFile(bin, []byte(body), 0700); err != nil {
+				t.Fatal(err)
+			}
+			_, err := NewClient(Options{Bin: bin, Timeout: timeout}).Chat(context.Background(), []Message{{Role: RoleUser, Content: "hello"}}, nil)
+			if (err == nil) != (mode == "success") {
+				t.Fatalf("unexpected result %v", err)
+			}
+			if _, err := os.Stat(marker); err != nil {
+				t.Fatal(err)
+			}
+			if files, err := os.ReadDir(root); err != nil || len(files) != 0 {
+				t.Fatalf("residual session: %v %v", files, err)
+			}
+			if data, err := os.ReadFile(filepath.Join(login, "cli.log")); err != nil || string(data) != "synthetic" {
+				t.Fatal("persistent history changed")
+			}
+		})
+	}
+}

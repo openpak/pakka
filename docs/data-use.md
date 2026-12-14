@@ -56,6 +56,12 @@ Delete conversations separately to remove history. Successful deletion removes
 the saved conversation. If a storage error occurs, retry the request. An
 account erasure can complete in stages and is safe to repeat.
 
+For each model call, Pakka creates a temporary CLI home for local history,
+summaries, logs and caches. It removes that directory when the call finishes
+or times out. Operators should use [memory-backed storage](deploy.md#session-storage-and-startup)
+to clear leftover files on container shutdown. Saved chat history and OAuth
+credentials have separate lifetimes.
+
 The default retention period is 30 days after the last message. Pakka checks
 at startup and hourly and retries failed cleanup on subsequent sweeps.
 OpenPak does not train on chats. Deletion cannot recall data already sent to

@@ -2,7 +2,7 @@
 
 ## Build and test
 
-Use Go 1.26 or later. The standalone build downloads DiscordGo, pgx and transitive dependencies pinned in [go.mod](../go.mod) and verified with go.sum.
+Use Go 1.26 or later. The standalone build downloads DiscordGo, pgx, x/text and transitive dependencies pinned in [go.mod](../go.mod) and verified with go.sum.
 
 ```sh
 GOWORK=off go build ./...
@@ -37,6 +37,32 @@ Choose one authentication method.
 - mount authenticated Antigravity CLI credentials at `/app/.gemini` (read-write if token refresh is needed), or
 - set `PAKKA_AGY_GEMINI_API_KEY` (uses Gemini API key mode without a Google account session), or
 - mount Google Cloud ADC credentials and set `AGY_ADC_AUTH=true`.
+
+### Session storage and startup
+
+Each CLI call gets a private home under `TMPDIR` and removes it on return,
+including CLI errors and timeouts. For containers, mount a private tmpfs at
+`/app/agy-sessions` so abrupt container termination also clears temporary
+data. Size it for peak concurrent requests. Example Quadlet setting:
+
+```ini
+[Container]
+Tmpfs=/app/agy-sessions:rw,noexec,nosuid,nodev,size=512m,uid=65532,gid=65532,mode=0700
+```
+
+For OAuth, mount a dedicated login directory at `/app/.gemini`. The client
+links only the unified OAuth token, its session file and the installation ID
+from `antigravity-cli/` when available. API key and ADC mode skip these links.
+Provide an explicit ADC credential path with `GOOGLE_APPLICATION_CREDENTIALS`
+when using a credentials file.
+
+Provision state and login directories once for container UID and GID 65532.
+For rootless Podman use `podman unshare stat -c '%u:%g' PATH` to verify each
+directory. Once ownership is correct, omit the recursive `:U` mount option.
+It walks the directory tree on every launch and can delay restarts.
+On upgrade, verify a synthetic request succeeds before retiring old CLI
+history. Session isolation only affects new calls. Keep credentials and
+database records separate from any history cleanup.
 
 ## Configuration
 

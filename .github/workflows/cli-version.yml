@@ -1,0 +1,26 @@
+name: Check Antigravity CLI pins
+on:
+  schedule:
+    - cron: '27 7 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Compare both musl builds with the upstream manifests
+        run: |
+          set -eu
+          for arch in amd64 arm64; do
+            manifest=$(curl --fail --silent --show-error --retry 3 --max-time 30 "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_${arch}_musl.json")
+            url=$(jq -er '.url | select(startswith("https://storage.googleapis.com/"))' <<< "$manifest")
+            digest=$(jq -er '.sha512 | select(test("^[a-f0-9]{128}$"))' <<< "$manifest")
+            if ! grep -Fq "$arch) url=\"$url\"" Dockerfile || ! grep -Fq "sha512=\"$digest\"" Dockerfile; then
+              echo "::error::Review the $arch agy URL and SHA-512 in Dockerfile"
+              exit 1
+            fi
+          done

@@ -1072,3 +1072,25 @@ func TestSplatfestPublishToolApprovalIdempotencyAndModelDraft(t *testing.T) {
 		t.Fatalf("idempotent reward re-exec: %+v err=%v calls=%d", r2, err, fb.rewardCalls)
 	}
 }
+
+func TestMirrorConsoleAlphabet(t *testing.T) {
+	const input = "🎮 Cafe\u0301\u00a0更新🚀now\t→ 50% ★"
+	if got := mirrorText(input); got != "Café 更新 now → 50% ★" {
+		t.Fatalf("mirror text %q", got)
+	}
+	s, ov, news := newSvc(t, CatNewsMirror)
+	ctx := context.Background()
+	if _, err := s.MirrorPass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	news.publish("openpak_news", 1, input)
+	for i := 0; i < 2; i++ {
+		if _, err := s.MirrorPass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := ov.posts["news:openpak_news:1"]
+	if !p.Discuss || ov.postCount() != 1 || !strings.Contains(p.Body, "Café 更新 now → 50% ★") || strings.Contains(p.Body, "🎮") {
+		t.Fatalf("unexpected mirror %+v", p)
+	}
+}

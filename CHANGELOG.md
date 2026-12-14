@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.4 - 2026-12-14
+
+- Normalize mirrored news to the OpenVerse post alphabet.
+- Use a separate temporary home for each model call and clean it on return.
+- Document fast container startup and add weekly dependency and CLI checks.
+
 ## 0.21.3 - 2026-12-14
 
 - Update Gorilla WebSocket and the Go crypto, sys, sync and text modules.

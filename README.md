@@ -32,7 +32,7 @@ One supported platform, one reproducible connection failure, one reversible repa
 
 ## Development
 
-Use Go 1.26 or later. [go.mod](go.mod) pins DiscordGo, pgx and their dependencies. Build standalone with the workspace disabled.
+Use Go 1.26 or later. [go.mod](go.mod) pins DiscordGo, pgx, x/text and their dependencies. Build standalone with the workspace disabled.
 
 ```sh
 GOWORK=off go build ./...
@@ -63,6 +63,14 @@ Live-check targets come only from the environment, never from requests.
 Live investigations need `agy` CLI enabled; fixture mode works without it.
 
 Never commit credentials, player logs, account data or private research. Use synthetic diagnostic fixtures in public examples.
+
+## Maintenance
+
+Dependabot checks Go modules, GitHub Actions and container images weekly.
+A separate weekly [CLI check](.github/workflows/cli-version.yml) compares
+both pinned downloads with the upstream manifests. Review and test updates
+before releasing. See the [operator guide](docs/deploy.md) for volume ownership
+and temporary session storage.
 
 ## Discord
 

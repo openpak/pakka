@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // A template turns checked facts into text. Auto-published posts can only
@@ -106,6 +108,19 @@ func cleanFact(key, v string) (string, error) {
 	return v, nil
 }
 
+// mirrorText matches the console post alphabet accepted by OpenVerse.
+// Compose accents first and separate words where unsupported symbols occur.
+func mirrorText(s string) string {
+	const symbols = "$^¨←→↑↓√|¦⇒⇔¤¢€£¥™©®+×÷=±∞`΄΅˘˙¸˛~˜°¹²³♭♪¬¯¼½¾♡♥●◆■▲▼☆★♀♂<>"
+	text := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsPunct(r) || ('0' <= r && r <= '9') || strings.ContainsRune(symbols, r) {
+			return r
+		}
+		return ' '
+	}, norm.NFC.String(s))
+	return strings.Join(strings.Fields(text), " ")
+}
+
 // RenderTemplate validates the facts and fills the template.
 func RenderTemplate(category, name string, facts Facts) (title, body string, err error) {
 	t, ok := templates[category][name]
@@ -117,7 +132,7 @@ func RenderTemplate(category, name string, facts Facts) (title, body string, err
 	// links; the other templates take short player-supplied names.
 	for k, v := range facts {
 		if category == CatNewsMirror {
-			clean[k] = strings.Join(strings.Fields(v), " ")
+			clean[k] = mirrorText(v)
 			continue
 		}
 		cv, err := cleanFact(k, v)

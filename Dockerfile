@@ -38,10 +38,11 @@ COPY --from=agy /out/agy /usr/local/bin/agy
 
 # /app/data holds state/credentials (mount ~/.gemini at /app/.gemini if using OAuth);
 # /app/workdir is an empty read-only directory used as cmd.Dir for agy subprocesses.
-RUN mkdir -p /app/data /app/workdir \
- && chown -R 65532:65532 /app/data \
+RUN mkdir -p /app/data /app/workdir /app/agy-sessions \
+ && chown -R 65532:65532 /app/data /app/agy-sessions \
+ && chmod 0700 /app/agy-sessions \
  && chmod 0555 /app/workdir
-ENV PAKKA_AGY_WORKDIR=/app/workdir
+ENV PAKKA_AGY_WORKDIR=/app/workdir TMPDIR=/app/agy-sessions
 # Runs unprivileged: rootless podman maps this uid into the host's subuid range, and every
 # listener is >=20000 so no capability is needed to bind.
 USER 65532:65532

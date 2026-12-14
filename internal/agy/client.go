@@ -249,7 +249,7 @@ type headlessResult struct {
 	StructuredOutput json.RawMessage `json:"structured_output,omitempty"`
 }
 
-func (c *Client) invoke(ctx context.Context, prompt string, schema any) (headlessResult, error) {
+func (c *Client) invoke(ctx context.Context, prompt string, schema any) (result headlessResult, err error) {
 	var zero headlessResult
 	if c == nil {
 		return zero, errors.New("agy: nil client")
@@ -287,8 +287,17 @@ func (c *Client) invoke(ctx context.Context, prompt string, schema any) (headles
 		cmd.Dir = c.opts.WorkDir
 	}
 	// A nil Env would inherit database, Discord and service credentials.
-	cmd.Env = []string{}
-	for _, key := range []string{"PATH", "HOME", "TMPDIR", "LANG", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "SSL_CERT_FILE", "SSL_CERT_DIR", "AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION"} {
+	home, err := sessionHome(c.opts.GeminiAPIKey == "" && os.Getenv("AGY_ADC_AUTH") != "true")
+	if err != nil {
+		return zero, err
+	}
+	defer func() {
+		if cleanupErr := os.RemoveAll(home); cleanupErr != nil {
+			err = errors.Join(err, fmt.Errorf("agy session cleanup: %w", cleanupErr))
+		}
+	}()
+	cmd.Env = []string{"HOME=" + home, "TMPDIR=" + home, "XDG_CONFIG_HOME=" + home + "/config", "XDG_CACHE_HOME=" + home + "/cache"}
+	for _, key := range []string{"PATH", "LANG", "SSL_CERT_FILE", "SSL_CERT_DIR", "AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION"} {
 		if value, ok := os.LookupEnv(key); ok {
 			cmd.Env = append(cmd.Env, key+"="+value)
 		}

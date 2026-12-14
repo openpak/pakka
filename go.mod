@@ -5,6 +5,7 @@ go 1.26.0
 require (
 	github.com/bwmarrin/discordgo v0.29.0
 	github.com/jackc/pgx/v5 v5.11.0
+	golang.org/x/text v0.45.0
 )
 
 // Keep WebSocket, x/crypto and x/sys above DiscordGo's older transitive
@@ -17,5 +18,4 @@ require (
 	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
-	golang.org/x/text v0.45.0 // indirect
 )
