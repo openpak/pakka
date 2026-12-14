@@ -83,7 +83,7 @@ Commands (prefix `!pakka`, configurable via `PAKKA_DISCORD_PREFIX`):
 - `!pakka run [scenario] [fixture|live]` — run checks (default: all-pass fixture)
 - `!pakka investigate [fixture [scenario]|live] <symptoms>` — diagnose a problem
 - `!pakka eshop` — eShop update watch status (tracked/behind titles, last sync)
-- `!pakka mod list|show|dismiss|silence|kick|ban` — review and act on flagged chat moderation cases (staff only)
+- `!pakka mod list|show|warn|reverse|dismiss|silence|kick|ban` — review and act on flagged chat moderation cases (staff only)
 
 Mentions: `@pakka <question>` talks to the moderator agent — the model
 answers in chat using live diagnostics, service status, and recent log
@@ -157,10 +157,13 @@ player chat, and external chat services posting to `POST /v1/moderation/messages
 (authenticated with `PAKKA_MOD_INGEST_KEY` when set). A lightweight monitor model
 (`PAKKA_AGY_MONITOR_MODEL`) screens messages in conversation context; when a
 stronger decision model (`PAKKA_AGY_DECISION_MODEL`) is configured, it runs a
-second-pass check to drop false positives and recommend an action. Pakka never
-silences, kicks, or bans autonomously — confirmed flags post a review card to
-Discord with **Dismiss**, **Silence 1h**, **Silence 24h**, **Kick**, and
-**Ban** buttons (plus `!pakka mod ...` commands) restricted to moderators.
+second-pass check to drop false positives and recommend an action. By default staff review each flag. With the optional
+[Discord warning policy](docs/deploy.md#discord-warning-policy) enabled, a confirmed minor
+warning sends a private notice. Three warnings in 14 days trigger a one-hour
+timeout. The third such timeout in 30 days becomes 24 hours. A third day-long
+timeout in 90 days goes to staff for removal review. Only staff can kick.
+A permanent ban through Pakka requires two distinct moderators.
+External chat remains review-only.
 
 Account gate: free-text answers on Discord need a linked, adult, notice-accepting
 OpenPak account (`PAKKA_DISCORD_GATE_KEY` = the website internal key,

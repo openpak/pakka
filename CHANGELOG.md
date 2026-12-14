@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.0 - 2026-12-14
+
+- Add prospective Discord warnings, timed restrictions, reversal and two-person ban approval. Reserve the Discord source for gateway messages.
+
 ## 0.17.1 - 2026-12-13
 
 - Allow Discord replies directed at Pakka's own messages (`ReplyToBot`) in `#help`, `#ajuda`, and `#ayuda` to be triaged as follow-ups while continuing to ignore replies to other human members.

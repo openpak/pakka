@@ -35,6 +35,10 @@ func (s *Server) createModerationMessage(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	msg.Source = strings.TrimSpace(msg.Source)
+	if strings.EqualFold(msg.Source, "discord") {
+		writeError(w, http.StatusBadRequest, "discord is reserved for gateway messages")
+		return
+	}
 	msg.RoomID = strings.TrimSpace(msg.RoomID)
 	msg.AuthorID = strings.TrimSpace(msg.AuthorID)
 	msg.Content = strings.TrimSpace(msg.Content)

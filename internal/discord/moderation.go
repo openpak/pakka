@@ -40,8 +40,9 @@ func (e sessionModExecutor) Ban(guildID, userID, reason string) error {
 
 func (e sessionModExecutor) PostReview(channelID, content string, components []discordgo.MessageComponent) (string, error) {
 	msg, err := e.s.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{
-		Content:    truncate(RedactWith(content, e.redact)),
-		Components: components,
+		Content:         truncate(RedactWith(content, e.redact)),
+		AllowedMentions: &discordgo.MessageAllowedMentions{},
+		Components:      components,
 	})
 	if err != nil {
 		return "", err
@@ -52,10 +53,11 @@ func (e sessionModExecutor) PostReview(channelID, content string, components []d
 func (e sessionModExecutor) UpdateReview(channelID, messageID, content string, components []discordgo.MessageComponent) error {
 	text := truncate(RedactWith(content, e.redact))
 	_, err := e.s.ChannelMessageEditComplex(&discordgo.MessageEdit{
-		Channel:    channelID,
-		ID:         messageID,
-		Content:    &text,
-		Components: &components,
+		Channel:         channelID,
+		ID:              messageID,
+		Content:         &text,
+		AllowedMentions: &discordgo.MessageAllowedMentions{},
+		Components:      &components,
 	})
 	return err
 }
@@ -143,8 +145,21 @@ func formatModReview(c moderation.Case) string {
 		quoted := strings.ReplaceAll(c.Excerpt, "\n", "\n> ")
 		fmt.Fprintf(&sb, "> %s\n", quoted)
 	}
+	if c.PolicyNote != "" {
+		fmt.Fprintf(&sb, "**%s**\n", c.PolicyNote)
+	}
+	if c.FirstApprover != "" {
+		fmt.Fprintf(&sb, "Ban requested by %s. A different moderator must confirm.\n", c.FirstApprover)
+	}
+	if c.Status == moderation.StatusOpen && c.Strike {
+		fmt.Fprintf(&sb, "**%s**\n", c.ResolutionNote)
+	}
 	if c.Status != moderation.StatusOpen {
-		line := fmt.Sprintf("\n**Resolved:** `%s` by <@%s>", c.Status, c.ResolvedBy)
+		actor := "<@" + c.ResolvedBy + ">"
+		if c.ResolvedBy == "Pakka" {
+			actor = "Pakka"
+		}
+		line := fmt.Sprintf("\n**Resolved:** `%s` by %s", c.Status, actor)
 		if c.ResolutionNote != "" {
 			line += " — " + c.ResolutionNote
 		}
@@ -158,6 +173,16 @@ func formatModReview(c moderation.Case) string {
 }
 
 func modReviewComponents(c moderation.Case) []discordgo.MessageComponent {
+	if c.Strike && c.Status != moderation.StatusReversed {
+		reverse := discordgo.ActionsRow{Components: []discordgo.MessageComponent{discordgo.Button{Label: "Reverse warning", Style: discordgo.SecondaryButton, CustomID: "pakka:mod:reverse:" + c.ID}}}
+		if c.Status != moderation.StatusOpen {
+			return []discordgo.MessageComponent{reverse}
+		}
+		base := c
+		base.Strike = false
+		base.SentAt = time.Time{}
+		return append(modReviewComponents(base), reverse)
+	}
 	if c.Status != moderation.StatusOpen {
 		return nil
 	}
@@ -192,7 +217,11 @@ func modReviewComponents(c moderation.Case) []discordgo.MessageComponent {
 			},
 		)
 	}
-	return []discordgo.MessageComponent{discordgo.ActionsRow{Components: row}}
+	rows := []discordgo.MessageComponent{discordgo.ActionsRow{Components: row}}
+	if !c.SentAt.IsZero() {
+		rows = append(rows, discordgo.ActionsRow{Components: []discordgo.MessageComponent{discordgo.Button{Label: "Warn", Style: discordgo.PrimaryButton, CustomID: "pakka:mod:warn:" + c.ID}}})
+	}
+	return rows
 }
 
 func (b *Bot) isMod(guildID, authorID string, roles []string) bool {
@@ -237,14 +266,16 @@ func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate
 	} else if i.User != nil {
 		authorID = i.User.ID
 	}
-	reply := b.HandleModButton(i.GuildID, authorID, roles, cid)
+
 	_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseChannelMessageWithSource,
+		Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
 		Data: &discordgo.InteractionResponseData{
-			Content: reply,
-			Flags:   discordgo.MessageFlagsEphemeral,
+
+			Flags: discordgo.MessageFlagsEphemeral,
 		},
 	})
+	reply := b.HandleModButton(i.GuildID, authorID, roles, cid)
+	_, _ = s.InteractionResponseEdit(i.Interaction, &discordgo.WebhookEdit{Content: &reply})
 }
 
 func (b *Bot) handleTriageInteraction(s *discordgo.Session, i *discordgo.InteractionCreate, cid string) {
@@ -287,7 +318,12 @@ func (b *Bot) HandleModButton(guildID, authorID string, roles []string, customID
 		return "Unknown moderation action."
 	}
 	action, id := parts[2], parts[3]
+	if c, ok := b.mod.Get(id); ok && c.GuildID != "" && c.GuildID != guildID {
+		return "Wrong server."
+	}
 	switch action {
+	case "warn", "reverse":
+		return b.execModAction(id, action, 0, authorID, "")
 	case "dismiss":
 		return b.execModAction(id, "dismiss", 0, authorID, "dismissed via button")
 	case "silence1h":
@@ -312,9 +348,19 @@ func (b *Bot) cmdMod(in Incoming, args []string) string {
 		return "moderation commands are staff only"
 	}
 	if len(args) == 0 {
-		return "usage: `mod list | show <id> | dismiss <id> [reason] | silence <id> [duration] [reason] | kick <id> [reason] | ban <id> [reason]`"
+		return "usage: `mod list | show <id> | warn <id> | reverse <id> | dismiss <id> [reason] | silence <id> [duration] [reason] | kick <id> [reason] | ban <id> [reason]`"
+	}
+	if len(args) > 1 {
+		if c, ok := b.mod.Get(args[1]); ok && c.GuildID != "" && c.GuildID != in.GuildID {
+			return "Wrong server."
+		}
 	}
 	switch args[0] {
+	case "warn", "reverse":
+		if len(args) != 2 {
+			return "Specify a case ID."
+		}
+		return b.execModAction(args[1], args[0], 0, in.AuthorID, "")
 	case "list":
 		cases := b.mod.List(true, 10)
 		if len(cases) == 0 {
@@ -373,9 +419,33 @@ func (b *Bot) cmdMod(in Incoming, args []string) string {
 }
 
 func (b *Bot) execModAction(id, action string, dur time.Duration, modID, reason string) string {
+	b.modAction.Lock()
+	defer b.modAction.Unlock()
 	c, ok := b.mod.Get(id)
 	if !ok {
 		return fmt.Sprintf("unknown case `%s`", id)
+	}
+	if action == "ban" && c.Source != "discord" {
+		return "External chat requires staff action in its own service."
+	}
+	if action == "warn" || action == "reverse" || (action == "ban" && c.Status == moderation.StatusOpen && c.FirstApprover == "") {
+		if action == "ban" {
+			action = "approve"
+		}
+		updated, err := b.mod.Review(id, action, modID)
+		if err != nil {
+			return err.Error()
+		}
+		if b.modExec != nil && updated.ReviewMessageID != "" {
+			_ = b.modExec.UpdateReview(updated.ReviewChannelID, updated.ReviewMessageID, formatModReview(updated), modReviewComponents(updated))
+		}
+		if action == "approve" {
+			return "Ban requested. A second moderator must confirm."
+		}
+		return updated.ResolutionNote
+	}
+	if action == "ban" && c.FirstApprover == modID {
+		return "A different moderator must confirm this ban."
 	}
 	if c.Status != moderation.StatusOpen {
 		return fmt.Sprintf("case `%s` is already `%s`", c.ID, c.Status)
@@ -440,7 +510,7 @@ func (b *Bot) execModAction(id, action string, dur time.Duration, modID, reason 
 		return fmt.Sprintf("could not resolve `%s`: %s", c.ID, err)
 	}
 	if b.modExec != nil && resolved.ReviewChannelID != "" && resolved.ReviewMessageID != "" {
-		_ = b.modExec.UpdateReview(resolved.ReviewChannelID, resolved.ReviewMessageID, formatModReview(resolved), nil)
+		_ = b.modExec.UpdateReview(resolved.ReviewChannelID, resolved.ReviewMessageID, formatModReview(resolved), modReviewComponents(resolved))
 	}
 	return fmt.Sprintf("case `%s` marked **%s**", resolved.ID, resolved.Status)
 }

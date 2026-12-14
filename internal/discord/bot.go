@@ -32,6 +32,7 @@ type Sender interface {
 
 // Incoming is the handler input, decoupled from the gateway event.
 type Incoming struct {
+	SentAt           time.Time
 	AuthorID         string
 	AuthorName       string
 	AuthorBot        bool
@@ -73,6 +74,7 @@ type Bot struct {
 	modReviewChannel string
 	modChannels      map[string]bool // empty = all non-staff channels
 	modExec          ModExecutor
+	modAction        sync.Mutex
 	tickets          *TicketBridge     // nil = unified Discord/website ticket bridge off
 	triage           *TriageMonitor    // nil = #help / #bug-reports Neon triage off
 	staff            map[string]string // post_notice name -> channel ID
@@ -251,6 +253,7 @@ func (b *Bot) onMessage(s *discordgo.Session, m *discordgo.MessageCreate) {
 		replyAuthorID = m.ReferencedMessage.Author.ID
 	}
 	b.Handle(context.Background(), s, Incoming{
+		SentAt:           m.Timestamp,
 		AuthorID:         m.Author.ID,
 		AuthorName:       m.Author.Username,
 		AuthorBot:        m.Author.Bot,
@@ -297,6 +300,7 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 	content := strings.TrimSpace(in.Content)
 	if b.shouldMonitorChannel(in.ChannelID) && content != "" {
 		b.mod.Submit(moderation.Message{
+			Gateway: !in.SentAt.IsZero(), Timestamp: in.SentAt,
 			Source:     "discord",
 			GuildID:    in.GuildID,
 			RoomID:     in.ChannelID,

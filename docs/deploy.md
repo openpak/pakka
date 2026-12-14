@@ -51,3 +51,32 @@ localhost `/v1/log-events`. Each instance announces with its own hostname. Run
 the status monitor, welcomer and eShop watcher on one host only to avoid
 duplicates. The eShop sync command must run on a host with the hbstore-tools
 checkout, toolchain and keys.
+
+## Discord warning policy
+
+Use one gateway with durable storage, a review channel, the monitor enabled
+at low severity, distinct monitor and decision profiles, and permission to
+moderate members. Verify the review channel is staff-only. With no
+`PAKKA_MOD_START` the service only queues cases. Set this variable to the
+announced RFC3339 instant and `PAKKA_MOD_GUILD` to the server ID. Map channel
+IDs in `PAKKA_MOD_LANGUAGES` as comma-separated `id=lang` entries
+(en, es, pt, fr, de, it, default en). Restart and check the effective time
+in the startup log. Remove the start and restart to pause automatic actions.
+Preserve the original start when resuming.
+
+Only original gateway messages at or after the start qualify. Ordinary flagged
+messages within five minutes of one another across channels count as one
+incident. Screening continues for serious reports. DM failure leaves the
+case open without a strike. Check the recipient's DM settings and use
+`!pakka mod warn <case>` to retry. Check pending delivery against Discord
+before recovering an interrupted write. Never resend a delivered strike.
+If a timeout fails, staff must check the member and case before intervening.
+Only applied timeouts count. A third day-long timeout needs urgent staff
+review before expiry. The server releases timeouts automatically.
+
+Use `!pakka mod reverse <case>` for a successful appeal. Have someone other
+than the original moderator review it. Reversal recalculates dependent
+timeouts and only changes a matching policy timeout. Check any later removal
+manually and send the outcome via the appeal route if DMs fail. For a ban,
+a second moderator must confirm the same case. Record reasons in the review
+channel. See the [player policy](https://docs.openpak.org/players/chat-rules/).

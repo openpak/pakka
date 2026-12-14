@@ -14,7 +14,7 @@ Listens on `PAKKA_ADDR` (default `127.0.0.1:24800`).
   `{"mode":"fixture","scenario":"service-outage","symptoms":"cannot connect"}`.
   Live mode needs `agy` CLI enabled (`PAKKA_AGY_ENABLED=true`); steps are bounded by `PAKKA_INVESTIGATE_STEPS`.
 - `POST /v1/moderation/messages` - external chat message intake (`{source, room_id, author_id, content, ...}`)
-  for async conversation moderation screening. Reachable only over localhost / private network (and gated by `PAKKA_MOD_INGEST_KEY` when set).
+  for async conversation moderation screening. The source name `discord` is reserved for gateway events and returns HTTP 400 on this endpoint. Reachable only over localhost / private network (and gated by `PAKKA_MOD_INGEST_KEY` when set).
 - `POST /v1/log-events` - journal shipper ingest (`journalctl -o json` lines).
   Reachable only over localhost and the private ZeroTier network; never expose it publicly.
 
@@ -29,7 +29,7 @@ Prefix `!pakka` (`PAKKA_DISCORD_PREFIX`):
 - `run [scenario] [fixture|live]` - run checks
 - `investigate [fixture [scenario]|live] <symptoms>` - diagnose a problem
 - `eshop` - eShop update watch status
-- `mod list|show|dismiss|silence|kick|ban` - moderation review queue (staff only; buttons on review cards also act)
+- `mod list|show|warn|reverse|dismiss|silence|kick|ban` - moderation review queue (staff only; buttons on review cards also act)
 
 `@pakka <question>` talks to the moderator agent (live diagnostics, service
 status, recent log alerts). All chat-bound output is redacted (IPs, tokens,

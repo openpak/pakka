@@ -31,6 +31,7 @@ var ErrAlreadyResolved = errors.New("moderation case already resolved")
 
 // Options configures the moderation Service.
 type Options struct {
+	Policy *Policy
 	// Screener is the fast monitoring model (required to screen messages).
 	Screener Screener
 	// Decider is an optional stronger decision model for second-pass review.
@@ -53,6 +54,8 @@ type Options struct {
 // Service buffers chat conversations, screens messages asynchronously, and
 // tracks moderation cases for human review.
 type Service struct {
+	policy      *Policy
+	decisions   sync.Mutex
 	screener    Screener
 	decider     Decider
 	onFlag      func(Case) (string, string, error)
@@ -85,6 +88,7 @@ func New(opts Options) *Service {
 		opts.Log = slog.Default()
 	}
 	s := &Service{
+		policy:      opts.Policy,
 		screener:    opts.Screener,
 		decider:     opts.Decider,
 		onFlag:      opts.OnFlag,
@@ -146,6 +150,7 @@ func (s *Service) Submit(msg Message) bool {
 		return false
 	}
 	if msg.Timestamp.IsZero() {
+		msg.Gateway = false
 		msg.Timestamp = time.Now().UTC()
 	}
 	select {
@@ -168,6 +173,7 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 		return nil
 	}
 	if msg.Timestamp.IsZero() {
+		msg.Gateway = false
 		msg.Timestamp = time.Now().UTC()
 	}
 
@@ -183,7 +189,8 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 	}
 	s.mu.Unlock()
 
-	if inCooldown {
+	live := msg.Gateway && s.policy != nil && !msg.Timestamp.Before(s.policy.Start) && msg.GuildID == s.policy.Guild
+	if inCooldown && !live {
 		return nil
 	}
 
@@ -209,14 +216,16 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 			s.log.Warn("moderation decision model failed, falling back to screener flag",
 				"source", msg.Source, "room", msg.RoomID, "err", err)
 		} else {
-			if !verdict.Flag {
+			if !verdict.Flag && (!live || initial.SuggestedAction != SuggestWarn) {
 				s.log.Info("moderation flag cleared by decision model",
 					"source", msg.Source, "room", msg.RoomID, "author", msg.AuthorID,
 					"screener_category", initial.Category)
 				return nil
 			}
-			final = verdict
-			confirmed = true
+			if verdict.Flag {
+				final = verdict
+				confirmed = true
+			}
 			decisionModel = s.decider.ModelName()
 		}
 	}
@@ -250,6 +259,17 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 		Confirmed:       confirmed,
 	}
 
+	if live {
+		c.SentAt = msg.Timestamp
+		if s.policy.eligible(c) && autoWarn(c) {
+			s.decisions.Lock()
+			err := s.policy.warn(&c, "Pakka", s.policy.now())
+			s.decisions.Unlock()
+			if err != nil {
+				c.PolicyNote = "Review required. " + policyMessage(err)
+			}
+		}
+	}
 	s.mu.Lock()
 	s.last[authorKey] = time.Now()
 	if len(s.last) > 2000 {
@@ -257,7 +277,13 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 	}
 	s.cases = append(s.cases, c)
 	if len(s.cases) > defaultMaxCases {
-		s.cases = append([]Case(nil), s.cases[len(s.cases)-defaultMaxCases:]...)
+		keep := s.cases[:0]
+		for i, old := range s.cases {
+			if i >= len(s.cases)-defaultMaxCases || (!old.SentAt.IsZero() && (old.Status == StatusOpen || old.CreatedAt.After(c.CreatedAt.Add(-135*24*time.Hour)))) {
+				keep = append(keep, old)
+			}
+		}
+		s.cases = keep
 	}
 	s.rebuildIndexLocked()
 	s.saveLocked()
@@ -363,7 +389,9 @@ func (s *Service) rebuildIndexLocked() {
 
 func (s *Service) saveLocked() {
 	if s.durable {
-		_ = s.doc.Save(s.cases)
+		if err := s.doc.Save(s.cases); err != nil {
+			s.log.Error("moderation case save failed", "err", err)
+		}
 	}
 }
 

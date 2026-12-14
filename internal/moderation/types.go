@@ -2,7 +2,7 @@
 // chat, and external OpenPak chat services using a two-tier model pipeline:
 // a lightweight monitor model screens incoming messages in conversation
 // context, and an optional stronger decision model confirms flagged items and
-// recommends an action. Pakka NEVER silences, kicks, or bans autonomously;
+// recommends an action. An optional warning policy applies timeouts only.
 // every confirmed flag is queued as a review case for human moderators.
 package moderation
 
@@ -33,6 +33,8 @@ const (
 type CaseStatus string
 
 const (
+	StatusWarned    CaseStatus = "warned"
+	StatusReversed  CaseStatus = "reversed"
 	StatusOpen      CaseStatus = "open"
 	StatusDismissed CaseStatus = "dismissed"
 	StatusSilenced  CaseStatus = "silenced"
@@ -42,6 +44,7 @@ const (
 
 // Message is one chat message submitted to the conversation monitor.
 type Message struct {
+	Gateway bool `json:"-"`
 	// Source identifies where the chat lives: "discord", "player-chat",
 	// "openpak-chat", "openverse", etc.
 	Source string `json:"source"`
@@ -74,6 +77,10 @@ type Assessment struct {
 
 // Case is a flagged conversation event awaiting or resolved by human moderator review.
 type Case struct {
+	SentAt          time.Time       `json:"sent_at,omitempty"`
+	Strike          bool            `json:"strike,omitempty"`
+	FirstApprover   string          `json:"first_approver,omitempty"`
+	PolicyNote      string          `json:"policy_note,omitempty"`
 	ID              string          `json:"id"`
 	Status          CaseStatus      `json:"status"`
 	CreatedAt       time.Time       `json:"created_at"`

@@ -107,6 +107,15 @@ func TestModerationReviewButtonsAndCommands(t *testing.T) {
 	in := incoming("!pakka mod ban " + c2.ID + " phishing")
 	in.Roles = []string{"modrole"}
 	posts := handle(t, b, in)
+	if len(posts) != 1 || !strings.Contains(posts[0], "second moderator") || len(exec.bans) != 0 {
+		t.Fatalf("first vote %v", posts)
+	}
+	handle(t, b, in)
+	if len(exec.bans) != 0 {
+		t.Fatal("one moderator approved twice")
+	}
+	in.AuthorID = "mod2"
+	posts = handle(t, b, in)
 	if len(posts) != 1 || !strings.Contains(posts[0], "banned") {
 		t.Fatalf("mod ban command = %v", posts)
 	}
@@ -125,5 +134,17 @@ func TestShouldMonitorExcludesStaffChannels(t *testing.T) {
 	}
 	if !b.shouldMonitorChannel("general") {
 		t.Fatal("general channel should be monitored")
+	}
+}
+
+func TestWarningTranslations(t *testing.T) {
+	c := moderation.Case{ID: "mod-1234", Category: "spam", Reason: "unsafe @everyone", Excerpt: "unsafe"}
+	for _, lang := range []string{"en", "es", "pt", "fr", "de", "it"} {
+		for _, n := range []moderation.Notice{{Count: 2, Expires: time.Now()}, {Count: 3, Next: 24 * time.Hour, Review: true}, {Reversed: true}} {
+			text := warningText(lang, c, n)
+			if strings.Contains(text, "unsafe") || strings.Contains(text, "%!") || !strings.Contains(text, c.ID) || !strings.Contains(text, "openpak.org/help") || !strings.Contains(text, translations[lang].appeal) {
+				t.Fatal(lang, text)
+			}
+		}
 	}
 }

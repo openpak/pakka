@@ -498,7 +498,19 @@ func startModeration(ctx context.Context, cfg config.Config, b *discord.Bot, cha
 		decider = moderation.AgyDecider{Client: decisionClient}
 	}
 	redactExtras := discord.RedactExtras(cfg)
+	var policy *moderation.Policy
+	if raw := os.Getenv("PAKKA_MOD_START"); raw != "" && cfg.DiscordGateway {
+		start, err := time.Parse(time.RFC3339, raw)
+		guild := os.Getenv("PAKKA_MOD_GUILD")
+		if err != nil || guild == "" || b == nil || !st.Durable() || cfg.ModReviewChannel == "" || decider == nil {
+			log.Error("chat policy disabled: check start, guild, storage, review channel and decision model")
+		} else {
+			policy = b.WarningPolicy(st, start, guild, os.Getenv("PAKKA_MOD_LANGUAGES"))
+			log.Info("Discord warning policy configured", "effective", start.UTC())
+		}
+	}
 	svc := moderation.New(moderation.Options{
+		Policy:      policy,
 		Screener:    moderation.AgyScreener{Client: monitorClient},
 		Decider:     decider,
 		Store:       st,

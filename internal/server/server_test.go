@@ -427,6 +427,14 @@ func TestModerationMessageIngest(t *testing.T) {
 	if res.Code != http.StatusAccepted {
 		t.Fatalf("valid code = %d, body = %s", res.Code, res.Body.String())
 	}
+	// An authenticated external service cannot impersonate the Discord gateway.
+	req = httptest.NewRequest(http.MethodPost, "/v1/moderation/messages", strings.NewReader(`{"source":"discord","room_id":"r","author_id":"u","content":"test","gateway":true}`))
+	req.Header.Set("X-Internal-Key", "secret-mod-key")
+	res = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusBadRequest {
+		t.Fatal("reserved Discord source accepted")
+	}
 	// Missing required fields returns 400.
 	req = httptest.NewRequest(http.MethodPost, "/v1/moderation/messages", strings.NewReader(`{"source":"openpak-chat"}`))
 	req.Header.Set("X-Internal-Key", "secret-mod-key")
