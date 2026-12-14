@@ -327,3 +327,23 @@ per configured slug, each containing counters.sock. The same bearer check
 applies on the socket. Arbitrary paths are rejected.
 
 Use `terraria-wiiu` for the private Wii U NEX socket and `terraria` for Switch ICE. Both titles report `terraria` on the wire.
+
+## Rewards administration
+
+Operators can list missions and metric limits with `pakka rewards missions ACTOR_ID`
+and `pakka rewards metrics ACTOR_ID`. Use the acting administrator's OpenPak
+account ID. To replace a mission, pass its ID and the complete reviewed JSON
+definition on stdin, for example `pakka rewards missions ACTOR_ID race-daily < race.json`.
+Include `reward_points`, `target`, `active` and `auto_claim` alongside the title,
+kind, metric and any existing requirements, dates or item grant. Omitting optional
+fields resets them. Use `pakka rewards metrics ACTOR_ID METRIC_ID` with
+`daily_cap`, `max_delta` and `enabled` to update an existing metric.
+These commands use the configured Rewards URL and admin key. They run outside
+the chat and model interfaces. Rewards audits successful updates.
+
+For an incremental sum metric, `points_per_unit` converts each server-confirmed
+unit into that many points. Leave it at zero for normal counters, progression
+and any activity already rewarded by a mission. Only enable it for authoritative
+awards with stable occurrence IDs. The daily cap times the rate cannot exceed
+1,000 automatic points per account for that metric. Held events keep their
+original rate for staff review. Omitting the rate on an update preserves it.

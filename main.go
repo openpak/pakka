@@ -50,6 +50,9 @@ func run() error {
 	slog.SetDefault(log)
 
 	cfg := config.Load()
+	if len(os.Args) > 1 && os.Args[1] == "rewards" {
+		return rewardsCommand(context.Background(), cfg, os.Args[2:], os.Stdin, os.Stdout)
+	}
 	runner := diagnostics.NewRunner(cfg)
 	investigator := investigate.NewInvestigator(cfg)
 	var model investigate.Model
