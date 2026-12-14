@@ -25,8 +25,8 @@ GOWORK=off go mod verify
 
 ## Image
 
-`Dockerfile`: static Go build + verified target-arch musl `agy` CLI binary, Alpine 3.23
-runtime, runs as uid 65532 with `/app/data` writable and `/app/workdir` empty read-only
+The image uses a static Go 1.27 build, a verified target-arch musl `agy` CLI binary and an Alpine 3.25
+runtime. It runs as uid 65532 with `/app/data` writable and `/app/workdir` empty read-only
 for `agy` subprocess isolation. Every listener is >= 20000, so no capability is needed
 (rootless podman). Release images are built by CI on `v*.*.*` tags.
 
@@ -37,6 +37,24 @@ Choose one authentication method.
 - mount authenticated Antigravity CLI credentials at `/app/.gemini` (read-write if token refresh is needed), or
 - set `PAKKA_AGY_GEMINI_API_KEY` (uses Gemini API key mode without a Google account session), or
 - mount Google Cloud ADC credentials and set `AGY_ADC_AUTH=true`.
+
+### Model capacity and operational alerts
+
+`PAKKA_AGY_MAX_CONCURRENT` defaults to eight CLI processes across all model
+profiles. Queue time counts toward each request timeout. Use the five-minute
+operations log to check peak concurrency and each model's request count,
+failures, total duration and maximum duration in milliseconds.
+
+One failed news mirror operation, one failed session cleanup or three failed
+AI requests in a five-minute window trigger a warning. Set
+`PAKKA_DISCORD_OPS_ALERTS_CHANNEL` to a private channel separate from the
+public status channel to receive counts. Each category has a 30-minute
+cooldown after successful delivery. Test thresholds and delivery failures
+with `go test ./internal/ops`. The tests use a fake sender.
+
+Set `PAKKA_MOD_GUILD` to the staff guild and configure
+`PAKKA_DISCORD_MOD_ROLES` for staff access. Without roles only the current
+guild owner can use staff tools. Check access to each staff channel in Discord.
 
 ### Session storage and startup
 
@@ -59,6 +77,11 @@ links only the unified OAuth token, its session file and the installation ID
 from `antigravity-cli/` when available. API key and ADC mode skip these links.
 Provide an explicit ADC credential path with `GOOGLE_APPLICATION_CREDENTIALS`
 when using a credentials file.
+
+To verify OAuth persistence, compare the stored expiry before and after a
+live diagnostic across a refresh. Restart the container and repeat the check.
+Verify the temporary homes disappear and the login directory has no new
+conversation history. Never print credential contents.
 
 Provision state and login directories once for container UID and GID 65532.
 For rootless Podman use `podman unshare stat -c '%u:%g' PATH` to verify each

@@ -95,6 +95,7 @@ func TestHandleFAQ(t *testing.T) {
 func TestAckCommands(t *testing.T) {
 	newAcked := func() *Bot {
 		b := testBot()
+		b.ownerLookup = func(string) (string, error) { return "u1", nil }
 		targets := ParseTargets("Core/accounts=https://x.invalid/")
 		prober := funcProber(func(_ context.Context, _ Target) (bool, string) { return true, "ok" })
 		b.agentMonitor = NewMonitor(targets, time.Minute, prober, &fakeAnnouncer{}, "status1", b.log)
@@ -121,7 +122,16 @@ func TestAckCommands(t *testing.T) {
 	if len(posts) != 1 || !strings.Contains(posts[0], "unacked") {
 		t.Errorf("unack = %v", posts)
 	}
-	posts = handle(t, testBot(), incoming("!pakka ack a"))
+	for _, cmd := range []string{"ack accounts", "unack accounts"} {
+		in := incoming("!pakka " + cmd)
+		in.AuthorID = "player"
+		denied := handle(t, b, in)
+		if len(denied) != 1 || !strings.Contains(denied[0], "staff only") {
+			t.Fatalf("unprivileged alert command: %v", denied)
+		}
+	}
+	b.agentMonitor = nil
+	posts = handle(t, b, incoming("!pakka ack a"))
 	if len(posts) != 1 || !strings.Contains(posts[0], "not configured") {
 		t.Errorf("ack without monitor = %v", posts)
 	}
@@ -304,6 +314,7 @@ func TestNewSurfacesGatewayWarnings(t *testing.T) {
 
 func TestMentionOwnRole(t *testing.T) {
 	b := testBot()
+	b.ownerLookup = func(string) (string, error) { return "u1", nil }
 	b.ownID = "999"
 	b.roleLookup = func(guildID string) ([]string, error) { return []string{"pakkarole"}, nil }
 	if posts := handle(t, b, incoming("<@&pakkarole> help")); len(posts) != 1 {
@@ -354,6 +365,7 @@ func TestMentionOwnerBypass(t *testing.T) {
 
 func TestMentionAccountGateRefuses(t *testing.T) {
 	b := testBot()
+	b.ownerLookup = func(string) (string, error) { return "u1", nil }
 	b.ownID = "999"
 	b.SetGate(func(string) (string, bool) { return "link your account", false })
 	posts := handle(t, b, incoming("<@999> why is my connection slow"))
@@ -392,5 +404,38 @@ func TestAutoCrosspost(t *testing.T) {
 	}
 	if len(fc.crossposts) != 1 || fc.crossposts[0] != "news-ch/msg-1" {
 		t.Fatalf("crossposts = %v, want [news-ch/msg-1]", fc.crossposts)
+	}
+}
+
+func TestPrivilegedAccessRequiresCurrentStaff(t *testing.T) {
+	b := testBot()
+	b.ownID = "999"
+	in := incoming("<@999> help")
+	if len(handle(t, b, in)) != 0 {
+		t.Fatal("empty role configuration opened privileged mentions")
+	}
+	owner := "u1"
+	b.ownerLookup = func(string) (string, error) { return owner, nil }
+	if !b.isStaff(in) {
+		t.Fatal("current owner refused")
+	}
+	owner = "new"
+	if b.isStaff(in) {
+		t.Fatal("previous owner retained access")
+	}
+	b.modRoles["mod"] = true
+	in.Roles = []string{"mod"}
+	b.staffGuild = "g1"
+	if !b.isStaff(in) {
+		t.Fatal("configured moderator refused")
+	}
+	for _, guild := range []string{"", "other"} {
+		if b.isMod(guild, "new", in.Roles) {
+			t.Fatalf("privileged access outside staff guild %q", guild)
+		}
+	}
+	b.guilds["different"] = true
+	if b.isStaff(in) {
+		t.Fatal("guild allowlist ignored")
 	}
 }

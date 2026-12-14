@@ -333,6 +333,11 @@ func (s *Service) Get(id string) (Case, bool) {
 
 // List returns cases newest first. If openOnly is true, only open cases are returned.
 func (s *Service) List(openOnly bool, limit int) []Case {
+	return s.ListForGuild("", openOnly, limit)
+}
+
+// ListForGuild filters before limiting, retaining external cases for staff.
+func (s *Service) ListForGuild(guild string, openOnly bool, limit int) []Case {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if limit <= 0 {
@@ -341,6 +346,9 @@ func (s *Service) List(openOnly bool, limit int) []Case {
 	var out []Case
 	for i := len(s.cases) - 1; i >= 0 && len(out) < limit; i-- {
 		c := s.cases[i]
+		if guild != "" && c.GuildID != "" && c.GuildID != guild {
+			continue
+		}
 		if openOnly && c.Status != StatusOpen {
 			continue
 		}

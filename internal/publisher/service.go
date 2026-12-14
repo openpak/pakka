@@ -24,16 +24,17 @@ type SplatfestBackend interface {
 // switch, queues what needs a reviewer, runs what may go out, and audits
 // all of it.
 type Service struct {
-	cfg    Config
-	ov     OpenVerse
-	news   NewsAdmin
-	sf     SplatfestBackend
-	queue  *Queue
-	audit  *Audit
-	done   *doneStore
-	mir    *mirrorState
-	killed atomic.Bool
-	log    *slog.Logger
+	OnMirrorFailure func()
+	cfg             Config
+	ov              OpenVerse
+	news            NewsAdmin
+	sf              SplatfestBackend
+	queue           *Queue
+	audit           *Audit
+	done            *doneStore
+	mir             *mirrorState
+	killed          atomic.Bool
+	log             *slog.Logger
 	// Notify tells staff about a new draft or a failed publish; may be nil.
 	Notify func(msg string)
 	// FetchImage loads an image from our own assets; replaceable in tests.

@@ -13,6 +13,7 @@ import (
 	"pakka/internal/agy"
 	"pakka/internal/diagnostics"
 	"pakka/internal/investigate"
+	"pakka/internal/privacy"
 	"pakka/internal/publisher"
 )
 
@@ -25,7 +26,7 @@ type Agent struct {
 	runner  *diagnostics.Runner
 	monitor *Monitor    // nil = service_status unavailable
 	watcher *LogWatcher // nil = recent_alerts unavailable
-	// poster sends a notice to a staff channel ("modlog", "ops", "status", "alerts").
+	// poster sends a notice to a staff channel ("modlog", "ops", "alerts").
 	poster func(channel, message string) error
 	// pub serves the propose_* tools: the model may only queue drafts for staff. nil = off.
 	pub   PublisherAdmin
@@ -39,7 +40,7 @@ const agentSystem = `You are Pakka, a moderator assistant for the OpenPak Discor
 Rules:
 - Use tools for facts; never invent service states, errors, or diagnostics.
 - service_status shows the monitored services; recent_alerts shows what the log watcher caught; diagnostics_run runs live checks; splatfest_status shows Splatoon 1/2/3 Splatfest status and tallies.
-- post_notice posts to a staff channel (modlog, ops, status, alerts) — ONLY when explicitly asked to post, announce, or notify, and say what you posted.
+- post_notice posts to a staff channel (modlog, ops, alerts) — ONLY when explicitly asked to post, announce, or notify, and say what you posted.
 - propose_post, propose_community, propose_news and propose_splatfest only DRAFT: a staff member approves them with the publish approve (or splatfest approve) command before anything is published. Say that a draft was queued, never that it was published.
 - Never reveal infrastructure details (IPs, tokens, paths); the channel redacts them anyway.`
 
@@ -78,7 +79,7 @@ func AgentTools() []agy.Tool {
 			Name:        "post_notice",
 			Description: "Post a message to a staff channel; only when asked to post or announce.",
 			Parameters: obj(map[string]any{
-				"channel": map[string]any{"type": "string", "description": "one of: modlog, ops, status, alerts"},
+				"channel": map[string]any{"type": "string", "description": "one of: modlog, ops, alerts"},
 				"message": map[string]any{"type": "string", "description": "notice text"},
 			}, "channel", "message"),
 		}},
@@ -93,7 +94,7 @@ func (a *Agent) Run(ctx context.Context, question string) (string, error) {
 	}
 	messages := []agy.Message{
 		{Role: agy.RoleSystem, Content: agentSystem},
-		{Role: agy.RoleUser, Content: question},
+		{Role: agy.RoleUser, Content: privacy.Sanitize(question)},
 	}
 	lastText := ""
 	for range steps {
@@ -240,14 +241,14 @@ func (a *Agent) toolSplatfestStatus(ctx context.Context, game string) string {
 	return string(b)
 }
 
-var staffNames = map[string]bool{"modlog": true, "ops": true, "status": true, "alerts": true}
+var staffNames = map[string]bool{"modlog": true, "ops": true, "alerts": true}
 
 func (a *Agent) toolPost(channel, message string) string {
 	if a.poster == nil {
 		return `{"error":"posting unavailable"}`
 	}
 	if !staffNames[channel] {
-		return `{"error":"unknown staff channel (want modlog|ops|status|alerts)"}`
+		return `{"error":"unknown staff channel (want modlog|ops|alerts)"}`
 	}
 	message = strings.TrimSpace(message)
 	if message == "" {

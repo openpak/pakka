@@ -12,6 +12,10 @@ Listens on `PAKKA_ADDR` (default `127.0.0.1:24800`).
   `mode` is `fixture` (synthetic, no key needed) or `live`.
 - `POST /v1/investigations` - model-driven diagnosis, e.g.
   `{"mode":"fixture","scenario":"service-outage","symptoms":"cannot connect"}`.
+  Fixture investigations use embedded results and never contact live targets.
+  A decisive finding needs a summary and cited checks. A fault requires a
+  cited failure. Health requires all checks run to have passed. Unsupported
+  findings return `insufficient-evidence`.
   Live mode needs `agy` CLI enabled (`PAKKA_AGY_ENABLED=true`); steps are bounded by `PAKKA_INVESTIGATE_STEPS`.
 - `POST /v1/moderation/messages` - external chat message intake (`{source, room_id, author_id, content, ...}`)
   for async conversation moderation screening. The source name `discord` is reserved for gateway events and returns HTTP 400 on this endpoint. Reachable only over localhost / private network (and gated by `PAKKA_MOD_INGEST_KEY` when set).

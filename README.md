@@ -92,11 +92,14 @@ Commands (prefix `!pakka`, configurable via `PAKKA_DISCORD_PREFIX`):
 - `!pakka splatfest [status] [s1|s2|s3]` — Splatfest status across Splatoon 1, 2, and 3 (staff: `results`, `dry-run`, `propose`, `reward`, `approve`, `reject`, `poll`, `cancel s3 <id>`)
 - `!pakka mod list|show|warn|reverse|dismiss|silence|kick|ban` — review and act on flagged chat moderation cases (staff only)
 
-Mentions: `@pakka <question>` talks to the moderator agent — the model
-answers in chat using live diagnostics, service status, and recent log
-alerts, and can post a notice to a staff channel when asked. Mentions can
-be limited to moderator roles with `PAKKA_DISCORD_MOD_ROLES` (the guild
-owner always passes); both user and role mentions trigger. Pakka filters common IPs, tokens, secrets and paths from chat output. Keep sensitive information out of messages.
+In configured help channels, players can mention Pakka for support. The
+privileged agent, moderation and publishing controls, and alert acknowledgements
+require a configured moderator role or the current guild owner. Leaving
+`PAKKA_DISCORD_MOD_ROLES` empty restricts them to the owner. Set
+`PAKKA_MOD_GUILD` to restrict staff tools to one guild. The agent can post
+only to configured staff destinations outside the public status channel.
+Pakka uses speaker labels in support prompts and filters common identifiers
+and secrets. Keep sensitive information out of messages.
 
 Set `PAKKA_DISCORD_GUILDS` to a comma-separated guild allowlist to restrict
 where the bot answers (empty = everywhere it can read). Live investigations

@@ -29,6 +29,7 @@ import (
 	"pakka/internal/investigate"
 	"pakka/internal/moderation"
 	"pakka/internal/news"
+	"pakka/internal/ops"
 	"pakka/internal/publisher"
 	"pakka/internal/releases"
 	"pakka/internal/server"
@@ -56,12 +57,13 @@ func run() error {
 	runner := diagnostics.NewRunner(cfg)
 	investigator := investigate.NewInvestigator(cfg)
 	var model investigate.Model
+	health := ops.New(cfg.AgyMaxConcurrent, log)
 	var monitorClient, decisionClient *agy.Client
 	if cfg.AgyEnabled {
 		if _, err := exec.LookPath(cfg.AgyBin); err != nil {
 			log.Warn("agy CLI enabled but executable not found on PATH", "bin", cfg.AgyBin, "err", err)
 		}
-		baseClient := newAgyClient(cfg, cfg.AgyModel, cfg.AgyEffort)
+		baseClient := newAgyClient(cfg, health, cfg.AgyModel, cfg.AgyEffort)
 		monitorClient = baseClient.WithModel(cfg.AgyMonitorModel, cfg.AgyMonitorEffort)
 		decisionClient = baseClient.WithModel(cfg.AgyDecisionModel, cfg.AgyDecisionEffort)
 		model = investigate.ClientModel{Client: decisionClient}
@@ -130,9 +132,15 @@ func run() error {
 	} else {
 		log.Info("log watcher disabled: needs bot plus alert channels")
 	}
-	pub, writer := startPublisher(ctx, cfg, bot, decisionClient, st, log)
+	var sendOps func(string) error
+	if bot != nil && cfg.LogOpsChannel != "" && cfg.LogOpsChannel != cfg.DiscordStatusChannel {
+		ann := discord.SenderAnnouncer{Sender: bot.RedactingSender()}
+		sendOps = func(text string) error { return ann.Announce(cfg.LogOpsChannel, text) }
+	}
+	go health.Run(ctx, sendOps)
+	pub, writer := startPublisher(ctx, cfg, health, bot, decisionClient, st, log)
 	sf := startSplatfest(ctx, cfg, bot, pub, st, log)
-	chatSvc := startChat(ctx, cfg, investigator, decisionClient, model, st, log)
+	chatSvc := startChat(ctx, cfg, health, investigator, decisionClient, model, st, log)
 	modSvc := startModeration(ctx, cfg, bot, chatSvc, monitorClient, decisionClient, st, log)
 	ticketBridge := startTickets(cfg, bot, log)
 	triageDone := startTriage(ctx, cfg, bot, ticketBridge, runner, decisionClient, st, log)
@@ -351,8 +359,9 @@ func startWelcomer(ctx context.Context, cfg config.Config, b *discord.Bot, log *
 
 // newAgyClient constructs an agy CLI client sharing process-level binary,
 // auth, workdir, and timeout settings with a specific model/effort profile.
-func newAgyClient(cfg config.Config, model, effort string) *agy.Client {
+func newAgyClient(cfg config.Config, health *ops.Monitor, model, effort string) *agy.Client {
 	return agy.NewClient(agy.Options{
+		Monitor:      health,
 		Bin:          cfg.AgyBin,
 		Model:        model,
 		Effort:       effort,
@@ -378,7 +387,7 @@ func (w agyWriter) Write(ctx context.Context, system, user string) (string, erro
 // startPublisher builds the publisher when OpenVerse is configured: the
 // official-account posts, the News mirror, the review queue and the staff
 // commands. Run on one host only, like the eShop watcher.
-func startPublisher(ctx context.Context, cfg config.Config, b *discord.Bot, dc *agy.Client, st *store.Store, log *slog.Logger) (*publisher.Service, publisher.Writer) {
+func startPublisher(ctx context.Context, cfg config.Config, health *ops.Monitor, b *discord.Bot, dc *agy.Client, st *store.Store, log *slog.Logger) (*publisher.Service, publisher.Writer) {
 	pcfg := publisher.LoadConfig(os.Getenv)
 	if !pcfg.Enabled() {
 		log.Info("publisher disabled: needs PAKKA_OPENVERSE_URL and PAKKA_OPENVERSE_KEY")
@@ -395,6 +404,7 @@ func startPublisher(ctx context.Context, cfg config.Config, b *discord.Bot, dc *
 		log.Error("publisher disabled: cannot start", "err", err)
 		return nil, nil
 	}
+	svc.OnMirrorFailure = health.MirrorFailure
 	if b != nil && cfg.AlertsChannel != "" {
 		ann := discord.SenderAnnouncer{Sender: b.RedactingSender()}
 		svc.Notify = func(msg string) {
@@ -422,7 +432,7 @@ func startPublisher(ctx context.Context, cfg config.Config, b *discord.Bot, dc *
 		if pubEffort == "" {
 			pubEffort = cfg.AgyDecisionEffort
 		}
-		w = agyWriter{newAgyClient(cfg, pubModel, pubEffort)}
+		w = agyWriter{newAgyClient(cfg, health, pubModel, pubEffort)}
 	}
 	if news != nil {
 		go svc.RunMirror(ctx, pcfg.MirrorInterval)
@@ -442,7 +452,7 @@ func startPublisher(ctx context.Context, cfg config.Config, b *discord.Bot, dc *
 // The chat model is the process decision model unless PAKKA_CHAT_AGY_ENABLED
 // or PAKKA_CHAT_AGY_MODEL is set, which gives chat its own agy profile so
 // enabling chat does not switch Discord and publisher features on.
-func startChat(ctx context.Context, cfg config.Config, inv *investigate.Investigator, dc *agy.Client, model investigate.Model, st *store.Store, log *slog.Logger) *chat.Service {
+func startChat(ctx context.Context, cfg config.Config, health *ops.Monitor, inv *investigate.Investigator, dc *agy.Client, model investigate.Model, st *store.Store, log *slog.Logger) *chat.Service {
 	ccfg := chat.LoadConfig("")
 	ccfg.Store = st
 	if ccfg.Key == "" {
@@ -458,7 +468,7 @@ func startChat(ctx context.Context, cfg config.Config, inv *investigate.Investig
 		if chatEffort == "" {
 			chatEffort = cfg.AgyDecisionEffort
 		}
-		c := newAgyClient(cfg, chatModel, chatEffort)
+		c := newAgyClient(cfg, health, chatModel, chatEffort)
 		model = investigate.ClientModel{Client: c}
 		log.Info("player chat uses its own agy model", "model", c.ModelName())
 	} else if dc != nil && model == nil {

@@ -235,3 +235,37 @@ echo ok > ` + quoteSH(marker) + "\n"
 		})
 	}
 }
+
+func TestLoginRefreshSurvivesNewClient(t *testing.T) {
+	parent := t.TempDir()
+	t.Setenv("HOME", parent)
+	t.Setenv("AGY_ADC_AUTH", "")
+	dir := filepath.Join(parent, ".gemini", "antigravity-cli")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	token := filepath.Join(dir, "antigravity-oauth-token-unified")
+	if err := os.WriteFile(token, []byte("expired"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(parent, "fake-agy")
+	script := `#!/bin/sh
+set -eu
+file="$HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified"
+case "$(cat "$file")" in
+ expired) printf renewed > "$file"; result=refresh;;
+ renewed) result=reuse;;
+ *) exit 1;;
+esac
+printf '{"event":"result","result":{"status":"SUCCESS","response":"%s"}}\n' "$result"
+`
+	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"refresh", "reuse"} {
+		got, err := NewClient(Options{Bin: bin}).Chat(context.Background(), []Message{{Role: RoleUser, Content: "test"}}, nil)
+		if err != nil || got.Content != want {
+			t.Fatalf("%v %v", got, err)
+		}
+	}
+}

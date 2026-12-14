@@ -22,6 +22,7 @@ import (
 	"pakka/internal/agy"
 	"pakka/internal/diagnostics"
 	"pakka/internal/investigate"
+	"pakka/internal/privacy"
 	"pakka/internal/store"
 )
 
@@ -916,28 +917,35 @@ func (t *TriageMonitor) formatPrompt(in Incoming, recent []triageHistoryItem, no
 		sb.WriteString("Reply to Pakka: the user replied directly to Pakka's previous message.\n")
 	}
 	sb.WriteString("\n")
+	speakers := map[string]string{}
+	label := func(msg Incoming) string {
+		if msg.AuthorID == "" && msg.AuthorName == "Pakka" {
+			return "Pakka"
+		}
+		if msg.AuthorID == "" {
+			return "participant"
+		}
+		if speakers[msg.AuthorID] == "" {
+			speakers[msg.AuthorID] = fmt.Sprintf("speaker-%d", len(speakers)+1)
+		}
+		return speakers[msg.AuthorID]
+	}
 	if len(recent) > 0 {
 		sb.WriteString("Recent messages in this channel (oldest to newest):\n")
 		for _, h := range recent {
-			name := h.msg.AuthorName
-			if name == "" {
-				name = h.msg.AuthorID
-			}
+			name := label(h.msg)
 			age := formatRelativeAge(now.Sub(h.at))
-			fmt.Fprintf(&sb, "- [%s] [%s]: %s\n", age, name, clipTriage(h.msg.Content, 300))
+			fmt.Fprintf(&sb, "- [%s] [%s]: %s\n", age, name, clipTriage(privacy.Sanitize(h.msg.Content), 300))
 		}
 		sb.WriteString("\n")
 	}
-	author := in.AuthorName
-	if author == "" {
-		author = in.AuthorID
-	}
-	fmt.Fprintf(&sb, "Latest message to triage (just now):\n[%s]: %s\n", author, clipTriage(in.Content, 1500))
+	author := label(in)
+	fmt.Fprintf(&sb, "Latest message to triage (just now):\n[%s]: %s\n", author, clipTriage(privacy.Sanitize(in.Content), 1500))
 	if len(in.Attachments) > 0 {
 		var names []string
 		for _, a := range in.Attachments {
 			if a.Filename != "" {
-				names = append(names, a.Filename)
+				names = append(names, privacy.Sanitize(a.Filename))
 			}
 		}
 		if len(names) > 0 {
@@ -1104,7 +1112,7 @@ func (t *TriageMonitor) newBugReport(in Incoming, recent []triageHistoryItem, ou
 		if name == "" {
 			name = h.msg.AuthorID
 		}
-		ctxLines = append(ctxLines, fmt.Sprintf("[%s]: %s", name, clipTriage(h.msg.Content, 300)))
+		ctxLines = append(ctxLines, fmt.Sprintf("[%s]: %s", name, clipTriage(privacy.Sanitize(h.msg.Content), 300)))
 	}
 	authorName := in.AuthorName
 	if authorName == "" {
@@ -1120,7 +1128,7 @@ func (t *TriageMonitor) newBugReport(in Incoming, recent []triageHistoryItem, ou
 		JumpURL:       jump,
 		AuthorID:      in.AuthorID,
 		AuthorName:    authorName,
-		Content:       clipTriage(in.Content, 1500),
+		Content:       clipTriage(privacy.Sanitize(in.Content), 1500),
 		Attachments:   atts,
 		RecentContext: ctxLines,
 		StaffSummary:  outcome.StaffSummary,
@@ -1262,18 +1270,11 @@ func formatTicketPrompt(in TicketTriageInput) string {
 	if in.Source != "" {
 		fmt.Fprintf(&sb, "Source: %s\n", in.Source)
 	}
-	author := in.AuthorName
-	if author == "" {
-		author = in.AuthorID
-	}
-	if author != "" {
-		fmt.Fprintf(&sb, "Requester: %s\n", author)
-	}
-	fmt.Fprintf(&sb, "Subject: %s\n", clipTriage(in.Subject, 300))
+	fmt.Fprintf(&sb, "Subject: %s\n", clipTriage(privacy.Sanitize(in.Subject), 300))
 	if in.AttachmentName != "" {
-		fmt.Fprintf(&sb, "Attachment (metadata only): %s\n", in.AttachmentName)
+		fmt.Fprintf(&sb, "Attachment (metadata only): %s\n", privacy.Sanitize(in.AttachmentName))
 	}
-	fmt.Fprintf(&sb, "\nTicket body:\n%s\n", clipTriage(in.Body, 2000))
+	fmt.Fprintf(&sb, "\nTicket body:\n%s\n", clipTriage(privacy.Sanitize(in.Body), 2000))
 	return sb.String()
 }
 
@@ -1320,7 +1321,7 @@ func (t *TriageMonitor) newTicketBugReport(in TicketTriageInput, outcome TicketT
 		TicketAdminURL: in.AdminURL,
 		AuthorID:       in.AuthorID,
 		AuthorName:     authorName,
-		Content:        clipTriage(in.Body, 1500),
+		Content:        clipTriage(privacy.Sanitize(in.Body), 1500),
 		Attachments:    atts,
 		StaffSummary:   summary,
 		Analysis:       outcome.Analysis,

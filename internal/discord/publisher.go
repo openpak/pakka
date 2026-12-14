@@ -25,10 +25,7 @@ func (b *Bot) SetPublisher(p PublisherAdmin) { b.publisher = p }
 // isStaff: a member with one of the moderator roles, or the guild owner. With
 // no moderator role configured only the owner passes; publishing is never open.
 func (b *Bot) isStaff(in Incoming) bool {
-	if in.GuildID == "" || in.AuthorID == "" {
-		return false
-	}
-	return hasAnyRole(b.modRoles, in.Roles) || b.isOwner(in.GuildID, in.AuthorID)
+	return b.isMod(in.GuildID, in.AuthorID, in.Roles)
 }
 
 // cmdPublish serves `publish list|show|approve|reject`. Staff only; the

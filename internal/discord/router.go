@@ -10,6 +10,7 @@ import (
 
 	"pakka/internal/agy"
 	"pakka/internal/config"
+	"pakka/internal/privacy"
 )
 
 // Intent is a support-question category.
@@ -123,7 +124,7 @@ func (m ModelClassifier) Classify(text string) (Intent, error) {
 	}
 	err := m.Client.ChatJSON(ctx, []agy.Message{
 		{Role: agy.RoleSystem, Content: classifyPrompt},
-		{Role: agy.RoleUser, Content: text},
+		{Role: agy.RoleUser, Content: privacy.Sanitize(text)},
 	}, classifySchema, &parsed)
 	if err != nil {
 		// Decode errors on malformed non-JSON model output map to unknown,

@@ -148,3 +148,19 @@ func TestWarningTranslations(t *testing.T) {
 		}
 	}
 }
+
+func TestStaffCaseListIsGuildScoped(t *testing.T) {
+	b := testBot()
+	b.modRoles["staff"] = true
+	svc := moderation.New(moderation.Options{Screener: staticScreener{verdict: moderation.Assessment{Flag: true, Severity: moderation.SeverityHigh, Category: "harassment", Reason: "review"}}, Log: b.log})
+	b.mod = svc
+	for _, g := range []string{"local", "other"} {
+		if svc.Process(context.Background(), moderation.Message{Source: "discord", GuildID: g, RoomID: g, AuthorID: g + "-user", Content: "synthetic moderation input"}) == nil {
+			t.Fatal("case missing")
+		}
+	}
+	got := b.cmdMod(Incoming{GuildID: "local", AuthorID: "mod", Roles: []string{"staff"}}, []string{"list"})
+	if strings.Contains(got, "other-user") || !strings.Contains(got, "local-user") {
+		t.Fatalf("unexpected case list %q", got)
+	}
+}

@@ -323,7 +323,8 @@ func TestCreateInvestigationLiveWithModel(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.Finding.Diagnosis != investigate.DiagnosisHealthy {
+	// No DNS target is configured. A skipped check cannot confirm health.
+	if body.Finding.Diagnosis != investigate.DiagnosisInsufficient {
 		t.Errorf("diagnosis = %q", body.Finding.Diagnosis)
 	}
 }

@@ -52,6 +52,7 @@ func (f *fakeModel) Complete(_ context.Context, _ []agy.Message, _ []agy.Tool) (
 
 func TestRunToolThenFinding(t *testing.T) {
 	in := stubInvestigator(5)
+	in.checks["dns.resolve"] = stubCheck{id: "dns.resolve", out: evidence.OutcomeFail}
 	model := &fakeModel{replies: []agy.Message{
 		toolReply("1", "dns_resolve"),
 		finalReply(`{"diagnosis":"local-failure","summary":"dns broken","evidence":["dns.resolve"],"recommended_next":"fix dns"}`),
@@ -150,7 +151,14 @@ func TestScripts(t *testing.T) {
 			t.Errorf("%s: no script", scenario)
 			continue
 		}
-		finding, results, err := stubInvestigator(5).Run(context.Background(), script, "fixture")
+		inv := stubInvestigator(5)
+		inv.checks = nil
+		finding, results, err := inv.Run(context.Background(), script, "fixture")
+		for _, result := range results {
+			if result.Source != "fixture" {
+				t.Errorf("unexpected source %q", result.Source)
+			}
+		}
 		if err != nil {
 			t.Errorf("%s: %s", scenario, err)
 			continue
@@ -164,5 +172,19 @@ func TestScripts(t *testing.T) {
 	}
 	if _, ok := ScriptFor("nope"); ok {
 		t.Error("ScriptFor(nope) = true, want false")
+	}
+}
+
+func TestDecisiveFindingNeedsSummaryAndCitations(t *testing.T) {
+	for _, input := range []string{
+		`{"diagnosis":"healthy","summary":"all good","evidence":[]}`,
+		`{"diagnosis":"healthy","summary":"all good","evidence":["dns.resolve"]}`,
+		`{"diagnosis":"service-outage","summary":"down","evidence":["dns.resolve"]}`,
+		`{"diagnosis":"service-outage","summary":"  ","evidence":["dns.resolve"]}`,
+	} {
+		got := validateFinding(input, map[string]evidence.Outcome{"dns.resolve": evidence.OutcomePass, "tcp.connect": evidence.OutcomeFail})
+		if got.Diagnosis != DiagnosisInsufficient {
+			t.Errorf("accepted unsupported finding %+v", got)
+		}
 	}
 }

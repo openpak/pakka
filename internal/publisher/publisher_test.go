@@ -1094,3 +1094,27 @@ func TestMirrorConsoleAlphabet(t *testing.T) {
 		t.Fatalf("unexpected mirror %+v", p)
 	}
 }
+
+func TestMirrorAlertsPartialFailure(t *testing.T) {
+	s, ov, news := newSvc(t, CatNewsMirror)
+	ctx := context.Background()
+	failures := 0
+	s.OnMirrorFailure = func() { failures++ }
+	if _, err := s.MirrorPass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	news.publish("openpak_news", 1, "Synthetic news")
+	ov.failNext = errors.New("temporary error")
+	if n, err := s.MirrorPass(ctx); err != nil || n != 0 || failures != 1 {
+		t.Fatalf("failed delivery: %d %v %d", n, err, failures)
+	}
+	if n, err := s.MirrorPass(ctx); err != nil || n != 1 || failures != 1 {
+		t.Fatalf("retry: %d %v %d", n, err, failures)
+	}
+	for _, err := range []error{context.Canceled, ErrKilled, ErrCategoryDisabled, ErrNotConfigured} {
+		s.reportMirrorFailure(err)
+	}
+	if failures != 1 {
+		t.Fatal("intentional pause triggered alert")
+	}
+}

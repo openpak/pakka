@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.1 - 2026-12-14
+
+- Limit staff commands to authorized guilds and protect alert controls and public status posts.
+- Remove requester identity fields from triage prompts and filter common secrets.
+- Validate diagnoses against check outcomes and keep fixture investigations offline.
+- Bound concurrent CLI calls and report AI, news mirror and cleanup failures.
+- Update PostgreSQL dependencies, container images and release actions.
+
 ## 0.21.4 - 2026-12-14
 
 - Normalize mirrored news to the OpenVerse post alphabet.

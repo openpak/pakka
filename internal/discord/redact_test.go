@@ -111,6 +111,7 @@ func TestRoutingIndependentOfCommandChannels(t *testing.T) {
 
 func TestMention(t *testing.T) {
 	b := testBot()
+	b.ownerLookup = func(string) (string, error) { return "u1", nil }
 	b.ownID = "999"
 	if posts := handle(t, b, incoming("<@999> help")); len(posts) != 1 || !strings.Contains(posts[0], "diagnostics") {
 		t.Errorf("mention help: %v", posts)

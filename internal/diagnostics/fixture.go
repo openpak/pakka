@@ -81,3 +81,12 @@ func runFixture(fix fixtureFile, id string) evidence.Result {
 		Evidence:  map[string]any{},
 	}
 }
+
+// FixtureResult returns a synthetic check without contacting a configured target.
+func FixtureResult(scenario, id string) (evidence.Result, error) {
+	fix, err := loadFixture(scenario)
+	if err != nil {
+		return evidence.Result{}, err
+	}
+	return runFixture(fix, id), nil
+}

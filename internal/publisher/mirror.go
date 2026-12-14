@@ -107,9 +107,17 @@ func (s *Service) mirrorAction(ch NewsChannel, art NewsArticle, ref CommunityRef
 	}
 }
 
+// Intentional pauses and shutdown are not delivery failures.
+func (s *Service) reportMirrorFailure(err error) {
+	if err != nil && s.OnMirrorFailure != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, ErrKilled) && !isCategoryOff(err) && !errors.Is(err, ErrNotConfigured) {
+		s.OnMirrorFailure()
+	}
+}
+
 // MirrorPass mirrors the articles that appeared since the last pass. It
 // returns how many posts it made.
-func (s *Service) MirrorPass(ctx context.Context) (int, error) {
+func (s *Service) MirrorPass(ctx context.Context) (count int, err error) {
+	defer func() { s.reportMirrorFailure(err) }()
 	if s.news == nil || s.ov == nil {
 		return 0, ErrNotConfigured
 	}
@@ -156,6 +164,7 @@ func (s *Service) MirrorPass(ctx context.Context) (int, error) {
 		ref := s.communityFor(ctx, it.ch)
 		out, err := s.Submit(ctx, System("news-mirror"), s.mirrorAction(it.ch, it.art, ref), false)
 		if err != nil {
+			s.reportMirrorFailure(err)
 			s.log.Warn("news mirror post failed", "article", mirrorKey(it.art.TopicID, it.art.NewsID), "err", err)
 			if errors.Is(err, ErrKilled) || isCategoryOff(err) {
 				return posted, err
@@ -176,7 +185,12 @@ func isCategoryOff(err error) bool { return errors.Is(err, ErrCategoryDisabled) 
 
 // MirrorOne mirrors one article on request (staff tool and live checks),
 // whether or not it was seen before. The post is still idempotent.
-func (s *Service) MirrorOne(ctx context.Context, topic string, id uint32) (Outcome, error) {
+func (s *Service) MirrorOne(ctx context.Context, topic string, id uint32) (result Outcome, err error) {
+	defer func() {
+		if !errors.Is(err, ErrBadAction) {
+			s.reportMirrorFailure(err)
+		}
+	}()
 	if s.news == nil || s.ov == nil {
 		return Outcome{}, ErrNotConfigured
 	}

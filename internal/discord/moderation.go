@@ -225,10 +225,10 @@ func modReviewComponents(c moderation.Case) []discordgo.MessageComponent {
 }
 
 func (b *Bot) isMod(guildID, authorID string, roles []string) bool {
-	if b.isOwner(guildID, authorID) {
-		return true
+	if guildID == "" || authorID == "" || (len(b.guilds) > 0 && !b.guilds[guildID]) || (b.staffGuild != "" && b.staffGuild != guildID) {
+		return false
 	}
-	return len(b.modRoles) > 0 && hasAnyRole(b.modRoles, roles)
+	return hasAnyRole(b.modRoles, roles) || b.isOwner(guildID, authorID)
 }
 
 func (b *Bot) onInteraction(s *discordgo.Session, i *discordgo.InteractionCreate) {
@@ -362,7 +362,7 @@ func (b *Bot) cmdMod(in Incoming, args []string) string {
 		}
 		return b.execModAction(args[1], args[0], 0, in.AuthorID, "")
 	case "list":
-		cases := b.mod.List(true, 10)
+		cases := b.mod.ListForGuild(in.GuildID, true, 10)
 		if len(cases) == 0 {
 			return "no open moderation cases"
 		}

@@ -153,6 +153,7 @@ func TestAgentUnknownTool(t *testing.T) {
 
 func TestRunAgentMentionReplies(t *testing.T) {
 	b := testBot()
+	b.ownerLookup = func(string) (string, error) { return "u1", nil }
 	b.ownID = "999"
 	b.model = &scriptModel{replies: []agy.Message{{Role: agy.RoleAssistant, Content: "The ARMS server is up."}}}
 	if posts := handle(t, b, incoming("<@999> is arms up?")); len(posts) != 1 || !strings.Contains(posts[0], "ARMS") {
@@ -162,6 +163,7 @@ func TestRunAgentMentionReplies(t *testing.T) {
 
 func TestRunAgentReplyRedacted(t *testing.T) {
 	b := testBot()
+	b.ownerLookup = func(string) (string, error) { return "u1", nil }
 	b.ownID = "999"
 	b.model = &scriptModel{replies: []agy.Message{{Role: agy.RoleAssistant, Content: "dial 10.0.0.1 failed"}}}
 	posts := handle(t, b, incoming("<@999> what failed?"))
@@ -204,5 +206,13 @@ func TestLogWatcherRecent(t *testing.T) {
 	}
 	if recs := w.Recent(5, "nope"); len(recs) != 0 {
 		t.Errorf("filtered recs = %+v", recs)
+	}
+}
+
+func TestAgentCannotPostToPublicStatus(t *testing.T) {
+	ag, _, _ := testAgent(&scriptModel{})
+	ag.poster = func(string, string) error { t.Fatal("model posted to public status"); return nil }
+	if !strings.Contains(ag.toolPost("status", "test"), "error") {
+		t.Fatal("public channel accepted")
 	}
 }

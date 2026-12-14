@@ -57,7 +57,8 @@ type Config struct {
 	// AgyWorkDir is an empty directory used as cmd.Dir for agy subprocesses.
 	AgyWorkDir string
 	// AgyTimeout bounds a single agy invocation (default 120s).
-	AgyTimeout time.Duration
+	AgyTimeout       time.Duration
+	AgyMaxConcurrent int
 	// ModMonitorEnabled enables chat conversation monitoring and moderation
 	// flagging across Discord, player chat, and /v1/moderation/messages.
 	ModMonitorEnabled bool
@@ -87,8 +88,9 @@ type Config struct {
 	DiscordChannels []string
 	// DiscordOpsChannels gates reserved commands (empty = no restriction).
 	DiscordOpsChannels []string
-	// DiscordModRoles gates @pakka mentions to these role IDs (empty = all).
-	DiscordModRoles []string
+	// DiscordModRoles grants staff access (empty = owner only).
+	DiscordModRoles   []string
+	DiscordStaffGuild string
 	// DiscordStatusChannel receives automatic outage alerts (empty = disabled).
 	DiscordStatusChannel string
 	// DiscordWelcomeChannel receives newcomer welcomes (empty = disabled).
@@ -295,6 +297,7 @@ func Load() Config {
 		AgyProvider:               agyProvider,
 		AgyGeminiAPIKey:           agyGeminiKey,
 		AgyWorkDir:                strings.TrimSpace(os.Getenv("PAKKA_AGY_WORKDIR")),
+		AgyMaxConcurrent:          getenvInt("PAKKA_AGY_MAX_CONCURRENT", 8),
 		AgyTimeout:                getenvDuration("PAKKA_AGY_TIMEOUT", 120*time.Second),
 		ModMonitorEnabled:         getenvBool("PAKKA_MOD_MONITOR", modMonitorDefault),
 		ModReviewChannel:          modReviewChannel,
@@ -309,6 +312,7 @@ func Load() Config {
 		DiscordGateway:            getenvBool("PAKKA_DISCORD_GATEWAY", true),
 		DiscordChannels:           splitCSV(os.Getenv("PAKKA_DISCORD_CHANNELS")),
 		DiscordOpsChannels:        splitCSV(os.Getenv("PAKKA_DISCORD_OPS_CHANNELS")),
+		DiscordStaffGuild:         strings.TrimSpace(os.Getenv("PAKKA_MOD_GUILD")),
 		DiscordModRoles:           splitCSV(os.Getenv("PAKKA_DISCORD_MOD_ROLES")),
 		DiscordStatusChannel:      os.Getenv("PAKKA_DISCORD_STATUS_CHANNEL"),
 		DiscordWelcomeChannel:     os.Getenv("PAKKA_DISCORD_WELCOME_CHANNEL"),

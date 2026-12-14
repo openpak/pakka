@@ -15,6 +15,7 @@ import (
 	"pakka/internal/config"
 	"pakka/internal/diagnostics"
 	"pakka/internal/evidence"
+	"pakka/internal/privacy"
 )
 
 // Diagnosis is the investigation outcome.
@@ -135,10 +136,14 @@ func NewInvestigator(cfg config.Config) *Investigator {
 func (in *Investigator) Run(ctx context.Context, model Model, symptoms string) (Finding, []evidence.Result, error) {
 	messages := []agy.Message{
 		{Role: agy.RoleSystem, Content: systemPrompt},
-		{Role: agy.RoleUser, Content: symptoms},
+		{Role: agy.RoleUser, Content: privacy.Sanitize(symptoms)},
 	}
 	var results []evidence.Result
-	executed := map[string]bool{}
+	var scenario string
+	if script, ok := model.(*ScriptedModel); ok {
+		scenario = script.scenario
+	}
+	executed := map[string]evidence.Outcome{}
 	for range in.maxSteps {
 		reply, err := model.Complete(ctx, messages, Tools())
 		if err != nil {
@@ -149,10 +154,10 @@ func (in *Investigator) Run(ctx context.Context, model Model, symptoms string) (
 			return validateFinding(reply.Content, executed), results, nil
 		}
 		for _, tc := range reply.ToolCalls {
-			content, res := in.executeTool(ctx, tc)
+			content, res := in.executeTool(ctx, tc, scenario)
 			if res != nil {
 				results = append(results, *res)
-				executed[res.CheckID] = true
+				executed[res.CheckID] = res.Outcome
 			}
 			messages = append(messages, agy.Message{Role: agy.RoleTool, ToolCallID: tc.ID, Content: content})
 		}
@@ -164,18 +169,27 @@ func (in *Investigator) Run(ctx context.Context, model Model, symptoms string) (
 	}, results, nil
 }
 
-func (in *Investigator) executeTool(ctx context.Context, tc agy.ToolCall) (string, *evidence.Result) {
+func (in *Investigator) executeTool(ctx context.Context, tc agy.ToolCall, scenario string) (string, *evidence.Result) {
 	checkID, ok := checkForTool(tc.Function.Name)
 	if !ok {
 		return `{"error":"unknown tool"}`, nil
 	}
-	check := in.checks[checkID]
-	if check == nil {
-		return `{"error":"check unavailable"}`, nil
+	var res evidence.Result
+	if scenario != "" {
+		var err error
+		res, err = diagnostics.FixtureResult(scenario, checkID)
+		if err != nil {
+			return `{"error":"fixture unavailable"}`, nil
+		}
+	} else {
+		check := in.checks[checkID]
+		if check == nil {
+			return `{"error":"check unavailable"}`, nil
+		}
+		tctx, cancel := context.WithTimeout(ctx, in.timeout)
+		defer cancel()
+		res = check.Run(tctx)
 	}
-	tctx, cancel := context.WithTimeout(ctx, in.timeout)
-	defer cancel()
-	res := check.Run(tctx)
 	data, err := json.Marshal(res)
 	if err != nil {
 		return `{"error":"encode failed"}`, &res
@@ -186,7 +200,7 @@ func (in *Investigator) executeTool(ctx context.Context, tc agy.ToolCall) (strin
 // validateFinding parses the final message and enforces the evidence rule:
 // every cited check ID must have actually run, else the finding downgrades
 // to insufficient-evidence.
-func validateFinding(content string, executed map[string]bool) Finding {
+func validateFinding(content string, executed map[string]evidence.Outcome) Finding {
 	insufficient := func(summary string) Finding {
 		return Finding{Diagnosis: DiagnosisInsufficient, Summary: summary, Evidence: executedIDs(executed)}
 	}
@@ -201,15 +215,31 @@ func validateFinding(content string, executed map[string]bool) Finding {
 	if !f.Diagnosis.valid() {
 		return insufficient(fmt.Sprintf("unknown diagnosis %q; treating as insufficient evidence", f.Diagnosis))
 	}
+	if f.Diagnosis != DiagnosisInsufficient && (len(f.Evidence) == 0 || strings.TrimSpace(f.Summary) == "") {
+		return insufficient("a conclusion requires a summary and cited check results")
+	}
+	failed := false
 	for _, id := range f.Evidence {
-		if !executed[id] {
+		outcome, ok := executed[id]
+		if !ok {
 			return insufficient(fmt.Sprintf("finding cites unexecuted check %q; treating as insufficient evidence", id))
+		}
+		failed = failed || outcome == evidence.OutcomeFail
+	}
+	if (f.Diagnosis == DiagnosisLocalFailure || f.Diagnosis == DiagnosisOutage) && !failed {
+		return insufficient("a fault requires a cited failed check")
+	}
+	if f.Diagnosis == DiagnosisHealthy {
+		for _, outcome := range executed {
+			if outcome != evidence.OutcomePass {
+				return insufficient("not all checks passed")
+			}
 		}
 	}
 	return f
 }
 
-func executedIDs(executed map[string]bool) []string {
+func executedIDs(executed map[string]evidence.Outcome) []string {
 	ids := make([]string, 0, len(executed))
 	for id := range executed {
 		ids = append(ids, id)

@@ -58,10 +58,9 @@ type Bot struct {
 	guilds           map[string]bool // empty = all guilds
 	channels         map[string]bool // empty = all channels
 	ops              map[string]bool // empty = investigate unrestricted
-	modRoles         map[string]bool // empty = mentions unrestricted
+	modRoles         map[string]bool // empty = owner only
 	ownerLookup      func(guildID string) (string, error)
-	ownerCache       map[string]string // guild ID -> owner user ID
-	ownerMu          sync.Mutex
+	staffGuild       string
 	roleLookup       func(guildID string) ([]string, error)
 	ownRoles         map[string]map[string]bool // guild ID -> bot's role IDs
 	roleMu           sync.Mutex
@@ -109,13 +108,17 @@ func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investi
 		router:      NewRouterFromConfig(cfg, routerClient),
 		redactExtra: RedactExtras(cfg),
 		log:         log,
-		ownerCache:  map[string]string{},
+		staffGuild:  cfg.DiscordStaffGuild,
 		staff: map[string]string{
 			"modlog": cfg.LogModChannel,
 			"ops":    cfg.LogOpsChannel,
-			"status": cfg.DiscordStatusChannel,
 			"alerts": cfg.AlertsChannel,
 		},
+	}
+	for name, id := range b.staff {
+		if id == cfg.DiscordStatusChannel {
+			delete(b.staff, name)
+		}
 	}
 	b.ownerLookup = func(guildID string) (string, error) {
 		g, err := s.Guild(guildID)
@@ -158,29 +161,14 @@ func hasAnyRole(allowed map[string]bool, roles []string) bool {
 	return false
 }
 
-// isOwner reports whether the author owns the guild, caching one REST
-// lookup per guild. False without a lookup (tests) or on lookup failure.
+// Verify current ownership for each privileged request. A cached owner
+// would retain access after a guild transfer.
 func (b *Bot) isOwner(guildID, authorID string) bool {
 	if b.ownerLookup == nil || guildID == "" || authorID == "" {
 		return false
 	}
-	b.ownerMu.Lock()
-	if b.ownerCache == nil {
-		b.ownerCache = map[string]string{}
-	}
-	owner, ok := b.ownerCache[guildID]
-	b.ownerMu.Unlock()
-	if !ok {
-		var err error
-		owner, err = b.ownerLookup(guildID)
-		if err != nil {
-			return false
-		}
-		b.ownerMu.Lock()
-		b.ownerCache[guildID] = owner
-		b.ownerMu.Unlock()
-	}
-	return owner == authorID
+	owner, err := b.ownerLookup(guildID)
+	return err == nil && owner == authorID
 }
 
 // hasOwnRole reports whether roleID is one of the bot's roles in the guild,
@@ -315,14 +303,14 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 		// In watched #help / #bug-reports channels, let non-moderators who
 		// @Pakka-mention the bot go through Neon triage instead of being
 		// silently dropped by the privileged moderator mention gate.
-		if roleID == "" && b.triage != nil && b.triage.Watches(in.ChannelID) && !b.canUsePrivilegedMention(in) {
+		if b.canUsePrivilegedMention(in) {
+			b.handleMention(ctx, sender, in, rest, roleID)
+		} else if roleID == "" && b.triage != nil && b.triage.Watches(in.ChannelID) {
 			triageIn := in
 			triageIn.Content = rest
 			triageIn.DirectMention = true
 			b.triage.Submit(triageIn)
-			return
 		}
-		b.handleMention(ctx, sender, in, rest, roleID)
 		return
 	}
 	if !strings.HasPrefix(content, b.prefix) && b.triage != nil && b.triage.Watches(in.ChannelID) {
@@ -391,24 +379,13 @@ func (b *Bot) canUsePrivilegedMention(in Incoming) bool {
 	if len(b.channels) > 0 && !b.channels[in.ChannelID] {
 		return false
 	}
-	if len(b.modRoles) > 0 && !hasAnyRole(b.modRoles, in.Roles) && !b.isOwner(in.GuildID, in.AuthorID) {
-		return false
-	}
-	return true
+	return b.isStaff(in)
 }
 
 // handleMention answers a direct @pakka address: known commands run as-is,
 // anything else becomes a live investigation of the message text.
 func (b *Bot) handleMention(ctx context.Context, sender Sender, in Incoming, rest, roleID string) {
 	if roleID != "" && !b.hasOwnRole(in.GuildID, roleID) {
-		return
-	}
-	if len(b.channels) > 0 && !b.channels[in.ChannelID] {
-		return
-	}
-	// Mentions are the privileged path: moderators only when roles are set.
-	// The guild owner passes without needing a role (owners often have none).
-	if len(b.modRoles) > 0 && !hasAnyRole(b.modRoles, in.Roles) && !b.isOwner(in.GuildID, in.AuthorID) {
 		return
 	}
 	args := strings.Fields(rest)
@@ -471,7 +448,7 @@ func (b *Bot) runAgent(ctx context.Context, sender Sender, in Incoming, question
 	defer cancel()
 	answer, err := ag.Run(ctx, question)
 	if err != nil {
-		answer = "agent failed: " + err.Error()
+		answer = "I couldn’t complete that request. Please try again later."
 	}
 	b.reply(sender, in.ChannelID, answer)
 }
@@ -506,15 +483,13 @@ func (b *Bot) runCommand(ctx context.Context, sender Sender, in Incoming, args [
 		out = b.cmdMod(in, args[1:])
 	case "tickets":
 		out = b.cmdTickets(ctx, in, args[1:])
-	case "ack":
+	case "ack", "unack":
 		if len(b.ops) > 0 && !b.ops[in.ChannelID] {
-			out = "ack is only available in ops channels"
-		} else {
+			out = args[0] + " is only available in ops channels"
+		} else if !b.isStaff(in) {
+			out = "alert controls are for staff only"
+		} else if args[0] == "ack" {
 			out = b.cmdAck(args[1:])
-		}
-	case "unack":
-		if len(b.ops) > 0 && !b.ops[in.ChannelID] {
-			out = "unack is only available in ops channels"
 		} else {
 			out = b.cmdUnack(args[1:])
 		}
@@ -575,7 +550,7 @@ func usage(prefix string) string {
 		"`%s publish list|show|approve|reject` — publishing review queue (staff only)\n"+
 		"`%s mod list|show|dismiss|silence|kick|ban` — chat moderation review queue (staff only)\n"+
 		"`%s tickets panel|setup-tags|list` — unified Discord + website support tickets (staff only)\n"+
-		"`%s ack|unack [service] [duration]` — silence DOWN alerts (default 1h); bare `ack` lists",
+		"`%s ack|unack [service] [duration]` — staff can silence DOWN alerts (default 1h); bare `ack` lists",
 		prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix)
 }
 

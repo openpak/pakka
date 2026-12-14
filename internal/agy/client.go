@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"pakka/internal/ops"
 )
 
 // DefaultBin is the default agy executable name resolved via PATH.
@@ -68,6 +70,7 @@ type FunctionDef struct {
 
 // Options configures an agy CLI Client.
 type Options struct {
+	Monitor *ops.Monitor
 	// Bin is the agy binary path or name (default "agy").
 	Bin string
 	// Model is an optional --model slug; empty uses agy's configured default.
@@ -204,11 +207,15 @@ var toolTurnSchema = map[string]any{
 
 // Chat sends one turn to agy and returns the assistant message (either final
 // content or host-side tool calls when tools are provided).
-func (c *Client) Chat(ctx context.Context, messages []Message, tools []Tool) (Message, error) {
+func (c *Client) Chat(ctx context.Context, messages []Message, tools []Tool) (msg Message, err error) {
+	defer c.observe(ctx, time.Now(), &err)
 	if len(tools) == 0 {
 		res, err := c.invoke(ctx, formatPlainPrompt(messages), nil)
 		if err != nil {
 			return Message{}, err
+		}
+		if strings.TrimSpace(res.Response) == "" {
+			return Message{}, errors.New("agy: empty response")
 		}
 		return Message{Role: RoleAssistant, Content: strings.TrimSpace(res.Response)}, nil
 	}
@@ -216,12 +223,17 @@ func (c *Client) Chat(ctx context.Context, messages []Message, tools []Tool) (Me
 	if err != nil {
 		return Message{}, err
 	}
-	return decodeToolTurn(res)
+	msg, err = decodeToolTurn(res)
+	if err == nil && msg.Content == "" && len(msg.ToolCalls) == 0 {
+		err = errors.New("agy: empty tool turn")
+	}
+	return msg, err
 }
 
 // ChatJSON sends one turn with a strict --json-schema and decodes the
 // structured result into out.
-func (c *Client) ChatJSON(ctx context.Context, messages []Message, schema any, out any) error {
+func (c *Client) ChatJSON(ctx context.Context, messages []Message, schema any, out any) (err error) {
+	defer c.observe(ctx, time.Now(), &err)
 	res, err := c.invoke(ctx, formatPlainPrompt(messages), schema)
 	if err != nil {
 		return err
@@ -234,6 +246,13 @@ func (c *Client) ChatJSON(ctx context.Context, messages []Message, schema any, o
 		return fmt.Errorf("agy: decode structured output: %w", err)
 	}
 	return nil
+}
+
+func (c *Client) observe(ctx context.Context, start time.Time, err *error) {
+	if c == nil || c.opts.Monitor == nil || errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
+	c.opts.Monitor.Model(c.ModelName(), time.Since(start), *err != nil)
 }
 
 type streamEvent struct {
@@ -260,6 +279,11 @@ func (c *Client) invoke(ctx context.Context, prompt string, schema any) (result 
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	release, err := c.opts.Monitor.Acquire(runCtx)
+	if err != nil {
+		return zero, err
+	}
+	defer release()
 
 	args := []string{
 		"--input-format", "stream-json",
@@ -293,7 +317,8 @@ func (c *Client) invoke(ctx context.Context, prompt string, schema any) (result 
 	}
 	defer func() {
 		if cleanupErr := os.RemoveAll(home); cleanupErr != nil {
-			err = errors.Join(err, fmt.Errorf("agy session cleanup: %w", cleanupErr))
+			c.opts.Monitor.CleanupFailure()
+			err = errors.Join(err, errors.New("agy: session cleanup failed"))
 		}
 	}()
 	cmd.Env = []string{"HOME=" + home, "TMPDIR=" + home, "XDG_CONFIG_HOME=" + home + "/config", "XDG_CACHE_HOME=" + home + "/cache"}
