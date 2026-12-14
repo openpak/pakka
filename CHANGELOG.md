@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.3 - 2026-12-14
+
+- Update Gorilla WebSocket and the Go crypto, sys, sync and text modules.
+
 ## 0.21.2 - 2026-12-14
 
 - Remove identity metadata from moderation prompts and filter bearer tokens.
