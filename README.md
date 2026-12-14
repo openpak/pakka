@@ -83,7 +83,7 @@ Commands (prefix `!pakka`, configurable via `PAKKA_DISCORD_PREFIX`):
 - `!pakka run [scenario] [fixture|live]` — run checks (default: all-pass fixture)
 - `!pakka investigate [fixture [scenario]|live] <symptoms>` — diagnose a problem
 - `!pakka eshop` — eShop update watch status (tracked/behind titles, last sync)
-- `!pakka splatfest [status] [s1|s2|s3]` — Splatfest status across Splatoon 1, 2, and 3 (staff: `results`, `dry-run`, `propose`, `approve`, `reject`, `poll`, `cancel s3 <id>`)
+- `!pakka splatfest [status] [s1|s2|s3]` — Splatfest status across Splatoon 1, 2, and 3 (staff: `results`, `dry-run`, `propose`, `reward`, `approve`, `reject`, `poll`, `cancel s3 <id>`)
 - `!pakka mod list|show|warn|reverse|dismiss|silence|kick|ban` — review and act on flagged chat moderation cases (staff only)
 
 Mentions: `@pakka <question>` talks to the moderator agent — the model
@@ -253,15 +253,17 @@ repos) set, Pakka nudges staff once a repo's latest release ages past
 first sight of a tag baselines silently, so pre-existing old releases
 never nag; state persists in Postgres (`PAKKA_DATABASE_URL`).
 
-Splatfest orchestration: with `PAKKA_SPLATFEST_S1_URL` / `_JUDD_URL` /
-`_PUBLISH_URL` (Rotationator internal API), `PAKKA_SPLATFEST_S2_URL`
-(`switch-nex`), or `PAKKA_SPLATFEST_S3_URL` (`npln`), Pakka monitors
+Splatfest orchestration: with `PAKKA_SPLATFEST_S1_URL` / `_JUDD_URL` / `_JUDD_KEY` /
+`_PUBLISH_URL` (Rotationator internal API), `PAKKA_SPLATFEST_S2_URL` / `_PUBLISH_URL` /
+`_INTERNAL_KEY` (`switch-nex` + `bcatserve`), `PAKKA_SPLATFEST_S3_URL` (`npln`),
+and `PAKKA_REWARDS_URL` / `_ADMIN_KEY` (`openpak-rewards`), Pakka monitors
 Splatfests across all three games, baselines silently on first start,
 posts templated lifecycle and result updates (`announced`, `started`,
-`halftime`, `result`) to OpenVerse and `#announcements`, and lets staff
+`halftime`, `result`) to OpenVerse and `#announcements`, lets staff
 dry-run, propose (`splatfest.publish` draft -> staff approval), and
-cancel S3 schedules via `!pakka splatfest`, `@pakka` (`splatfest_status`,
-`propose_splatfest`), `/v1/splatfest/*`, and website `/admin/pakka/splatfest`.
+cancel S3 schedules, and lets staff preview and grant verified event/supporter
+Rewards items (`splatfest.reward`) via `!pakka splatfest`, `@pakka`
+(`splatfest_status`, `propose_splatfest`), `/v1/splatfest/*`, and website `/admin/pakka/splatfest`.
 Each game's owner service keeps its own encoder, BOSS/BCAT keys, and DB.
 
 ## Community

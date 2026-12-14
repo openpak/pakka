@@ -292,3 +292,148 @@ func TestWatcherBaselineLifecycleDedupeAndZeroMatchSafety(t *testing.T) {
 		t.Fatalf("zero-match result handling: %+v ov=%d discord=%v", sum, len(ov.posts), discordMsgs)
 	}
 }
+
+func TestS2PublishAndRewardGrantsAcrossGames(t *testing.T) {
+	now := time.Date(2030, 5, 1, 12, 0, 0, 0, time.UTC)
+	var bcatPublished int
+	bcatSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Internal-Key") != "s2pub" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/internal/v1/s2/festival/current":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"festival": map[string]any{
+					"id": 9,
+					"teams": []map[string]any{
+						{"index": 0, "name": "Ketchup"},
+						{"index": 1, "name": "Mayo"},
+					},
+					"announce": "2030-05-01T10:00:00Z",
+					"start":    "2030-05-02T10:00:00Z",
+					"end":      "2030-05-03T10:00:00Z",
+					"result":   "2030-05-03T11:00:00Z",
+				},
+			})
+		case "/internal/v1/s2/festival/dry-run":
+			_, _ = w.Write([]byte(`{"ok":true,"bytes":2048,"sha256":"feedface"}`))
+		case "/internal/v1/s2/festival/publish":
+			bcatPublished++
+			_, _ = w.Write([]byte(`{"ok":true,"bytes":2048,"sha256":"feedface"}`))
+		}
+	}))
+	defer bcatSrv.Close()
+
+	s2Nex := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/fests.json":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"game": "s2",
+				"fests": []map[string]any{{
+					"id": 9, "participants": 3, "team_participants": []int{2, 1, 0}, "team_scores": []int{600, 300, 0}, "leader": 0,
+				}},
+			})
+		case "/internal/v1/fests/9/participants":
+			if r.Header.Get("X-Internal-Key") != "s2int" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"game": "s2", "fest_id": 9, "namespace": "switch",
+				"participants": []map[string]any{
+					{"subject": "0000000000000001", "team": 0, "matches": 4, "voted": true},
+					{"subject": "0000000000000002", "team": 0, "matches": 1, "voted": true},
+					{"subject": "0000000000000003", "team": 1, "matches": 2, "voted": true},
+				},
+			})
+		}
+	}))
+	defer s2Nex.Close()
+
+	var grantReqs []struct {
+		Actor      string `json:"-"`
+		Kind       string `json:"kind"`
+		ItemID     string `json:"item_id"`
+		Reason     string `json:"reason"`
+		Identities []struct {
+			Namespace string `json:"namespace"`
+			Subject   string `json:"subject"`
+		} `json:"identities"`
+	}
+	rewardsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Admin-Key") != "rwkey" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var in struct {
+			Kind       string `json:"kind"`
+			ItemID     string `json:"item_id"`
+			Reason     string `json:"reason"`
+			Identities []struct {
+				Namespace string `json:"namespace"`
+				Subject   string `json:"subject"`
+			} `json:"identities"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		grantReqs = append(grantReqs, struct {
+			Actor      string `json:"-"`
+			Kind       string `json:"kind"`
+			ItemID     string `json:"item_id"`
+			Reason     string `json:"reason"`
+			Identities []struct {
+				Namespace string `json:"namespace"`
+				Subject   string `json:"subject"`
+			} `json:"identities"`
+		}{Actor: r.Header.Get("X-Admin-Actor"), Kind: in.Kind, ItemID: in.ItemID, Reason: in.Reason, Identities: in.Identities})
+		var results []map[string]string
+		for range in.Identities {
+			results = append(results, map[string]string{"status": "granted"})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": results, "unknown": []string{}})
+	}))
+	defer rewardsSrv.Close()
+
+	st := store.MustFiles(t.TempDir())
+	svc, err := New(Options{
+		S2:      NewS2Client(s2Nex.URL).WithPublish(bcatSrv.URL, "s2pub").WithInternalKey("s2int"),
+		Rewards: NewRewardsClient(rewardsSrv.URL, "rwkey"),
+		Store:   st,
+		Log:     quietLog(),
+		Now:     func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	snap, err := svc.Snapshot(context.Background(), "s2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !snap.CanGrantRewards || !snap.Games["s2"].CanPublish || !snap.Games["s2"].CanReadParticipants || snap.Games["s2"].Current.Title != "Ketchup vs Mayo" {
+		t.Fatalf("unexpected s2 snapshot: %+v", snap)
+	}
+
+	resAt := now.Add(48 * time.Hour)
+	plan := publisher.SplatfestPlan{
+		Game: "s2", ID: "10", Teams: []string{"Ketchup", "Mayo"},
+		Announce: now.Add(-time.Hour), Start: now.Add(time.Hour), End: now.Add(24 * time.Hour), Result: &resAt,
+	}
+	if dry, err := svc.DryRun(context.Background(), plan); err != nil || !dry.OK || dry.Bytes != 2048 || bcatPublished != 0 {
+		t.Fatalf("s2 dry-run: %+v err=%v pub=%d", dry, err, bcatPublished)
+	}
+	if pub, err := svc.Publish(context.Background(), plan); err != nil || pub.Status != "published" || bcatPublished != 1 {
+		t.Fatalf("s2 publish: %+v err=%v pub=%d", pub, err, bcatPublished)
+	}
+
+	prev, err := svc.PreviewRewardGrant(context.Background(), publisher.SplatfestRewardPlan{
+		Game: "s2", FestID: "9", ItemID: "badge-event-first-splatfest", MinMatches: 2, WinnerOnly: true, Reason: "S2 Ketchup winners",
+	})
+	if err != nil || prev.TotalParticipants != 3 || prev.EligibleCount != 1 || prev.Sample[0].Subject != "0000000000000001" {
+		t.Fatalf("unexpected reward preview: %+v err=%v", prev, err)
+	}
+	res, err := svc.GrantRewards(context.Background(), "staff:alice", prev.Plan)
+	if err != nil || res.Refs["granted"] != "1" || len(grantReqs) != 1 || grantReqs[0].Actor != "staff:alice" {
+		t.Fatalf("unexpected reward grant: res=%+v err=%v reqs=%+v", res, err, grantReqs)
+	}
+}

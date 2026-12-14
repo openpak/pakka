@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0 - 2026-12-14
+
+- Full Splatoon 2 BCAT scheduling and Splatfest OpenPak Rewards orchestration (`openpak/prds#274`):
+  - Wire `S2Client` to `openpak/news` (`bcatserve`) `/internal/v1/s2/festival/{current,dry-run,publish}` (`PAKKA_SPLATFEST_S2_PUBLISH_URL`, `PAKKA_SPLATFEST_S2_PUBLISH_KEY`) and merge scheduled S2 metadata into `Snapshot` and watcher announcements.
+  - Add participant fetching across S1 (`judd` Bearer `PAKKA_SPLATFEST_S1_JUDD_KEY`), S2 (`switch-nex` `PAKKA_SPLATFEST_S2_INTERNAL_KEY`), and S3 (`npln` `PAKKA_SPLATFEST_S3_ADMIN_KEY`), surface S3 match tallies/leader/keys, and add `RewardsClient` (`PAKKA_REWARDS_URL`, `PAKKA_REWARDS_ADMIN_KEY`, chunked 500-identity grants).
+  - Add approval-gated `splatfest.reward` (`rewards:grant`) publisher tool, `/v1/splatfest/reward/{preview,propose}` endpoints, and `!pakka splatfest reward` + `s2` CLI support.
+
 ## 0.20.0 - 2026-12-14
 
 - End-to-end Splatfest orchestration (`openpak/prds#268`):

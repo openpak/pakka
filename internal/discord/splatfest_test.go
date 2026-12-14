@@ -59,12 +59,29 @@ func splatfestBot(t *testing.T) (*Bot, *int, *string) {
 		switch {
 		case r.URL.Path == "/api/v1/fests.json":
 			_, _ = w.Write([]byte(`{"game":"s3","fests":[]}`))
+		case r.URL.Path == "/internal/v1/fests/JUEA-00201/participants":
+			_, _ = w.Write([]byte(`{"game":"s3","fest_id":"JUEA-00201","namespace":"switch","participants":[{"subject":"001122","team":"alpha","matches":2}]}`))
 		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/internal/v1/fests/"):
 			s3Deleted = strings.TrimPrefix(r.URL.Path, "/internal/v1/fests/")
 			_, _ = w.Write([]byte(`{"deleted":true}`))
 		}
 	}))
 	t.Cleanup(s3.Close)
+
+	bcat := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/internal/v1/s2/festival/current":
+			_, _ = w.Write([]byte(`{"festival":null}`))
+		case "/internal/v1/s2/festival/dry-run":
+			_, _ = w.Write([]byte(`{"ok":true,"bytes":512,"sha256":"deadbeef"}`))
+		}
+	}))
+	t.Cleanup(bcat.Close)
+
+	rw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"results":[{"status":"granted"}],"unknown":[]}`))
+	}))
+	t.Cleanup(rw.Close)
 
 	st := store.MustFiles(t.TempDir())
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -78,7 +95,9 @@ func splatfestBot(t *testing.T) (*Bot, *int, *string) {
 	}
 	sf, err := splatfest.New(splatfest.Options{
 		S1:        splatfest.NewS1Client(openSplat.URL, "", rot.URL, "rk"),
+		S2:        splatfest.NewS2Client("").WithPublish(bcat.URL, "s2k"),
 		S3:        splatfest.NewS3Client(s3.URL, "sk"),
+		Rewards:   splatfest.NewRewardsClient(rw.URL, "rwk"),
 		Publisher: pub,
 		Store:     st,
 		Log:       log,
@@ -146,6 +165,28 @@ func TestSplatfestDiscordStatusAndStaffWorkflow(t *testing.T) {
 	staff.Content = "!pakka splatfest cancel s3 JUEA-00201"
 	if got := strings.Join(handle(t, b, staff), "\n"); !strings.Contains(got, "cancelled") || *s3Deleted != "JUEA-00201" {
 		t.Fatalf("cancel: %q deleted=%q", got, *s3Deleted)
+	}
+
+	staff.Content = `!pakka splatfest dry-run s2 15 "Cats" "Dogs" 2030-03-01T00:00:00Z 2030-03-02T00:00:00Z 2030-03-03T00:00:00Z 2030-03-03T01:00:00Z`
+	if got := strings.Join(handle(t, b, staff), "\n"); !strings.Contains(got, "dry-run OK (`s2` #15)") {
+		t.Fatalf("s2 dry-run: %q", got)
+	}
+
+	staff.Content = `!pakka splatfest reward preview s3 JUEA-00201 badge-event-first-splatfest 1 "Participated"`
+	if got := strings.Join(handle(t, b, staff), "\n"); !strings.Contains(got, "1 eligible") {
+		t.Fatalf("reward preview: %q", got)
+	}
+	staff.Content = `!pakka splatfest reward propose s3 JUEA-00201 badge-event-first-splatfest 1 "Participated"`
+	if got := strings.Join(handle(t, b, staff), "\n"); !strings.Contains(got, "queued draft") {
+		t.Fatalf("reward propose: %q", got)
+	}
+	pending := b.publisher.Queue().List(publisher.StatusPending)
+	if len(pending) != 1 {
+		t.Fatalf("expected 1 reward draft, got %d", len(pending))
+	}
+	staff.Content = "!pakka splatfest approve " + pending[0].ID
+	if got := strings.Join(handle(t, b, staff), "\n"); !strings.Contains(got, "granted=1") {
+		t.Fatalf("reward approve: %q", got)
 	}
 
 	// Agent splatfest_status tool works cleanly.

@@ -16,6 +16,7 @@ import (
 type SplatfestAdmin interface {
 	Snapshot(ctx context.Context, game string) (splatfest.Snapshot, error)
 	DryRun(ctx context.Context, plan publisher.SplatfestPlan) (splatfest.DryRunResult, error)
+	PreviewRewardGrant(ctx context.Context, plan publisher.SplatfestRewardPlan) (splatfest.RewardGrantPreview, error)
 	PollOnce(ctx context.Context, now time.Time) (splatfest.PollSummary, error)
 	CancelS3(ctx context.Context, actor, id string) error
 }
@@ -26,7 +27,9 @@ func (b *Bot) SetSplatfest(sf SplatfestAdmin) { b.splatfest = sf }
 const splatfestUsage = "`splatfest [status] [s1|s2|s3]` status; staff: " +
 	"`splatfest results [s1|s2|s3] [id]`, " +
 	"`splatfest dry-run|propose s1 <id> <teamA> <teamB> <stages_csv> <announce> <start> <end> <result>`, " +
+	"`splatfest dry-run|propose s2 <id> <teamA> <teamB> <announce> <start> <end> <result>`, " +
 	"`splatfest dry-run|propose s3 <id> <game_data> <rev> <teams_csv> <open> <start> <mid> <end> <close> [regions_csv]`, " +
+	"`splatfest reward preview|propose <s1|s2|s3> <fest_id> <item_id> [min_matches] [reason...]`, " +
 	"`splatfest approve <draft_id>`, `splatfest reject <draft_id> [reason]`, `splatfest poll`, `splatfest cancel s3 <id>`"
 
 func (b *Bot) cmdSplatfest(ctx context.Context, in Incoming, args []string) string {
@@ -110,12 +113,21 @@ func (b *Bot) cmdSplatfest(ctx context.Context, in Incoming, args []string) stri
 		if !ok {
 			return "no such draft"
 		}
-		if d.Action.Tool != publisher.ToolSplatfest {
-			return fmt.Sprintf("draft `%s` is %s, not a Splatfest publish draft (use `%s publish approve %s`)", d.ID, d.Action.Tool, b.prefix, d.ID)
+		if d.Action.Tool != publisher.ToolSplatfest && d.Action.Tool != publisher.ToolSplatfestReward {
+			return fmt.Sprintf("draft `%s` is %s, not a Splatfest draft (use `%s publish approve %s`)", d.ID, d.Action.Tool, b.prefix, d.ID)
 		}
 		res, err := b.publisher.Approve(ctx, publisher.Staff("discord:"+in.AuthorID), d.ID)
 		if err != nil {
 			return "not published: " + err.Error()
+		}
+		if d.Action.Tool == publisher.ToolSplatfestReward {
+			out := fmt.Sprintf("granted Splatfest rewards draft `%s`", res.ID)
+			if res.Result != nil && res.Result.Refs["item"] != "" {
+				out += fmt.Sprintf(" (%s %s: item=%s granted=%s already_owned=%s unknown=%s)",
+					res.Result.Refs["game"], res.Result.Refs["fest"], res.Result.Refs["item"],
+					res.Result.Refs["granted"], res.Result.Refs["already_owned"], res.Result.Refs["unknown"])
+			}
+			return out
 		}
 		out := fmt.Sprintf("published Splatfest draft `%s`", res.ID)
 		if res.Result != nil && res.Result.Refs["fest"] != "" {
@@ -134,14 +146,65 @@ func (b *Bot) cmdSplatfest(ctx context.Context, in Incoming, args []string) stri
 		if !ok {
 			return "no such draft"
 		}
-		if d.Action.Tool != publisher.ToolSplatfest {
-			return fmt.Sprintf("draft `%s` is %s, not a Splatfest publish draft", d.ID, d.Action.Tool)
+		if d.Action.Tool != publisher.ToolSplatfest && d.Action.Tool != publisher.ToolSplatfestReward {
+			return fmt.Sprintf("draft `%s` is %s, not a Splatfest draft", d.ID, d.Action.Tool)
 		}
 		reason := strings.TrimSpace(strings.Join(rest[1:], " "))
 		if _, err := b.publisher.RejectWithReason(publisher.Staff("discord:"+in.AuthorID), d.ID, reason); err != nil {
 			return "not rejected: " + err.Error()
 		}
 		return "rejected Splatfest draft `" + d.ID + "`"
+
+	case "reward":
+		if len(rest) < 4 {
+			return "usage: `splatfest reward preview|propose <s1|s2|s3> <fest_id> <item_id> [min_matches] [reason...]`"
+		}
+		action := strings.ToLower(rest[0])
+		if action != "preview" && action != "propose" {
+			return "usage: `splatfest reward preview|propose <s1|s2|s3> <fest_id> <item_id> [min_matches] [reason...]`"
+		}
+		minMatches := 1
+		reasonStart := 4
+		if len(rest) > 4 {
+			if n, err := strconv.Atoi(rest[4]); err == nil {
+				minMatches = n
+				reasonStart = 5
+			}
+		}
+		reason := strings.TrimSpace(strings.Join(rest[reasonStart:], " "))
+		if reason == "" {
+			reason = fmt.Sprintf("%s Splatfest %s reward", strings.ToUpper(rest[1]), rest[2])
+		}
+		plan := publisher.SplatfestRewardPlan{
+			Game:       rest[1],
+			FestID:     rest[2],
+			ItemID:     rest[3],
+			MinMatches: minMatches,
+			Reason:     reason,
+		}
+		prev, err := b.splatfest.PreviewRewardGrant(ctx, plan)
+		if err != nil {
+			return "reward preview failed: " + err.Error()
+		}
+		if action == "preview" {
+			return fmt.Sprintf("reward preview (`%s` #%s -> `%s`): %d eligible (%d participants, %d unlinked, min %d match(es))",
+				prev.Game, prev.FestID, prev.ItemID, prev.EligibleCount, prev.TotalParticipants, prev.UnlinkedCount, prev.MinMatches)
+		}
+		if b.publisher == nil {
+			return "publishing is not configured"
+		}
+		a := publisher.Action{
+			Tool:            publisher.ToolSplatfestReward,
+			Category:        publisher.CatSplatfest,
+			EventID:         "splatfest:reward:" + prev.Plan.Game + ":" + prev.Plan.FestID + ":" + prev.Plan.ItemID,
+			SplatfestReward: &prev.Plan,
+		}
+		out, err := b.publisher.Submit(ctx, publisher.Staff("discord:"+in.AuthorID), a, false)
+		if err != nil {
+			return "failed to queue Splatfest reward draft: " + err.Error()
+		}
+		return fmt.Sprintf("reward preview OK (%d eligible); queued draft `%s`\nApprove with `%s splatfest approve %s`",
+			prev.EligibleCount, out.DraftID, b.prefix, out.DraftID)
 
 	case "poll":
 		sum, err := b.splatfest.PollOnce(ctx, time.Time{})
@@ -266,7 +329,7 @@ func formatSplatfestResults(ctx context.Context, sf SplatfestAdmin, game, id str
 
 func parseSplatfestPlanArgs(args []string) (publisher.SplatfestPlan, error) {
 	if len(args) == 0 {
-		return publisher.SplatfestPlan{}, fmt.Errorf("specify game (`s1` or `s3`)")
+		return publisher.SplatfestPlan{}, fmt.Errorf("specify game (`s1`, `s2`, or `s3`)")
 	}
 	game := strings.ToLower(args[0])
 	switch game {
@@ -363,8 +426,42 @@ func parseSplatfestPlanArgs(args []string) (publisher.SplatfestPlan, error) {
 		}
 		return plan, nil
 
+	case "s2":
+		if len(args) != 8 {
+			return publisher.SplatfestPlan{}, fmt.Errorf("usage: `splatfest dry-run|propose s2 <id> <teamA> <teamB> <announce> <start> <end> <result>`")
+		}
+		ann, err := time.Parse(time.RFC3339, args[4])
+		if err != nil {
+			return publisher.SplatfestPlan{}, fmt.Errorf("bad announce timestamp: %w", err)
+		}
+		start, err := time.Parse(time.RFC3339, args[5])
+		if err != nil {
+			return publisher.SplatfestPlan{}, fmt.Errorf("bad start timestamp: %w", err)
+		}
+		end, err := time.Parse(time.RFC3339, args[6])
+		if err != nil {
+			return publisher.SplatfestPlan{}, fmt.Errorf("bad end timestamp: %w", err)
+		}
+		res, err := time.Parse(time.RFC3339, args[7])
+		if err != nil {
+			return publisher.SplatfestPlan{}, fmt.Errorf("bad result timestamp: %w", err)
+		}
+		plan := publisher.SplatfestPlan{
+			Game:     "s2",
+			ID:       args[1],
+			Teams:    []string{args[2], args[3]},
+			Announce: ann,
+			Start:    start,
+			End:      end,
+			Result:   &res,
+		}
+		if err := plan.Validate(); err != nil {
+			return publisher.SplatfestPlan{}, err
+		}
+		return plan, nil
+
 	default:
-		return publisher.SplatfestPlan{}, fmt.Errorf("game %q does not support proposing/dry-run (use s1 or s3)", game)
+		return publisher.SplatfestPlan{}, fmt.Errorf("game %q does not support proposing/dry-run (use s1, s2, or s3)", game)
 	}
 }
 

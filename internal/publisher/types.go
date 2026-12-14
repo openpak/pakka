@@ -21,6 +21,7 @@ const (
 	ScopeNewsPublish        Scope = "news:publish"
 	ScopeBossQueue          Scope = "boss:queue"
 	ScopeSplatfestPublish   Scope = "splatfest:publish"
+	ScopeRewardsGrant       Scope = "rewards:grant"
 	ScopeDraft              Scope = "queue:draft"
 	ScopeApprove            Scope = "queue:approve"
 )
@@ -63,16 +64,17 @@ func Model() Actor {
 // Staff is a person with the staff role (or the admin key).
 func Staff(name string) Actor {
 	return Actor{Name: "staff:" + name, Kind: KindStaff, Scopes: scopes(
-		ScopeOpenVersePost, ScopeOpenVerseCommunity, ScopeNewsPublish, ScopeBossQueue, ScopeSplatfestPublish, ScopeDraft, ScopeApprove)}
+		ScopeOpenVersePost, ScopeOpenVerseCommunity, ScopeNewsPublish, ScopeBossQueue, ScopeSplatfestPublish, ScopeRewardsGrant, ScopeDraft, ScopeApprove)}
 }
 
 // Tool names.
 const (
-	ToolPost      = "openverse.post"
-	ToolCommunity = "openverse.community"
-	ToolNews      = "news.publish"
-	ToolBoss      = "boss.notify"
-	ToolSplatfest = "splatfest.publish"
+	ToolPost            = "openverse.post"
+	ToolCommunity       = "openverse.community"
+	ToolNews            = "news.publish"
+	ToolBoss            = "boss.notify"
+	ToolSplatfest       = "splatfest.publish"
+	ToolSplatfestReward = "splatfest.reward"
 )
 
 // Categories. The first four may auto-publish when templated; the rest
@@ -108,22 +110,81 @@ type CommunityRef struct {
 	Name    string `json:"name,omitempty"`
 }
 
-// SplatfestPlan defines a scheduled Splatfest proposal for Splatoon 1 (BOSS) or Splatoon 3 (NPLN).
+// SplatfestPlan defines a scheduled Splatfest proposal for Splatoon 1 (BOSS),
+// Splatoon 2 (BCAT), or Splatoon 3 (NPLN).
 type SplatfestPlan struct {
-	Game             string     `json:"game"`
-	ID               string     `json:"id"`
-	Title            string     `json:"title,omitempty"`
-	Teams            []string   `json:"teams"`
-	Stages           []int      `json:"stages,omitempty"`
-	Regions          []string   `json:"regions,omitempty"`
-	GameData         string     `json:"game_data,omitempty"`
-	GameDataRevision string     `json:"game_data_revision,omitempty"`
-	Announce         time.Time  `json:"announce"`
-	Start            time.Time  `json:"start"`
-	Mid              *time.Time `json:"mid,omitempty"`
-	End              time.Time  `json:"end"`
-	Result           *time.Time `json:"result,omitempty"`
-	Close            *time.Time `json:"close,omitempty"`
+	Game             string       `json:"game"`
+	ID               string       `json:"id"`
+	Title            string       `json:"title,omitempty"`
+	Teams            []string     `json:"teams"`
+	Colors           [][4]float32 `json:"colors,omitempty"`
+	SpecialStage     *int         `json:"special_stage,omitempty"`
+	Stages           []int        `json:"stages,omitempty"`
+	Regions          []string     `json:"regions,omitempty"`
+	GameData         string       `json:"game_data,omitempty"`
+	GameDataRevision string       `json:"game_data_revision,omitempty"`
+	Announce         time.Time    `json:"announce"`
+	Start            time.Time    `json:"start"`
+	Mid              *time.Time   `json:"mid,omitempty"`
+	End              time.Time    `json:"end"`
+	Result           *time.Time   `json:"result,omitempty"`
+	Close            *time.Time   `json:"close,omitempty"`
+}
+
+// SplatfestRewardPlan defines a staff-approved batch OpenPak Rewards grant
+// for participants of a Splatoon 1/2/3 Splatfest.
+type SplatfestRewardPlan struct {
+	Game       string `json:"game"`
+	FestID     string `json:"fest_id"`
+	ItemID     string `json:"item_id"`
+	Kind       string `json:"kind,omitempty"`
+	Reason     string `json:"reason"`
+	MinMatches int    `json:"min_matches,omitempty"`
+	WinnerOnly bool   `json:"winner_only,omitempty"`
+	Team       string `json:"team,omitempty"`
+}
+
+// Validate normalizes and checks a SplatfestRewardPlan.
+func (p *SplatfestRewardPlan) Validate() error {
+	if p == nil {
+		return fmt.Errorf("%w: splatfest reward plan is required", ErrBadAction)
+	}
+	p.Game = strings.ToLower(strings.TrimSpace(p.Game))
+	switch p.Game {
+	case "s1", "s2", "s3":
+	default:
+		return fmt.Errorf("%w: unknown splatfest game %q (want s1, s2, or s3)", ErrBadAction, p.Game)
+	}
+	p.FestID = strings.TrimSpace(p.FestID)
+	if p.FestID == "" || strings.Contains(p.FestID, "/") {
+		return fmt.Errorf("%w: fest_id is invalid", ErrBadAction)
+	}
+	p.ItemID = strings.TrimSpace(p.ItemID)
+	if p.ItemID == "" {
+		return fmt.Errorf("%w: item_id is required", ErrBadAction)
+	}
+	p.Kind = strings.ToLower(strings.TrimSpace(p.Kind))
+	if p.Kind == "" {
+		p.Kind = "event"
+	}
+	if p.Kind != "event" && p.Kind != "supporter" {
+		return fmt.Errorf("%w: kind must be event or supporter", ErrBadAction)
+	}
+	p.Reason = strings.TrimSpace(p.Reason)
+	if p.Reason == "" {
+		return fmt.Errorf("%w: reason is required", ErrBadAction)
+	}
+	if p.MinMatches < 0 {
+		return fmt.Errorf("%w: min_matches must be >= 0", ErrBadAction)
+	}
+	if p.MinMatches == 0 {
+		p.MinMatches = 1
+	}
+	p.Team = strings.TrimSpace(p.Team)
+	if p.WinnerOnly && p.Team != "" {
+		return fmt.Errorf("%w: winner_only and team filter are mutually exclusive", ErrBadAction)
+	}
+	return nil
 }
 
 // Validate normalizes and validates a SplatfestPlan for its target game.
@@ -243,7 +304,47 @@ func (p *SplatfestPlan) Validate() error {
 		return nil
 
 	case "s2":
-		return fmt.Errorf("%w: Splatoon 2 Splatfest publishing is not supported yet (no native fesdata/ BCAT pack generator)", ErrBadAction)
+		n, err := strconv.ParseInt(p.ID, 10, 32)
+		if err != nil || n <= 0 {
+			return fmt.Errorf("%w: s2 festival id must be a positive 32-bit integer", ErrBadAction)
+		}
+		p.ID = strconv.FormatInt(n, 10)
+		if len(p.Teams) != 2 {
+			return fmt.Errorf("%w: s2 requires exactly two teams", ErrBadAction)
+		}
+		seen := map[string]bool{}
+		for i, raw := range p.Teams {
+			t := strings.TrimSpace(raw)
+			if t == "" || utf8.RuneCountInString(t) > 12 || len(t) > 12 || hasCtrl(t) {
+				return fmt.Errorf("%w: s2 team %d must be 1..12 characters without control characters", ErrBadAction, i+1)
+			}
+			low := strings.ToLower(t)
+			if seen[low] {
+				return fmt.Errorf("%w: duplicate team %q", ErrBadAction, t)
+			}
+			seen[low] = true
+			p.Teams[i] = t
+		}
+		if len(p.Colors) != 0 && len(p.Colors) != 2 {
+			return fmt.Errorf("%w: s2 colors must provide 0 or 2 RGBA tuples", ErrBadAction)
+		}
+		for i, col := range p.Colors {
+			for _, ch := range col {
+				if ch < 0 || ch > 1 {
+					return fmt.Errorf("%w: s2 team %d color channels must be between 0 and 1", ErrBadAction, i+1)
+				}
+			}
+		}
+		if p.SpecialStage != nil && *p.SpecialStage < 0 {
+			return fmt.Errorf("%w: s2 special_stage must be non-negative", ErrBadAction)
+		}
+		if p.Result == nil || p.Result.IsZero() {
+			return fmt.Errorf("%w: s2 result timestamp is required", ErrBadAction)
+		}
+		if p.Announce.IsZero() || !p.Announce.Before(p.Start) || !p.Start.Before(p.End) || !p.End.Before(*p.Result) {
+			return fmt.Errorf("%w: s2 timestamps must satisfy announce < start < end < result", ErrBadAction)
+		}
+		return nil
 
 	default:
 		return fmt.Errorf("%w: unknown splatfest game %q (want s1, s2, or s3)", ErrBadAction, p.Game)
@@ -273,8 +374,9 @@ type Action struct {
 	TitleIDs    []string `json:"title_ids,omitempty"` // hex (news) or decimal (community)
 	Channels    []string `json:"channels,omitempty"`  // explicit News topics
 
-	// splatfest.publish
-	Splatfest *SplatfestPlan `json:"splatfest,omitempty"`
+	// splatfest.publish & splatfest.reward
+	Splatfest       *SplatfestPlan       `json:"splatfest,omitempty"`
+	SplatfestReward *SplatfestRewardPlan `json:"splatfest_reward,omitempty"`
 }
 
 // Facts are the checked values a template fills in.

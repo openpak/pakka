@@ -750,9 +750,10 @@ func startSplatfest(ctx context.Context, cfg config.Config, b *discord.Bot, pub 
 		}
 	}
 	sf, err := splatfest.New(splatfest.Options{
-		S1:              splatfest.NewS1Client(cfg.SplatfestS1URL, cfg.SplatfestS1JuddURL, cfg.SplatfestS1PublishURL, cfg.SplatfestS1PublishKey),
-		S2:              splatfest.NewS2Client(cfg.SplatfestS2URL),
+		S1:              splatfest.NewS1Client(cfg.SplatfestS1URL, cfg.SplatfestS1JuddURL, cfg.SplatfestS1PublishURL, cfg.SplatfestS1PublishKey).WithJuddKey(cfg.SplatfestS1JuddKey),
+		S2:              splatfest.NewS2Client(cfg.SplatfestS2URL).WithPublish(cfg.SplatfestS2PublishURL, cfg.SplatfestS2PublishKey).WithInternalKey(cfg.SplatfestS2InternalKey),
 		S3:              splatfest.NewS3Client(cfg.SplatfestS3URL, cfg.SplatfestS3AdminKey),
+		Rewards:         splatfest.NewRewardsClient(cfg.RewardsURL, cfg.RewardsAdminKey),
 		Publisher:       pub,
 		Store:           st,
 		Announce:        announce,
@@ -781,9 +782,11 @@ func startSplatfest(ctx context.Context, cfg config.Config, b *discord.Bot, pub 
 	log.Info("splatfest watcher started",
 		"s1", cfg.SplatfestS1URL != "" || cfg.SplatfestS1JuddURL != "",
 		"s1_publish", cfg.SplatfestS1PublishURL != "" && cfg.SplatfestS1PublishKey != "",
-		"s2", cfg.SplatfestS2URL != "",
+		"s2", cfg.SplatfestS2URL != "" || cfg.SplatfestS2PublishURL != "",
+		"s2_publish", cfg.SplatfestS2PublishURL != "" && cfg.SplatfestS2PublishKey != "",
 		"s3", cfg.SplatfestS3URL != "",
 		"s3_publish", cfg.SplatfestS3URL != "" && cfg.SplatfestS3AdminKey != "",
+		"rewards", cfg.RewardsURL != "" && cfg.RewardsAdminKey != "",
 		"interval", cfg.SplatfestInterval.String())
 	return sf
 }

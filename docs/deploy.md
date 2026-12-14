@@ -41,9 +41,10 @@ wins. See `.env.example` for the full list. Core variables:
 | `PAKKA_INVESTIGATE_STEPS` | investigation step limit |
 | `PAKKA_DISCORD_TOKEN` | enables the bot; channel/guild/role IDs per `.env.example` |
 | `PAKKA_SPLATFEST_ENABLED`, `PAKKA_SPLATFEST_INTERVAL` | Splatfest watcher enable flag and poll interval (default `5m`) |
-| `PAKKA_SPLATFEST_S1_URL`, `PAKKA_SPLATFEST_S1_JUDD_URL`, `PAKKA_SPLATFEST_S1_PUBLISH_URL`, `PAKKA_SPLATFEST_S1_PUBLISH_KEY` | OpenSplat, Judd, and Rotationator internal API endpoints for S1 |
-| `PAKKA_SPLATFEST_S2_URL` | switch-nex `splatoon-2` internal read endpoint (`/api/v1/fests.json`) |
-| `PAKKA_SPLATFEST_S3_URL`, `PAKKA_SPLATFEST_S3_ADMIN_KEY` | NPLN `splatoon-3` read/admin endpoint and `X-Internal-Key` secret |
+| `PAKKA_SPLATFEST_S1_URL`, `PAKKA_SPLATFEST_S1_JUDD_URL`, `PAKKA_SPLATFEST_S1_JUDD_KEY`, `PAKKA_SPLATFEST_S1_PUBLISH_URL`, `PAKKA_SPLATFEST_S1_PUBLISH_KEY` | OpenSplat, Judd (`JUDD_HISTORY_KEY` Bearer), and Rotationator internal API endpoints for S1 |
+| `PAKKA_SPLATFEST_S2_URL`, `PAKKA_SPLATFEST_S2_PUBLISH_URL`, `PAKKA_SPLATFEST_S2_PUBLISH_KEY`, `PAKKA_SPLATFEST_S2_INTERNAL_KEY` | switch-nex `splatoon-2` read/participant endpoint and `bcatserve` S2 `Festival.byaml` publisher (`BCAT_S2_FEST_ADMIN_KEY`) |
+| `PAKKA_SPLATFEST_S3_URL`, `PAKKA_SPLATFEST_S3_ADMIN_KEY` | NPLN `splatoon-3` read/admin/participant endpoint and `X-Internal-Key` secret |
+| `PAKKA_REWARDS_URL`, `PAKKA_REWARDS_ADMIN_KEY` | OpenPak Rewards internal base URL (`http://openpak-rewards:20180`) and `X-Admin-Key` for staff-approved badge grants |
 | `PAKKA_SPLATFEST_COMMUNITY_S1`, `_S2`, `_S3` | target OpenVerse community names (falling back to `Announcements`) |
 
 Never commit credentials, player logs or account data.

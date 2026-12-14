@@ -19,6 +19,7 @@ type Options struct {
 	S1              *S1Client
 	S2              *S2Client
 	S3              *S3Client
+	Rewards         *RewardsClient
 	Publisher       *publisher.Service
 	Store           *store.Store
 	Announce        func(channel, msg string) error
@@ -40,6 +41,7 @@ type Service struct {
 	s1          *S1Client
 	s2          *S2Client
 	s3          *S3Client
+	rewards     *RewardsClient
 	pub         *publisher.Service
 	doc         store.Doc
 	mu          sync.Mutex
@@ -84,6 +86,7 @@ func New(opts Options) (*Service, error) {
 		s1:          opts.S1,
 		s2:          opts.S2,
 		s3:          opts.S3,
+		rewards:     opts.Rewards,
 		pub:         opts.Publisher,
 		doc:         doc,
 		state:       st,
@@ -109,8 +112,9 @@ func (s *Service) Snapshot(ctx context.Context, game string) (Snapshot, error) {
 	}
 	now := s.now()
 	out := Snapshot{
-		CheckedAt: now,
-		Games:     map[string]GameSnapshot{},
+		CheckedAt:       now,
+		CanGrantRewards: s.rewards != nil && s.rewards.Configured(),
+		Games:           map[string]GameSnapshot{},
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -133,9 +137,9 @@ func (s *Service) Snapshot(ctx context.Context, game string) (Snapshot, error) {
 		add("s1", func() GameSnapshot { return NewS1Client("", "", "", "").FetchStatus(ctx, now) })
 	}
 	if s.s2 != nil && (game == "" || game == "s2") {
-		add("s2", func() GameSnapshot { return s.s2.FetchStatus(ctx) })
+		add("s2", func() GameSnapshot { return s.s2.FetchStatus(ctx, now) })
 	} else if game == "" || game == "s2" {
-		add("s2", func() GameSnapshot { return NewS2Client("").FetchStatus(ctx) })
+		add("s2", func() GameSnapshot { return NewS2Client("").FetchStatus(ctx, now) })
 	}
 	if s.s3 != nil && (game == "" || game == "s3") {
 		add("s3", func() GameSnapshot { return s.s3.FetchStatus(ctx, now) })
@@ -162,6 +166,11 @@ func (s *Service) DryRun(ctx context.Context, plan publisher.SplatfestPlan) (Dry
 			return DryRunResult{}, publisher.ErrNotConfigured
 		}
 		return s.s1.DryRun(ctx, plan)
+	case "s2":
+		if !s.s2.CanPublish() {
+			return DryRunResult{}, publisher.ErrNotConfigured
+		}
+		return s.s2.DryRun(ctx, plan)
 	case "s3":
 		if !s.s3.CanPublish() {
 			return DryRunResult{}, publisher.ErrNotConfigured
@@ -180,6 +189,8 @@ func (s *Service) Publish(ctx context.Context, plan publisher.SplatfestPlan) (pu
 	switch plan.Game {
 	case "s1":
 		return s.s1.Publish(ctx, plan)
+	case "s2":
+		return s.s2.Publish(ctx, plan)
 	case "s3":
 		return s.s3.Publish(ctx, plan)
 	default:
@@ -243,81 +254,101 @@ func fmtShortTime(t *time.Time) string {
 	return t.UTC().Format("2006-01-02 15:04 UTC")
 }
 
+func collectTwoTeamPhaseEvents(events []phaseEvent, g GameSnapshot, gameCode, openVerseGame, label string, now time.Time) []phaseEvent {
+	if !g.Reachable {
+		return events
+	}
+	for _, f := range g.Fests {
+		teamsText := teamListText(f.Teams)
+		eventTitle := f.Title
+		if eventTitle == "" {
+			eventTitle = "Splatfest #" + f.ID
+		}
+		hasScore := f.TotalMatches > 0
+		for _, t := range f.Teams {
+			if t.Score > 0 {
+				hasScore = true
+				break
+			}
+		}
+		switch {
+		case f.Result != nil && !now.Before(*f.Result):
+			key := gameCode + ":" + f.ID + ":result"
+			if !hasScore || f.LeaderIndex == nil || f.LeaderName == "" {
+				events = append(events, phaseEvent{
+					key:        key,
+					game:       gameCode,
+					staffOnly:  true,
+					discordMsg: fmt.Sprintf("[%s - splatfest] Splatfest #%s (%s) ended with no recorded leader/matches; skipping public result post.", label, f.ID, eventTitle),
+				})
+				continue
+			}
+			leader := f.Teams[*f.LeaderIndex]
+			score := ""
+			if leader.WinPercent > 0 {
+				score = fmt.Sprintf("%.1f%%", leader.WinPercent)
+			} else if leader.Score > 0 {
+				score = fmt.Sprintf("%d pts", leader.Score)
+			}
+			facts := publisher.Facts{
+				"game":   openVerseGame,
+				"event":  eventTitle,
+				"winner": leader.Name,
+				"score":  score,
+			}
+			msg := fmt.Sprintf("**%s Splatfest results:** %s won the %s Splatfest!", label, leader.Name, eventTitle)
+			if score != "" {
+				msg += fmt.Sprintf(" Final score: %s.", score)
+			}
+			events = append(events, phaseEvent{
+				key: key, game: gameCode, gameLabel: openVerseGame, template: "result", facts: facts, discordMsg: msg,
+			})
+		case f.Start != nil && !now.Before(*f.Start) && (f.End == nil || now.Before(*f.End)):
+			if teamsText == "" {
+				continue
+			}
+			facts := publisher.Facts{
+				"game":  openVerseGame,
+				"event": eventTitle,
+				"teams": teamsText,
+				"end":   fmtShortTime(f.End),
+			}
+			msg := fmt.Sprintf("**%s Splatfest live now:** %s!", label, teamsText)
+			if endStr := fmtShortTime(f.End); endStr != "" {
+				msg += " Ends " + endStr + "."
+			}
+			events = append(events, phaseEvent{
+				key: gameCode + ":" + f.ID + ":started", game: gameCode, gameLabel: openVerseGame, template: "started", facts: facts, discordMsg: msg,
+			})
+		case f.Phase == "announced" && f.Start != nil && now.Before(*f.Start):
+			if teamsText == "" {
+				continue
+			}
+			startStr := fmtShortTime(f.Start)
+			facts := publisher.Facts{
+				"game":  openVerseGame,
+				"event": eventTitle,
+				"teams": teamsText,
+				"start": startStr,
+				"end":   fmtShortTime(f.End),
+			}
+			msg := fmt.Sprintf("**%s Splatfest announced:** %s! Starts %s.", label, teamsText, startStr)
+			events = append(events, phaseEvent{
+				key: gameCode + ":" + f.ID + ":announced", game: gameCode, gameLabel: openVerseGame, template: "announced", facts: facts, discordMsg: msg,
+			})
+		}
+	}
+	return events
+}
+
 func (s *Service) collectEvents(snap Snapshot, now time.Time) []phaseEvent {
 	var events []phaseEvent
 
-	if g1, ok := snap.Games["s1"]; ok && g1.Reachable {
-		for _, f := range g1.Fests {
-			teamsText := teamListText(f.Teams)
-			eventTitle := f.Title
-			if eventTitle == "" {
-				eventTitle = "Splatfest #" + f.ID
-			}
-			switch {
-			case f.Result != nil && !now.Before(*f.Result):
-				key := "s1:" + f.ID + ":result"
-				if f.TotalMatches == 0 || f.LeaderIndex == nil || f.LeaderName == "" {
-					events = append(events, phaseEvent{
-						key:        key,
-						game:       "s1",
-						staffOnly:  true,
-						discordMsg: fmt.Sprintf("[Wii U - splatfest] Splatfest #%s (%s) ended with %d recorded matches; skipping public result post.", f.ID, eventTitle, f.TotalMatches),
-					})
-					continue
-				}
-				leader := f.Teams[*f.LeaderIndex]
-				score := ""
-				if leader.WinPercent > 0 {
-					score = fmt.Sprintf("%.1f%%", leader.WinPercent)
-				}
-				facts := publisher.Facts{
-					"game":   "Splatoon",
-					"event":  eventTitle,
-					"winner": leader.Name,
-					"score":  score,
-				}
-				msg := fmt.Sprintf("**Splatoon (Wii U) Splatfest results:** %s won the %s Splatfest!", leader.Name, eventTitle)
-				if score != "" {
-					msg += fmt.Sprintf(" Final win share: %s.", score)
-				}
-				events = append(events, phaseEvent{
-					key: key, game: "s1", gameLabel: "Splatoon", template: "result", facts: facts, discordMsg: msg,
-				})
-			case f.Start != nil && !now.Before(*f.Start) && (f.End == nil || now.Before(*f.End)):
-				if teamsText == "" {
-					continue
-				}
-				facts := publisher.Facts{
-					"game":  "Splatoon",
-					"event": eventTitle,
-					"teams": teamsText,
-					"end":   fmtShortTime(f.End),
-				}
-				msg := fmt.Sprintf("**Splatoon (Wii U) Splatfest live now:** %s!", teamsText)
-				if endStr := fmtShortTime(f.End); endStr != "" {
-					msg += " Ends " + endStr + "."
-				}
-				events = append(events, phaseEvent{
-					key: "s1:" + f.ID + ":started", game: "s1", gameLabel: "Splatoon", template: "started", facts: facts, discordMsg: msg,
-				})
-			case f.Phase == "announced" && f.Start != nil && now.Before(*f.Start):
-				if teamsText == "" {
-					continue
-				}
-				startStr := fmtShortTime(f.Start)
-				facts := publisher.Facts{
-					"game":  "Splatoon",
-					"event": eventTitle,
-					"teams": teamsText,
-					"start": startStr,
-					"end":   fmtShortTime(f.End),
-				}
-				msg := fmt.Sprintf("**Splatoon (Wii U) Splatfest announced:** %s! Starts %s.", teamsText, startStr)
-				events = append(events, phaseEvent{
-					key: "s1:" + f.ID + ":announced", game: "s1", gameLabel: "Splatoon", template: "announced", facts: facts, discordMsg: msg,
-				})
-			}
-		}
+	if g1, ok := snap.Games["s1"]; ok {
+		events = collectTwoTeamPhaseEvents(events, g1, "s1", "Splatoon", "Splatoon (Wii U)", now)
+	}
+	if g2, ok := snap.Games["s2"]; ok {
+		events = collectTwoTeamPhaseEvents(events, g2, "s2", "Splatoon 2", "Splatoon 2", now)
 	}
 
 	if g3, ok := snap.Games["s3"]; ok && g3.Reachable {

@@ -201,18 +201,24 @@ type Config struct {
 	ShopCoreURL string
 	ShopCoreKey string
 	// Splatfest configuration across Splatoon 1 (Wii U), Splatoon 2, and Splatoon 3 (Switch).
-	SplatfestEnabled      bool
-	SplatfestInterval     time.Duration
-	SplatfestS1URL        string
-	SplatfestS1JuddURL    string
-	SplatfestS1PublishURL string
-	SplatfestS1PublishKey string
-	SplatfestS2URL        string
-	SplatfestS3URL        string
-	SplatfestS3AdminKey   string
-	SplatfestCommunityS1  string
-	SplatfestCommunityS2  string
-	SplatfestCommunityS3  string
+	SplatfestEnabled       bool
+	SplatfestInterval      time.Duration
+	SplatfestS1URL         string
+	SplatfestS1JuddURL     string
+	SplatfestS1JuddKey     string
+	SplatfestS1PublishURL  string
+	SplatfestS1PublishKey  string
+	SplatfestS2URL         string
+	SplatfestS2PublishURL  string
+	SplatfestS2PublishKey  string
+	SplatfestS2InternalKey string
+	SplatfestS3URL         string
+	SplatfestS3AdminKey    string
+	RewardsURL             string
+	RewardsAdminKey        string
+	SplatfestCommunityS1   string
+	SplatfestCommunityS2   string
+	SplatfestCommunityS3   string
 	// StateDir persists watcher state across restarts (broken first-seen).
 	// Empty keeps memory only.
 	StateDir string
@@ -265,8 +271,9 @@ func Load() Config {
 	sfS1JuddURL := strings.TrimRight(strings.TrimSpace(os.Getenv("PAKKA_SPLATFEST_S1_JUDD_URL")), "/")
 	sfS1PubURL := strings.TrimRight(strings.TrimSpace(os.Getenv("PAKKA_SPLATFEST_S1_PUBLISH_URL")), "/")
 	sfS2URL := strings.TrimRight(strings.TrimSpace(os.Getenv("PAKKA_SPLATFEST_S2_URL")), "/")
+	sfS2PubURL := strings.TrimRight(strings.TrimSpace(os.Getenv("PAKKA_SPLATFEST_S2_PUBLISH_URL")), "/")
 	sfS3URL := strings.TrimRight(strings.TrimSpace(os.Getenv("PAKKA_SPLATFEST_S3_URL")), "/")
-	sfDefaultEnabled := sfS1URL != "" || sfS1JuddURL != "" || sfS1PubURL != "" || sfS2URL != "" || sfS3URL != ""
+	sfDefaultEnabled := sfS1URL != "" || sfS1JuddURL != "" || sfS1PubURL != "" || sfS2URL != "" || sfS2PubURL != "" || sfS3URL != ""
 	sfEnabled := getenvBool("PAKKA_SPLATFEST_ENABLED", sfDefaultEnabled)
 	return Config{
 		Addr:                      getenv("PAKKA_ADDR", "127.0.0.1:24800"),
@@ -344,11 +351,17 @@ func Load() Config {
 		SplatfestInterval:         getenvDuration("PAKKA_SPLATFEST_INTERVAL", 5*time.Minute),
 		SplatfestS1URL:            sfS1URL,
 		SplatfestS1JuddURL:        sfS1JuddURL,
+		SplatfestS1JuddKey:        strings.TrimSpace(os.Getenv("PAKKA_SPLATFEST_S1_JUDD_KEY")),
 		SplatfestS1PublishURL:     sfS1PubURL,
 		SplatfestS1PublishKey:     strings.TrimSpace(os.Getenv("PAKKA_SPLATFEST_S1_PUBLISH_KEY")),
 		SplatfestS2URL:            sfS2URL,
+		SplatfestS2PublishURL:     sfS2PubURL,
+		SplatfestS2PublishKey:     strings.TrimSpace(os.Getenv("PAKKA_SPLATFEST_S2_PUBLISH_KEY")),
+		SplatfestS2InternalKey:    strings.TrimSpace(os.Getenv("PAKKA_SPLATFEST_S2_INTERNAL_KEY")),
 		SplatfestS3URL:            sfS3URL,
 		SplatfestS3AdminKey:       strings.TrimSpace(os.Getenv("PAKKA_SPLATFEST_S3_ADMIN_KEY")),
+		RewardsURL:                strings.TrimRight(strings.TrimSpace(os.Getenv("PAKKA_REWARDS_URL")), "/"),
+		RewardsAdminKey:           strings.TrimSpace(os.Getenv("PAKKA_REWARDS_ADMIN_KEY")),
 		SplatfestCommunityS1:      getenv("PAKKA_SPLATFEST_COMMUNITY_S1", "Splatoon"),
 		SplatfestCommunityS2:      getenv("PAKKA_SPLATFEST_COMMUNITY_S2", "Splatoon 2"),
 		SplatfestCommunityS3:      getenv("PAKKA_SPLATFEST_COMMUNITY_S3", "Splatoon 3"),

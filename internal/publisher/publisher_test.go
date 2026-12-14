@@ -972,9 +972,13 @@ func TestRejectKeepsTheReasonInDraftAndAudit(t *testing.T) {
 }
 
 type fakeSplatfestBackend struct {
-	calls int
-	last  SplatfestPlan
-	err   error
+	calls       int
+	last        SplatfestPlan
+	err         error
+	rewardCalls int
+	lastActor   string
+	lastReward  SplatfestRewardPlan
+	rewardErr   error
 }
 
 func (f *fakeSplatfestBackend) Publish(_ context.Context, p SplatfestPlan) (Result, error) {
@@ -984,6 +988,16 @@ func (f *fakeSplatfestBackend) Publish(_ context.Context, p SplatfestPlan) (Resu
 		return Result{}, f.err
 	}
 	return Result{Status: "published", Refs: map[string]string{"game": p.Game, "fest": p.ID}}, nil
+}
+
+func (f *fakeSplatfestBackend) GrantRewards(_ context.Context, actor string, p SplatfestRewardPlan) (Result, error) {
+	f.rewardCalls++
+	f.lastActor = actor
+	f.lastReward = p
+	if f.rewardErr != nil {
+		return Result{}, f.rewardErr
+	}
+	return Result{Status: "published", Refs: map[string]string{"game": p.Game, "fest": p.FestID, "item": p.ItemID, "granted": "3"}}, nil
 }
 
 func TestSplatfestPublishToolApprovalIdempotencyAndModelDraft(t *testing.T) {
@@ -1008,12 +1022,15 @@ func TestSplatfestPublishToolApprovalIdempotencyAndModelDraft(t *testing.T) {
 	if !strings.Contains(out, `"queued"`) || fb.calls != 0 {
 		t.Fatalf("model tool: %s calls=%d", out, fb.calls)
 	}
+	if s2 := s.ExecModelTool(ctx, "propose_splatfest", `{"game":"s2","id":"1","teams":["A","B"],"announce":"2030-01-01T00:00:00Z","start":"2030-01-02T00:00:00Z","end":"2030-01-03T00:00:00Z","result":"2030-01-04T00:00:00Z"}`); !strings.Contains(s2, `"queued"`) || fb.calls != 0 {
+		t.Fatalf("valid s2 must queue: %s calls=%d", s2, fb.calls)
+	}
 	if bad := s.ExecModelTool(ctx, "propose_splatfest", `{"game":"s2","id":"1","teams":["A","B"],"announce":"2030-01-01T00:00:00Z","start":"2030-01-02T00:00:00Z","end":"2030-01-03T00:00:00Z"}`); !strings.Contains(bad, "error") {
-		t.Fatalf("s2 must be refused: %s", bad)
+		t.Fatalf("s2 missing result must be refused: %s", bad)
 	}
 
 	drafts := s.Queue().List(StatusPending)
-	if len(drafts) != 1 || drafts[0].Action.Tool != ToolSplatfest {
+	if len(drafts) != 2 || drafts[0].Action.Tool != ToolSplatfest || drafts[1].Action.Tool != ToolSplatfest {
 		t.Fatalf("drafts: %+v", drafts)
 	}
 	// Editing a splatfest publish draft in place is refused.
@@ -1029,5 +1046,29 @@ func TestSplatfestPublishToolApprovalIdempotencyAndModelDraft(t *testing.T) {
 	res, err := s.execSplatfest(ctx, drafts[0].Action)
 	if err != nil || res.Status != "exists" || fb.calls != 1 {
 		t.Fatalf("idempotent re-exec: %+v err=%v calls=%d", res, err, fb.calls)
+	}
+
+	// Reward grant draft: non-editable in place, approved once, idempotent via doneStore.
+	outRev, err := s.Submit(ctx, Staff("alice"), Action{
+		Tool:     ToolSplatfestReward,
+		Category: CatSplatfest,
+		EventID:  "splatfest:reward:s1:2101:badge-event-first-splatfest",
+		SplatfestReward: &SplatfestRewardPlan{
+			Game: "s1", FestID: "2101", ItemID: "badge-event-first-splatfest", Reason: "First Splatfest",
+		},
+	}, false)
+	if err != nil || outRev.Mode != "queued" {
+		t.Fatalf("submit reward: %+v err=%v", outRev, err)
+	}
+	if _, err := s.Queue().Edit(outRev.DraftID, "rev", Edit{Body: "x"}, s.preview); !errors.Is(err, ErrBadAction) {
+		t.Fatalf("expected reward draft edit refusal, got %v", err)
+	}
+	rd, err := s.Approve(ctx, Staff("bob"), outRev.DraftID)
+	if err != nil || rd.Status != StatusPublished || fb.rewardCalls != 1 || fb.lastActor != "staff:bob" {
+		t.Fatalf("approve reward: %+v err=%v calls=%d actor=%q", rd, err, fb.rewardCalls, fb.lastActor)
+	}
+	r2, err := s.execSplatfestReward(ctx, "staff:bob", rd.Action)
+	if err != nil || r2.Status != "exists" || fb.rewardCalls != 1 {
+		t.Fatalf("idempotent reward re-exec: %+v err=%v calls=%d", r2, err, fb.rewardCalls)
 	}
 }

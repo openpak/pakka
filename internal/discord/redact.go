@@ -70,15 +70,20 @@ func RedactExtras(cfg config.Config) []string {
 	add(cfg.T3WebhookSecret)
 	for _, rawURL := range []string{
 		cfg.SplatfestS1URL, cfg.SplatfestS1JuddURL, cfg.SplatfestS1PublishURL,
-		cfg.SplatfestS2URL, cfg.SplatfestS3URL,
+		cfg.SplatfestS2URL, cfg.SplatfestS2PublishURL, cfg.SplatfestS3URL,
+		cfg.RewardsURL,
 	} {
 		add(rawURL)
 		if u, err := url.Parse(rawURL); err == nil && u.Host != "" {
 			add(u.Host)
 		}
 	}
+	add(cfg.SplatfestS1JuddKey)
 	add(cfg.SplatfestS1PublishKey)
+	add(cfg.SplatfestS2PublishKey)
+	add(cfg.SplatfestS2InternalKey)
 	add(cfg.SplatfestS3AdminKey)
+	add(cfg.RewardsAdminKey)
 	if h, err := os.Hostname(); err == nil {
 		add(h)
 	}

@@ -18,8 +18,19 @@ func (s *Server) registerSplatfest(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/splatfest/status", h(s.sfStatus))
 	mux.HandleFunc("POST /v1/splatfest/dry-run", h(s.sfDryRun))
 	mux.HandleFunc("POST /v1/splatfest/propose", h(s.sfPropose))
+	mux.HandleFunc("POST /v1/splatfest/reward/preview", h(s.sfRewardPreview))
+	mux.HandleFunc("POST /v1/splatfest/reward/propose", h(s.sfRewardPropose))
 	mux.HandleFunc("POST /v1/splatfest/poll", h(s.sfPoll))
 	mux.HandleFunc("DELETE /v1/splatfest/s3/{id}", h(s.sfCancelS3))
+}
+
+func decodeSplatfestRewardPlan(w http.ResponseWriter, r *http.Request) (publisher.SplatfestRewardPlan, bool) {
+	var plan publisher.SplatfestRewardPlan
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&plan); err != nil {
+		writeError(w, http.StatusBadRequest, "bad request: "+err.Error())
+		return plan, false
+	}
+	return plan, true
 }
 
 func (s *Server) sfCheck(w http.ResponseWriter) bool {
@@ -131,4 +142,57 @@ func (s *Server) sfCancelS3(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": id})
+}
+
+func (s *Server) sfRewardPreview(w http.ResponseWriter, r *http.Request) {
+	if !s.sfCheck(w) {
+		return
+	}
+	plan, ok := decodeSplatfestRewardPlan(w, r)
+	if !ok {
+		return
+	}
+	prev, err := s.splatfest.PreviewRewardGrant(r.Context(), plan)
+	if err != nil {
+		writeError(w, sfErrorStatus(err), err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, prev)
+}
+
+func (s *Server) sfRewardPropose(w http.ResponseWriter, r *http.Request) {
+	if !s.sfCheck(w) {
+		return
+	}
+	plan, ok := decodeSplatfestRewardPlan(w, r)
+	if !ok {
+		return
+	}
+	prev, err := s.splatfest.PreviewRewardGrant(r.Context(), plan)
+	if err != nil {
+		writeError(w, sfErrorStatus(err), err.Error())
+		return
+	}
+	eventID := "splatfest:reward:" + prev.Plan.Game + ":" + prev.Plan.FestID + ":" + prev.Plan.ItemID
+	if prev.Plan.WinnerOnly {
+		eventID += ":winner"
+	} else if prev.Plan.Team != "" {
+		eventID += ":team:" + prev.Plan.Team
+	}
+	a := publisher.Action{
+		Tool:            publisher.ToolSplatfestReward,
+		Category:        publisher.CatSplatfest,
+		EventID:         eventID,
+		SplatfestReward: &prev.Plan,
+	}
+	out, err := s.publisher.Submit(r.Context(), approver(r), a, false)
+	if err != nil {
+		pubError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"mode":     out.Mode,
+		"draft_id": out.DraftID,
+		"preview":  prev,
+	})
 }

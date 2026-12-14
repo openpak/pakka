@@ -306,11 +306,20 @@ func TestSplatfestConfig(t *testing.T) {
 		t.Fatalf("communities: %q/%q/%q", cfg.SplatfestCommunityS1, cfg.SplatfestCommunityS2, cfg.SplatfestCommunityS3)
 	}
 	t.Setenv("PAKKA_SPLATFEST_S1_URL", "http://openpak-splatnet:8080/")
+	t.Setenv("PAKKA_SPLATFEST_S1_JUDD_KEY", "juddkey")
 	t.Setenv("PAKKA_SPLATFEST_S1_PUBLISH_KEY", "s1key")
+	t.Setenv("PAKKA_SPLATFEST_S2_PUBLISH_URL", "http://openpak-bcat:22350/")
+	t.Setenv("PAKKA_SPLATFEST_S2_PUBLISH_KEY", "s2pubkey")
+	t.Setenv("PAKKA_SPLATFEST_S2_INTERNAL_KEY", "s2intkey")
+	t.Setenv("PAKKA_REWARDS_URL", "http://openpak-rewards:20180/")
+	t.Setenv("PAKKA_REWARDS_ADMIN_KEY", "rwadmin")
 	t.Setenv("PAKKA_SPLATFEST_INTERVAL", "2m")
 	t.Setenv("PAKKA_SPLATFEST_COMMUNITY_S1", "Splatoon Wii U")
 	cfg = Load()
-	if !cfg.SplatfestEnabled || cfg.SplatfestS1URL != "http://openpak-splatnet:8080" || cfg.SplatfestS1PublishKey != "s1key" ||
+	if !cfg.SplatfestEnabled || cfg.SplatfestS1URL != "http://openpak-splatnet:8080" || cfg.SplatfestS1JuddKey != "juddkey" ||
+		cfg.SplatfestS1PublishKey != "s1key" || cfg.SplatfestS2PublishURL != "http://openpak-bcat:22350" ||
+		cfg.SplatfestS2PublishKey != "s2pubkey" || cfg.SplatfestS2InternalKey != "s2intkey" ||
+		cfg.RewardsURL != "http://openpak-rewards:20180" || cfg.RewardsAdminKey != "rwadmin" ||
 		cfg.SplatfestInterval != 2*time.Minute || cfg.SplatfestCommunityS1 != "Splatoon Wii U" {
 		t.Fatalf("overrides: %+v", cfg)
 	}

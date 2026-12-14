@@ -24,7 +24,8 @@ func Registry() []ToolSpec {
 		{ToolCommunity, ScopeOpenVerseCommunity, "Create an OpenVerse community.", "approval"},
 		{ToolNews, ScopeNewsPublish, "Publish a News article to the Switch News channels that fit.", "approval"},
 		{ToolBoss, ScopeBossQueue, "Queue a Wii U/3DS BOSS notification (blocked until BOSS keys are provisioned).", "approval"},
-		{ToolSplatfest, ScopeSplatfestPublish, "Publish a scheduled Splatfest to the game's backend (Splatoon 1 BOSS or Splatoon 3 NPLN).", "approval"},
+		{ToolSplatfest, ScopeSplatfestPublish, "Publish a scheduled Splatfest to the game's backend (Splatoon 1 BOSS, Splatoon 2 BCAT, or Splatoon 3 NPLN).", "approval"},
+		{ToolSplatfestReward, ScopeRewardsGrant, "Grant an OpenPak Rewards event or supporter item to verified Splatfest participants.", "approval"},
 	}
 }
 
@@ -64,12 +65,12 @@ func ModelTools() []agy.Tool {
 		}},
 		{Type: "function", Function: agy.FunctionDef{
 			Name:        "propose_splatfest",
-			Description: "Draft a Splatoon 1 (s1) or Splatoon 3 (s3) Splatfest schedule/pack publish for staff approval. Nothing is published until staff approve it.",
+			Description: "Draft a Splatoon 1 (s1), Splatoon 2 (s2), or Splatoon 3 (s3) Splatfest schedule/pack publish for staff approval. Nothing is published until staff approve it.",
 			Parameters: obj(map[string]any{
-				"game":               str("s1 or s3"),
-				"id":                 str("festival ID (positive integer string for s1, e.g. 2101; string id for s3, e.g. JUEA-00201)"),
+				"game":               str("s1, s2, or s3"),
+				"id":                 str("festival ID (positive integer string for s1/s2, e.g. 2101; string id for s3, e.g. JUEA-00201)"),
 				"title":              str("optional human display title"),
-				"teams":              strArr("2 team names <=12 chars for s1, or 2-3 team IDs for s3"),
+				"teams":              strArr("2 team names <=12 chars for s1/s2, or 2-3 team IDs for s3"),
 				"stages":             intArr("for s1: 3 distinct stage IDs in 0..15"),
 				"regions":            strArr("for s3: optional regions (e.g. us, eu, jp, ap)"),
 				"game_data":          str("for s3: FestResourceID"),
@@ -78,7 +79,7 @@ func ModelTools() []agy.Tool {
 				"start":              str("RFC3339 start timestamp"),
 				"mid":                str("for s3: RFC3339 halftime timestamp"),
 				"end":                str("RFC3339 end timestamp"),
-				"result":             str("for s1: RFC3339 result timestamp"),
+				"result":             str("for s1/s2: RFC3339 result timestamp"),
 				"close":              str("for s3: RFC3339 close timestamp"),
 			}, "game", "id", "teams", "announce", "start", "end"),
 		}},

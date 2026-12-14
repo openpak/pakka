@@ -88,6 +88,7 @@ func doJSON(ctx context.Context, hc *http.Client, method, endpoint, internalKey 
 type S1Client struct {
 	openSplatURL string
 	juddURL      string
+	juddKey      string
 	publishURL   string
 	publishKey   string
 	hc           *http.Client
@@ -110,6 +111,73 @@ func (c *S1Client) Configured() bool {
 
 func (c *S1Client) CanPublish() bool {
 	return c != nil && c.publishURL != "" && c.publishKey != ""
+}
+
+// WithJuddKey sets the Bearer token used to read GET /api/splatfests/:id/participants on Judd.
+func (c *S1Client) WithJuddKey(key string) *S1Client {
+	if c != nil {
+		c.juddKey = strings.TrimSpace(key)
+	}
+	return c
+}
+
+// CanReadParticipants reports whether Judd participant export is configured.
+func (c *S1Client) CanReadParticipants() bool {
+	return c != nil && c.juddURL != "" && c.juddKey != ""
+}
+
+// Participants reads deduplicated Splatfest participants from Judd.
+func (c *S1Client) Participants(ctx context.Context, festID string) ([]SplatfestParticipant, int, error) {
+	if !c.CanReadParticipants() {
+		return nil, 0, fmt.Errorf("%w: splatoon 1 participant export requires PAKKA_SPLATFEST_S1_JUDD_URL and PAKKA_SPLATFEST_S1_JUDD_KEY", publisher.ErrNotConfigured)
+	}
+	id, err := strconv.Atoi(strings.TrimSpace(festID))
+	if err != nil || id < 0 {
+		return nil, 0, fmt.Errorf("%w: s1 fest id must be a non-negative integer", publisher.ErrBadAction)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/api/splatfests/%d/participants", c.juddURL, id), nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.juddKey)
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, 0, fmt.Errorf("judd participants HTTP %d", resp.StatusCode)
+	}
+	var body struct {
+		Namespace    string `json:"namespace"`
+		Participants []struct {
+			PID     string `json:"pid"`
+			Team    int    `json:"team"`
+			Matches int64  `json:"matches"`
+			Wins    int64  `json:"wins"`
+		} `json:"participants"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return nil, 0, fmt.Errorf("decode judd participants: %w", err)
+	}
+	ns := body.Namespace
+	if ns == "" {
+		ns = "wiiu"
+	}
+	out := make([]SplatfestParticipant, 0, len(body.Participants))
+	for _, p := range body.Participants {
+		if strings.TrimSpace(p.PID) == "" {
+			continue
+		}
+		out = append(out, SplatfestParticipant{
+			Namespace: ns,
+			Subject:   p.PID,
+			Team:      strconv.Itoa(p.Team),
+			Matches:   p.Matches,
+			Wins:      p.Wins,
+		})
+	}
+	return out, 0, nil
 }
 
 type openSplatView struct {
@@ -214,11 +282,12 @@ func s1Phase(now time.Time, announce, start, end, result *time.Time) string {
 // any upcoming event stored by Rotationator before Announce.
 func (c *S1Client) FetchStatus(ctx context.Context, now time.Time) GameSnapshot {
 	snap := GameSnapshot{
-		Game:       "s1",
-		Label:      "Splatoon (Wii U)",
-		Configured: c.Configured(),
-		CanPublish: c.CanPublish(),
-		Fests:      []FestStatus{},
+		Game:                "s1",
+		Label:               "Splatoon (Wii U)",
+		Configured:          c.Configured(),
+		CanPublish:          c.CanPublish(),
+		CanReadParticipants: c.CanReadParticipants(),
+		Fests:               []FestStatus{},
 	}
 	if !snap.Configured {
 		return snap
@@ -510,12 +579,15 @@ func (c *S1Client) Publish(ctx context.Context, plan publisher.SplatfestPlan) (p
 	}, nil
 }
 
-// ---- Splatoon 2 (switch-nex read-only tally) ----
+// ---- Splatoon 2 (switch-nex + bcatserve native BCAT generator) ----
 
-// S2Client reads Splatoon 2 Splatfest tallies from switch-nex.
+// S2Client reads Splatoon 2 Splatfest tallies from switch-nex and publishes fesdata/ packs via bcatserve.
 type S2Client struct {
-	baseURL string
-	hc      *http.Client
+	baseURL     string
+	publishURL  string
+	publishKey  string
+	internalKey string
+	hc          *http.Client
 }
 
 // NewS2Client configures a Splatoon 2 reader.
@@ -523,7 +595,28 @@ func NewS2Client(baseURL string) *S2Client {
 	return &S2Client{baseURL: strings.TrimRight(strings.TrimSpace(baseURL), "/"), hc: newHTTPClient()}
 }
 
-func (c *S2Client) Configured() bool { return c != nil && c.baseURL != "" }
+// WithPublish configures bcatserve's S2 Festival.byaml generator endpoints and admin key.
+func (c *S2Client) WithPublish(publishURL, publishKey string) *S2Client {
+	if c != nil {
+		c.publishURL = strings.TrimRight(strings.TrimSpace(publishURL), "/")
+		c.publishKey = strings.TrimSpace(publishKey)
+	}
+	return c
+}
+
+// WithInternalKey configures the X-Internal-Key for reading participants on switch-nex.
+func (c *S2Client) WithInternalKey(key string) *S2Client {
+	if c != nil {
+		c.internalKey = strings.TrimSpace(key)
+	}
+	return c
+}
+
+func (c *S2Client) Configured() bool { return c != nil && (c.baseURL != "" || c.publishURL != "") }
+func (c *S2Client) CanPublish() bool { return c != nil && c.publishURL != "" && c.publishKey != "" }
+func (c *S2Client) CanReadParticipants() bool {
+	return c != nil && c.baseURL != "" && c.internalKey != ""
+}
 
 type s2FestsResp struct {
 	Game  string `json:"game"`
@@ -536,58 +629,268 @@ type s2FestsResp struct {
 	} `json:"fests"`
 }
 
-// FetchStatus reads GET /api/v1/fests.json on switch-nex (splatoon-2).
-func (c *S2Client) FetchStatus(ctx context.Context) GameSnapshot {
+type s2CurrentResp struct {
+	Festival *struct {
+		ID    int `json:"id"`
+		Teams []struct {
+			Index     int    `json:"index"`
+			Name      string `json:"name"`
+			ShortName string `json:"short_name"`
+		} `json:"teams"`
+		SpecialStage int        `json:"special_stage"`
+		Announce     *time.Time `json:"announce"`
+		Start        *time.Time `json:"start"`
+		End          *time.Time `json:"end"`
+		Result       *time.Time `json:"result"`
+	} `json:"festival"`
+}
+
+// FetchStatus reads GET /api/v1/fests.json on switch-nex and optional BCAT schedule metadata from bcatserve.
+func (c *S2Client) FetchStatus(ctx context.Context, now time.Time) GameSnapshot {
 	snap := GameSnapshot{
-		Game:        "s2",
-		Label:       "Splatoon 2 (Switch)",
-		Configured:  c.Configured(),
-		CanPublish:  false,
-		PublishNote: "Splatoon 2 Splatfest publishing is unsupported until a native fesdata/ BCAT pack generator exists (openpak/prds#116).",
-		Fests:       []FestStatus{},
+		Game:                "s2",
+		Label:               "Splatoon 2 (Switch)",
+		Configured:          c.Configured(),
+		CanPublish:          c.CanPublish(),
+		CanReadParticipants: c.CanReadParticipants(),
+		Fests:               []FestStatus{},
 	}
 	if !snap.Configured {
 		return snap
 	}
-	var resp s2FestsResp
-	if err := doJSON(ctx, c.hc, http.MethodGet, c.baseURL+"/api/v1/fests.json", "", nil, &resp); err != nil {
-		snap.Error = err.Error()
-		return snap
+	if !snap.CanPublish {
+		snap.PublishNote = "Set PAKKA_SPLATFEST_S2_PUBLISH_URL and PAKKA_SPLATFEST_S2_PUBLISH_KEY (matching BCAT_S2_FEST_ADMIN_KEY) to enable Splatoon 2 Splatfest publishing."
 	}
-	snap.Reachable = true
-	for _, f := range resp.Fests {
-		id := strconv.FormatUint(uint64(f.ID), 10)
-		fs := FestStatus{
-			Game:              "s2",
-			ID:                id,
-			Title:             "Splatfest #" + id,
-			Phase:             "recorded",
-			TotalParticipants: int(f.Participants),
-		}
-		for i := 0; i < 3; i++ {
-			if i == 2 && f.TeamParticipants[i] == 0 && f.TeamScores[i] == 0 {
-				continue
+	var errs []string
+	byID := map[string]*FestStatus{}
+
+	if c.baseURL != "" {
+		var resp s2FestsResp
+		if err := doJSON(ctx, c.hc, http.MethodGet, c.baseURL+"/api/v1/fests.json", "", nil, &resp); err != nil {
+			errs = append(errs, "switch-nex: "+err.Error())
+		} else {
+			snap.Reachable = true
+			for _, f := range resp.Fests {
+				id := strconv.FormatUint(uint64(f.ID), 10)
+				fs := &FestStatus{
+					Game:              "s2",
+					ID:                id,
+					Title:             "Splatfest #" + id,
+					Phase:             "recorded",
+					TotalParticipants: int(f.Participants),
+				}
+				for i := 0; i < 3; i++ {
+					if i == 2 && f.TeamParticipants[i] == 0 && f.TeamScores[i] == 0 {
+						continue
+					}
+					fs.Teams = append(fs.Teams, TeamStatus{
+						Index:        i,
+						ID:           strconv.Itoa(i),
+						Name:         fmt.Sprintf("Team %d", i+1),
+						Participants: int(f.TeamParticipants[i]),
+						Score:        f.TeamScores[i],
+					})
+				}
+				if f.Leader != nil && *f.Leader >= 0 && *f.Leader < len(fs.Teams) {
+					idx := *f.Leader
+					fs.LeaderIndex = &idx
+					fs.LeaderName = fs.Teams[idx].Name
+				}
+				byID[id] = fs
 			}
-			fs.Teams = append(fs.Teams, TeamStatus{
-				Index:        i,
-				ID:           strconv.Itoa(i),
-				Name:         fmt.Sprintf("Team %d", i+1),
-				Participants: int(f.TeamParticipants[i]),
-				Score:        f.TeamScores[i],
-			})
 		}
-		if f.Leader != nil && *f.Leader >= 0 && *f.Leader < len(fs.Teams) {
-			idx := *f.Leader
-			fs.LeaderIndex = &idx
-			fs.LeaderName = fs.Teams[idx].Name
-		}
-		snap.Fests = append(snap.Fests, fs)
 	}
-	if len(snap.Fests) > 0 {
+
+	var curID string
+	if c.CanPublish() {
+		var cur s2CurrentResp
+		if err := doJSON(ctx, c.hc, http.MethodGet, c.publishURL+"/internal/v1/s2/festival/current", c.publishKey, nil, &cur); err != nil {
+			errs = append(errs, "bcat: "+err.Error())
+		} else {
+			snap.Reachable = true
+			if cur.Festival != nil && cur.Festival.ID > 0 {
+				f := cur.Festival
+				curID = strconv.Itoa(f.ID)
+				fs := byID[curID]
+				if fs == nil {
+					fs = &FestStatus{Game: "s2", ID: curID}
+					byID[curID] = fs
+				}
+				if f.Announce != nil {
+					u := f.Announce.UTC()
+					fs.Announce = &u
+				}
+				if f.Start != nil {
+					u := f.Start.UTC()
+					fs.Start = &u
+				}
+				if f.End != nil {
+					u := f.End.UTC()
+					fs.End = &u
+				}
+				if f.Result != nil {
+					u := f.Result.UTC()
+					fs.Result = &u
+				}
+				fs.Phase = s1Phase(now, fs.Announce, fs.Start, fs.End, fs.Result)
+				var names []string
+				for _, t := range f.Teams {
+					if t.Index < 0 || t.Index > 1 || strings.TrimSpace(t.Name) == "" {
+						continue
+					}
+					for len(fs.Teams) <= t.Index {
+						idx := len(fs.Teams)
+						fs.Teams = append(fs.Teams, TeamStatus{Index: idx, ID: strconv.Itoa(idx), Name: fmt.Sprintf("Team %d", idx+1)})
+					}
+					fs.Teams[t.Index].Name = t.Name
+					names = append(names, t.Name)
+				}
+				if len(names) == 2 {
+					fs.Title = names[0] + " vs " + names[1]
+				}
+				if fs.LeaderIndex != nil && *fs.LeaderIndex >= 0 && *fs.LeaderIndex < len(fs.Teams) {
+					fs.LeaderName = fs.Teams[*fs.LeaderIndex].Name
+				}
+			}
+		}
+	}
+
+	for _, fs := range byID {
+		snap.Fests = append(snap.Fests, *fs)
+	}
+	if curID != "" && byID[curID] != nil {
+		cp := *byID[curID]
+		snap.Current = &cp
+	} else if len(snap.Fests) > 0 {
 		cp := snap.Fests[0]
 		snap.Current = &cp
 	}
+	if len(errs) > 0 && !snap.Reachable {
+		snap.Error = strings.Join(errs, "; ")
+	}
 	return snap
+}
+
+type s2FestPayload struct {
+	ID           int          `json:"id"`
+	Teams        []string     `json:"teams"`
+	Colors       [][4]float32 `json:"colors,omitempty"`
+	SpecialStage *int         `json:"special_stage,omitempty"`
+	Announce     time.Time    `json:"announce"`
+	Start        time.Time    `json:"start"`
+	End          time.Time    `json:"end"`
+	Result       time.Time    `json:"result"`
+}
+
+type s2FestResp struct {
+	OK     bool   `json:"ok"`
+	Bytes  int    `json:"bytes"`
+	SHA256 string `json:"sha256"`
+}
+
+func toS2Payload(plan publisher.SplatfestPlan) (s2FestPayload, error) {
+	id, err := strconv.Atoi(plan.ID)
+	if err != nil {
+		return s2FestPayload{}, err
+	}
+	return s2FestPayload{
+		ID:           id,
+		Teams:        plan.Teams,
+		Colors:       plan.Colors,
+		SpecialStage: plan.SpecialStage,
+		Announce:     plan.Announce.UTC(),
+		Start:        plan.Start.UTC(),
+		End:          plan.End.UTC(),
+		Result:       plan.Result.UTC(),
+	}, nil
+}
+
+// DryRun validates and renders fesdata/Festival.byaml on bcatserve without writing to disk.
+func (c *S2Client) DryRun(ctx context.Context, plan publisher.SplatfestPlan) (DryRunResult, error) {
+	if !c.CanPublish() {
+		return DryRunResult{}, errors.New("splatoon 2 publish API is not configured")
+	}
+	payload, err := toS2Payload(plan)
+	if err != nil {
+		return DryRunResult{}, err
+	}
+	var resp s2FestResp
+	if err := doJSON(ctx, c.hc, http.MethodPost, c.publishURL+"/internal/v1/s2/festival/dry-run", c.publishKey, payload, &resp); err != nil {
+		return DryRunResult{}, fmt.Errorf("bcat dry-run: %w", err)
+	}
+	return DryRunResult{
+		OK:      resp.OK,
+		Game:    "s2",
+		ID:      plan.ID,
+		Message: fmt.Sprintf("generated S2 Festival.byaml (%d bytes, sha256 %s) without writing", resp.Bytes, shortHex(resp.SHA256)),
+		Bytes:   resp.Bytes,
+		SHA256:  resp.SHA256,
+		Plan:    plan,
+	}, nil
+}
+
+// Publish renders fesdata/Festival.byaml, updates BCAT manifest, and reloads bcatserve.
+func (c *S2Client) Publish(ctx context.Context, plan publisher.SplatfestPlan) (publisher.Result, error) {
+	if !c.CanPublish() {
+		return publisher.Result{}, publisher.ErrNotConfigured
+	}
+	payload, err := toS2Payload(plan)
+	if err != nil {
+		return publisher.Result{}, err
+	}
+	var resp s2FestResp
+	if err := doJSON(ctx, c.hc, http.MethodPost, c.publishURL+"/internal/v1/s2/festival/publish", c.publishKey, payload, &resp); err != nil {
+		return publisher.Result{}, fmt.Errorf("bcat publish: %w", err)
+	}
+	return publisher.Result{
+		Status: "published",
+		Refs: map[string]string{
+			"game":   "s2",
+			"fest":   plan.ID,
+			"sha256": shortHex(resp.SHA256),
+		},
+	}, nil
+}
+
+// Participants reads Splatfest voters and match uploaders from switch-nex.
+func (c *S2Client) Participants(ctx context.Context, festID string) ([]SplatfestParticipant, int, error) {
+	if !c.CanReadParticipants() {
+		return nil, 0, fmt.Errorf("%w: splatoon 2 participant export requires PAKKA_SPLATFEST_S2_URL and PAKKA_SPLATFEST_S2_INTERNAL_KEY", publisher.ErrNotConfigured)
+	}
+	id, err := strconv.ParseUint(strings.TrimSpace(festID), 10, 32)
+	if err != nil {
+		return nil, 0, fmt.Errorf("%w: s2 fest id must be an unsigned 32-bit integer", publisher.ErrBadAction)
+	}
+	var body struct {
+		Namespace    string `json:"namespace"`
+		Participants []struct {
+			Subject string `json:"subject"`
+			Team    uint8  `json:"team"`
+			Matches uint64 `json:"matches"`
+			Voted   bool   `json:"voted"`
+		} `json:"participants"`
+	}
+	if err := doJSON(ctx, c.hc, http.MethodGet, fmt.Sprintf("%s/internal/v1/fests/%d/participants", c.baseURL, id), c.internalKey, nil, &body); err != nil {
+		return nil, 0, fmt.Errorf("switch-nex participants: %w", err)
+	}
+	ns := body.Namespace
+	if ns == "" {
+		ns = "switch"
+	}
+	out := make([]SplatfestParticipant, 0, len(body.Participants))
+	for _, p := range body.Participants {
+		if strings.TrimSpace(p.Subject) == "" {
+			continue
+		}
+		out = append(out, SplatfestParticipant{
+			Namespace: ns,
+			Subject:   p.Subject,
+			Team:      strconv.Itoa(int(p.Team)),
+			Matches:   int64(p.Matches),
+			Voted:     p.Voted,
+		})
+	}
+	return out, 0, nil
 }
 
 // ---- Splatoon 3 (npln read + internal admin API) ----
@@ -608,8 +911,9 @@ func NewS3Client(baseURL, adminKey string) *S3Client {
 	}
 }
 
-func (c *S3Client) Configured() bool { return c != nil && c.baseURL != "" }
-func (c *S3Client) CanPublish() bool { return c != nil && c.baseURL != "" && c.adminKey != "" }
+func (c *S3Client) Configured() bool          { return c != nil && c.baseURL != "" }
+func (c *S3Client) CanPublish() bool          { return c != nil && c.baseURL != "" && c.adminKey != "" }
+func (c *S3Client) CanReadParticipants() bool { return c.CanPublish() }
 
 type s3FestsResp struct {
 	Game  string `json:"game"`
@@ -622,18 +926,23 @@ type s3FestsResp struct {
 		Teams            []string             `json:"teams"`
 		Times            map[string]time.Time `json:"times"`
 		Entries          map[string]int       `json:"entries_per_team"`
+		Matches          int64                `json:"matches"`
+		TeamMatches      map[string]int64     `json:"team_matches"`
+		TeamWins         map[string]int64     `json:"team_wins"`
+		Leader           string               `json:"leader"`
+		HasKeys          bool                 `json:"has_keys"`
 	} `json:"fests"`
 }
 
 // FetchStatus reads GET /api/v1/fests.json on openpak-splatoon-3.
 func (c *S3Client) FetchStatus(ctx context.Context, now time.Time) GameSnapshot {
 	snap := GameSnapshot{
-		Game:        "s3",
-		Label:       "Splatoon 3 (Switch)",
-		Configured:  c.Configured(),
-		CanPublish:  c.CanPublish(),
-		PublishNote: "Schedules and team choices are live; pack decryption keys and match tallies await console research.",
-		Fests:       []FestStatus{},
+		Game:                "s3",
+		Label:               "Splatoon 3 (Switch)",
+		Configured:          c.Configured(),
+		CanPublish:          c.CanPublish(),
+		CanReadParticipants: c.CanReadParticipants(),
+		Fests:               []FestStatus{},
 	}
 	if !snap.Configured {
 		return snap
@@ -674,28 +983,41 @@ func (c *S3Client) FetchStatus(ctx context.Context, now time.Time) GameSnapshot 
 			phase = "halftime"
 		}
 		fs := FestStatus{
-			Game:             "s3",
-			ID:               f.ID,
-			Title:            f.ID,
-			Phase:            phase,
-			Announce:         openT,
-			Start:            startT,
-			Mid:              midT,
-			End:              endT,
-			Close:            closeT,
-			Regions:          append([]string(nil), f.Regions...),
-			GameData:         f.GameData,
-			GameDataRevision: f.GameDataRevision,
+			Game:              "s3",
+			ID:                f.ID,
+			Title:             f.ID,
+			Phase:             phase,
+			Announce:          openT,
+			Start:             startT,
+			Mid:               midT,
+			End:               endT,
+			Close:             closeT,
+			Regions:           append([]string(nil), f.Regions...),
+			GameData:          f.GameData,
+			GameDataRevision:  f.GameDataRevision,
+			TotalMatches:      int(f.Matches),
+			HasDecryptionKeys: f.HasKeys,
 		}
 		if len(f.Teams) > 0 {
 			fs.Title = strings.Join(f.Teams, " vs ")
 		}
 		for i, t := range f.Teams {
 			cnt := f.Entries[t]
+			m := int(f.TeamMatches[t])
+			w := int(f.TeamWins[t])
+			wp := 0.0
+			if m > 0 {
+				wp = float64(w) * 100.0 / float64(m)
+			}
 			fs.TotalParticipants += cnt
 			fs.Teams = append(fs.Teams, TeamStatus{
-				Index: i, ID: t, Name: t, Participants: cnt,
+				Index: i, ID: t, Name: t, Participants: cnt, Matches: m, Wins: w, WinPercent: wp,
 			})
+			if f.Leader != "" && t == f.Leader {
+				idx := i
+				fs.LeaderIndex = &idx
+				fs.LeaderName = t
+			}
 		}
 		snap.Fests = append(snap.Fests, fs)
 		if snap.Current == nil && (phase == "announced" || phase == "live" || phase == "halftime" || phase == "final") {
@@ -785,6 +1107,50 @@ func (c *S3Client) Cancel(ctx context.Context, id string) error {
 		return fmt.Errorf("npln delete: %w", err)
 	}
 	return nil
+}
+
+// Participants reads linked Splatoon 3 Splatfest participants and unlinked count from npln.
+func (c *S3Client) Participants(ctx context.Context, id string) ([]SplatfestParticipant, int, error) {
+	if !c.CanReadParticipants() {
+		return nil, 0, fmt.Errorf("%w: splatoon 3 participant export requires PAKKA_SPLATFEST_S3_URL and PAKKA_SPLATFEST_S3_ADMIN_KEY", publisher.ErrNotConfigured)
+	}
+	id = strings.TrimSpace(id)
+	if id == "" || strings.Contains(id, "/") {
+		return nil, 0, fmt.Errorf("%w: invalid splatfest id", publisher.ErrBadAction)
+	}
+	var body struct {
+		Namespace    string `json:"namespace"`
+		Unlinked     int    `json:"unlinked"`
+		Participants []struct {
+			Subject string `json:"subject"`
+			UID     string `json:"uid"`
+			Team    string `json:"team"`
+			Matches int64  `json:"matches"`
+			Voted   bool   `json:"voted"`
+		} `json:"participants"`
+	}
+	if err := doJSON(ctx, c.hc, http.MethodGet, c.baseURL+"/internal/v1/fests/"+url.PathEscape(id)+"/participants", c.adminKey, nil, &body); err != nil {
+		return nil, 0, fmt.Errorf("npln participants: %w", err)
+	}
+	ns := body.Namespace
+	if ns == "" {
+		ns = "switch"
+	}
+	out := make([]SplatfestParticipant, 0, len(body.Participants))
+	for _, p := range body.Participants {
+		if strings.TrimSpace(p.Subject) == "" {
+			continue
+		}
+		out = append(out, SplatfestParticipant{
+			Namespace: ns,
+			Subject:   p.Subject,
+			UID:       p.UID,
+			Team:      p.Team,
+			Matches:   p.Matches,
+			Voted:     p.Voted,
+		})
+	}
+	return out, body.Unlinked, nil
 }
 
 func shortHex(s string) string {

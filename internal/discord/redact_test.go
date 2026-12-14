@@ -40,15 +40,25 @@ func TestRedact(t *testing.T) {
 
 func TestRedactExtras(t *testing.T) {
 	cfg := config.Config{
-		DNSHost:               "localhost",
-		TCPAddr:               "db.internal:5432",
-		HealthURL:             "http://mon.internal:8080/hz",
-		SplatfestS1PublishURL: "http://openpak-rotationator-api:20260",
-		SplatfestS1PublishKey: "sf-secret-key",
+		DNSHost:                "localhost",
+		TCPAddr:                "db.internal:5432",
+		HealthURL:              "http://mon.internal:8080/hz",
+		SplatfestS1JuddKey:     "judd-secret-key",
+		SplatfestS1PublishURL:  "http://openpak-rotationator-api:20260",
+		SplatfestS1PublishKey:  "sf-secret-key",
+		SplatfestS2PublishURL:  "http://openpak-bcat:22350",
+		SplatfestS2PublishKey:  "s2-pub-key",
+		SplatfestS2InternalKey: "s2-int-key",
+		RewardsURL:             "http://openpak-rewards:20180",
+		RewardsAdminKey:        "rw-admin-key",
 	}
 	extras := RedactExtras(cfg)
 	joined := strings.Join(extras, " ")
-	for _, want := range []string{"db.internal:5432", "db.internal", "mon.internal:8080", "openpak-rotationator-api:20260", "sf-secret-key"} {
+	for _, want := range []string{
+		"db.internal:5432", "db.internal", "mon.internal:8080",
+		"openpak-rotationator-api:20260", "sf-secret-key", "judd-secret-key",
+		"openpak-bcat:22350", "s2-pub-key", "s2-int-key", "openpak-rewards:20180", "rw-admin-key",
+	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("extras %q missing %q", extras, want)
 		}

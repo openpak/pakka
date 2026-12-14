@@ -13,10 +13,11 @@ import (
 	"unicode/utf8"
 )
 
-// SplatfestBackend executes staff-approved Splatfest schedule/pack publishes on the
-// target game's owner service (Rotationator for S1, NPLN for S3).
+// SplatfestBackend executes staff-approved Splatfest schedule/pack publishes and
+// Rewards badge grants on the target owner services.
 type SplatfestBackend interface {
 	Publish(ctx context.Context, plan SplatfestPlan) (Result, error)
+	GrantRewards(ctx context.Context, actor string, plan SplatfestRewardPlan) (Result, error)
 }
 
 // Service is the publisher: it checks scopes, categories and the kill
@@ -105,7 +106,12 @@ func (s *Service) Kill(by string) {
 }
 
 var toolScope = map[string]Scope{
-	ToolPost: ScopeOpenVersePost, ToolCommunity: ScopeOpenVerseCommunity, ToolNews: ScopeNewsPublish, ToolBoss: ScopeBossQueue, ToolSplatfest: ScopeSplatfestPublish,
+	ToolPost:            ScopeOpenVersePost,
+	ToolCommunity:       ScopeOpenVerseCommunity,
+	ToolNews:            ScopeNewsPublish,
+	ToolBoss:            ScopeBossQueue,
+	ToolSplatfest:       ScopeSplatfestPublish,
+	ToolSplatfestReward: ScopeRewardsGrant,
 }
 
 // validate normalises and checks an action's shape (not its permissions).
@@ -149,6 +155,13 @@ func (s *Service) validate(a *Action) error {
 			return fmt.Errorf("%w: splatfest.publish requires category %q", ErrBadAction, CatSplatfest)
 		}
 		if err := a.Splatfest.Validate(); err != nil {
+			return err
+		}
+	case ToolSplatfestReward:
+		if a.Category != CatSplatfest {
+			return fmt.Errorf("%w: splatfest.reward requires category %q", ErrBadAction, CatSplatfest)
+		}
+		if err := a.SplatfestReward.Validate(); err != nil {
 			return err
 		}
 	}
@@ -321,7 +334,7 @@ func (s *Service) run(ctx context.Context, by string, a Action) (Result, error) 
 	if err := s.audit.Record(AuditEntry{Actor: by, Event: "attempt", Tool: a.Tool, Category: a.Category, EventID: a.EventID, Detail: s.preview(a)}); err != nil {
 		return Result{}, fmt.Errorf("refusing to publish: %w", err)
 	}
-	res, err := s.execute(ctx, a)
+	res, err := s.execute(ctx, by, a)
 	ev := AuditEntry{Actor: by, Tool: a.Tool, Category: a.Category, EventID: a.EventID}
 	switch {
 	case err != nil:
@@ -337,7 +350,7 @@ func (s *Service) run(ctx context.Context, by string, a Action) (Result, error) 
 
 func refsString(m map[string]string) string {
 	var parts []string
-	for _, k := range []string{"post", "url", "community", "articles", "build", "game", "fest", "data_ids"} {
+	for _, k := range []string{"post", "url", "community", "articles", "build", "game", "fest", "data_ids", "item", "granted", "already_owned", "unknown"} {
 		if v := m[k]; v != "" {
 			parts = append(parts, k+"="+v)
 		}
@@ -345,7 +358,7 @@ func refsString(m map[string]string) string {
 	return strings.Join(parts, " ")
 }
 
-func (s *Service) execute(ctx context.Context, a Action) (Result, error) {
+func (s *Service) execute(ctx context.Context, actor string, a Action) (Result, error) {
 	switch a.Tool {
 	case ToolPost:
 		return s.execPost(ctx, a)
@@ -359,8 +372,34 @@ func (s *Service) execute(ctx context.Context, a Action) (Result, error) {
 		return Result{Status: "blocked", Detail: "blocked: no BOSS keys"}, nil
 	case ToolSplatfest:
 		return s.execSplatfest(ctx, a)
+	case ToolSplatfestReward:
+		return s.execSplatfestReward(ctx, actor, a)
 	}
 	return Result{}, fmt.Errorf("%w: %s", ErrBadAction, a.Tool)
+}
+
+func (s *Service) execSplatfestReward(ctx context.Context, actor string, a Action) (Result, error) {
+	if s.sf == nil {
+		return Result{}, ErrNotConfigured
+	}
+	if a.SplatfestReward == nil {
+		return Result{}, fmt.Errorf("%w: splatfest reward plan is required", ErrBadAction)
+	}
+	if a.EventID != "" {
+		key := "splatfest:" + a.EventID
+		if r, ok := s.done.get(key); ok {
+			r.Status = "exists"
+			return r, nil
+		}
+	}
+	res, err := s.sf.GrantRewards(ctx, actor, *a.SplatfestReward)
+	if err != nil {
+		return Result{}, err
+	}
+	if a.EventID != "" && res.Status == "published" {
+		_ = s.done.put("splatfest:"+a.EventID, res)
+	}
+	return res, nil
 }
 
 func (s *Service) execSplatfest(ctx context.Context, a Action) (Result, error) {
@@ -492,7 +531,22 @@ func (s *Service) preview(a Action) string {
 		if p.Game == "s1" {
 			return fmt.Sprintf("publish %s Splatfest #%s (%s, stages %v, start %s)", p.Game, p.ID, teams, p.Stages, p.Start.UTC().Format(time.RFC3339))
 		}
+		if p.Game == "s2" {
+			return fmt.Sprintf("publish %s Splatfest #%s (%s, start %s)", p.Game, p.ID, teams, p.Start.UTC().Format(time.RFC3339))
+		}
 		return fmt.Sprintf("publish %s Splatfest %s (%s, pack %s, start %s)", p.Game, p.ID, teams, p.GameData, p.Start.UTC().Format(time.RFC3339))
+	case ToolSplatfestReward:
+		if a.SplatfestReward == nil {
+			return "grant Splatfest rewards (missing plan)"
+		}
+		r := a.SplatfestReward
+		filter := fmt.Sprintf("min %d match(es)", r.MinMatches)
+		if r.WinnerOnly {
+			filter += ", winning team only"
+		} else if r.Team != "" {
+			filter += ", team " + r.Team
+		}
+		return fmt.Sprintf("grant %s reward %s for %s Splatfest %s (%s)", r.Kind, r.ItemID, r.Game, r.FestID, filter)
 	}
 	return a.Tool
 }

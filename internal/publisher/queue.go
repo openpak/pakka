@@ -185,8 +185,8 @@ func (q *Queue) Edit(id, reviewer string, e Edit, preview func(Action) string) (
 	if d.Action.Template != "" {
 		return Draft{}, fmt.Errorf("%w: a templated post has no free text to edit", ErrBadAction)
 	}
-	if d.Action.Tool == ToolSplatfest {
-		return Draft{}, fmt.Errorf("%w: a Splatfest publish draft cannot be edited in place", ErrBadAction)
+	if d.Action.Tool == ToolSplatfest || d.Action.Tool == ToolSplatfestReward {
+		return Draft{}, fmt.Errorf("%w: %s draft cannot be edited in place", ErrBadAction, d.Action.Tool)
 	}
 	if d.Original == nil {
 		orig := d.Action
