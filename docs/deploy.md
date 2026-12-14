@@ -11,6 +11,18 @@ GOWORK=off go test -count=1 ./...
 gofmt -l .
 ```
 
+### Checking indirect dependencies
+
+DiscordGo declares older minimum versions of WebSocket and x/crypto. Older
+requirements can also appear in the module graph for x/sys. Before updating
+the pins, check the versions Go selects for Pakka and compare them with
+the dependency inventory on the default branch.
+
+```sh
+GOWORK=off go list -m github.com/gorilla/websocket golang.org/x/crypto golang.org/x/sys
+GOWORK=off go mod verify
+```
+
 ## Image
 
 `Dockerfile`: static Go build + verified target-arch musl `agy` CLI binary, Alpine 3.23

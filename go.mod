@@ -7,6 +7,8 @@ require (
 	github.com/jackc/pgx/v5 v5.11.0
 )
 
+// Keep WebSocket, x/crypto and x/sys above DiscordGo's older transitive
+// requirements. Verify the selected versions before changing these pins.
 require (
 	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
