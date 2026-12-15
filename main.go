@@ -146,11 +146,11 @@ func run() error {
 	modSvc := startModeration(ctx, cfg, bot, chatSvc, monitorClient, decisionClient, st, log)
 	ticketBridge := startTickets(cfg, bot, log)
 	triageDone := startTriage(ctx, cfg, bot, ticketBridge, runner, decisionClient, st, log)
+	var fluxTrigger discord.T3Trigger
 	if cfg.T3WebhookSecret != "" && cfg.T3WebhookURL != "" {
-		discord.StartFluxerTickets(ctx, st, discord.NewWebhookT3Trigger(cfg.T3WebhookURL, cfg.T3WebhookSecret), log)
-	} else {
-		discord.StartFluxerTickets(ctx, st, nil, log)
+		fluxTrigger = discord.NewWebhookT3Trigger(cfg.T3WebhookURL, cfg.T3WebhookSecret)
 	}
+	discord.StartFluxerTickets(ctx, st, fluxTrigger, log, tickets.NewClient(cfg.TicketsWebsiteURL, cfg.TicketsWebsiteKey), ticketBridge)
 	fp, err := fairplay.New(st)
 	if err != nil {
 		return err

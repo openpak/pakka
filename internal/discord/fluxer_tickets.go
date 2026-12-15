@@ -18,9 +18,13 @@ import (
 	"time"
 
 	"pakka/internal/store"
+	"pakka/internal/tickets"
 )
 
 type fluxThread struct {
+	Name        string
+	Tags        []struct{ ID, Name string } `json:"available_tags"`
+	Recipients  []struct{ ID string }
 	ID          string
 	Type        int
 	Guild       string                      `json:"guild_id"`
@@ -30,6 +34,9 @@ type fluxThread struct {
 	Permissions []struct{ ID, Deny string } `json:"permission_overwrites"`
 }
 type fluxMessage struct {
+	Reference *struct {
+		Message string `json:"message_id"`
+	} `json:"message_reference"`
 	ID, Content string
 	Type        int
 	Webhook     string  `json:"webhook_id"`
@@ -40,17 +47,26 @@ type fluxMessage struct {
 	}
 }
 type intake struct {
-	Cursor    string
-	Step      int
-	Assigned  string
-	Forwarded string
-	Closed    bool
+	Reporter, Request string
+	DM, DMOffset      string
+	Prompts           map[string]bool
+	Cursor            string
+	Step              int
+	Assigned          string
+	Forwarded         string
+	Closed            bool
 }
 type ticketState struct {
-	Cursor  string
-	Tickets map[string]*intake
+	ParentCursor string
+	Posts        map[string]*deskPost
+	Forward      map[string]string
+	Cursor       string
+	Tickets      map[string]*intake
 }
 type fluxDesk struct {
+	botID, forum                               string
+	support                                    *fluxSupport
+	nextSync                                   time.Time
 	origin, token, guild, parent, staff, admin string
 	http                                       *http.Client
 	doc                                        store.Doc
@@ -153,7 +169,7 @@ func (d *fluxDesk) guide(ctx context.Context, th fluxThread) error {
 		if err := d.send(ctx, id, "start", questions[0]); err != nil {
 			return err
 		}
-		t = &intake{Cursor: th.Last}
+		t = &intake{Cursor: th.Last, Reporter: th.Owner}
 		d.state.Tickets[id] = t
 		return d.save()
 	}
@@ -165,9 +181,13 @@ func (d *fluxDesk) guide(ctx context.Context, th fluxThread) error {
 		return err
 	}
 	// Multiple messages typed before the next question are one answer.
+	reporter := t.Reporter
+	if reporter == "" {
+		reporter = th.Owner
+	}
 	lastAnswer := ""
 	for _, m := range msgs {
-		if human(m) && m.Author.ID == th.Owner {
+		if human(m) && m.Author.ID == reporter {
 			lastAnswer = m.ID
 		}
 	}
@@ -186,6 +206,7 @@ func (d *fluxDesk) guide(ctx context.Context, th fluxThread) error {
 					return err
 				}
 			case next == len(questions):
+				d.nextSync = time.Time{}
 				if err = d.send(ctx, d.staff, m.ID, "New bug ticket <#"+id+"> · `"+id+"` · Review the private thread. Use `!tickets` for staff actions."); err != nil {
 					return err
 				}
@@ -220,12 +241,15 @@ func (d *fluxDesk) authorized(ctx context.Context, id string) (bool, error) {
 	return false, nil
 }
 func (d *fluxDesk) command(ctx context.Context, m fluxMessage) error {
+	return d.execute(ctx, m, d.staff, "")
+}
+func (d *fluxDesk) execute(ctx context.Context, m fluxMessage, dest, bound string) error {
 	if !human(m) || m.Edited != nil || !strings.HasPrefix(m.Content, "!") {
 		return nil
 	}
 	args := strings.Fields(m.Content)
 	switch args[0] {
-	case "!tickets", "!claim", "!reply", "!forward", "!close":
+	case "!tickets", "!claim", "!reply", "!forward", "!close", "!show":
 	default:
 		return nil
 	}
@@ -236,9 +260,20 @@ func (d *fluxDesk) command(ctx context.Context, m fluxMessage) error {
 	if err != nil || !ok {
 		return err
 	}
-	ack := func(text string) error { return d.send(ctx, d.staff, m.ID, text) }
+	ack := func(text string) error { return d.send(ctx, dest, m.ID, text) }
+	if bound != "" && args[0] != "!tickets" {
+		args = append([]string{args[0], bound}, args[1:]...)
+	}
 	if args[0] == "!tickets" {
 		lines := []string{"**Bug tickets** · `!claim ID` · `!reply ID message` · `!forward ID reviewed summary` · `!close ID`"}
+		if d.support != nil {
+			text, e := d.support.List(ctx)
+			if e != nil {
+				text = "OpenPak support is unavailable. Try again shortly."
+			}
+			lines = append(lines, text)
+		}
+		lines = append(lines, "**Fluxer threads**")
 		var ids []string
 		for id, t := range d.state.Tickets {
 			if !t.Closed {
@@ -265,9 +300,12 @@ func (d *fluxDesk) command(ctx context.Context, m fluxMessage) error {
 			lines = append(lines, "<#"+id+"> · `"+id+"` · "+status)
 		}
 		if len(ids) == 0 {
-			lines = append(lines, "No open tickets.")
+			lines = append(lines, "No active Fluxer reports.")
 		}
 		return ack(strings.Join(lines, "\n"))
+	}
+	if len(args) >= 2 && strings.HasPrefix(args[1], "#") && snowID(args[1][1:]) {
+		return d.supportCommand(ctx, args, m, ack)
 	}
 	if len(args) < 2 || !snowID(args[1]) {
 		return ack("Use a ticket ID from `!tickets`.")
@@ -298,7 +336,18 @@ func (d *fluxDesk) command(ctx context.Context, m fluxMessage) error {
 		}
 		t.Assigned = m.Author.ID
 		return ack("Claimed <#" + id + ">.")
+	case "!show":
+		return ack("Private report <#" + id + ">")
 	case "!reply":
+		if dest == d.forum {
+			return errors.New("forum parent cannot receive replies")
+		}
+		if d.forum != "" && t.Reporter != "" && d.state.Posts[id] != nil {
+			if err := d.direct(ctx, id, t, m.ID, body); err != nil {
+				return ack("DM delivery unconfirmed. Check the private ticket before retrying.")
+			}
+			return ack("Pakka sent a private message to the reporter.")
+		}
 		if err = d.send(ctx, id, m.ID, body); err != nil {
 			return err
 		}
@@ -360,8 +409,19 @@ func (d *fluxDesk) poll(ctx context.Context) error {
 		return err
 	}
 	var problem error
+	if d.botID != "" {
+		if err := d.requests(ctx, active.Threads); err != nil {
+			problem = err
+		}
+	}
+
 	for _, th := range active.Threads {
 		if err := d.guide(ctx, th); err != nil {
+			problem = err
+		}
+	}
+	if d.forum != "" {
+		if err := d.forumPoll(ctx, active.Threads); err != nil {
 			problem = err
 		}
 	}
@@ -387,7 +447,7 @@ func (d *fluxDesk) poll(ctx context.Context) error {
 }
 
 // StartFluxerTickets serves one explicitly configured guild and private staff queue.
-func StartFluxerTickets(ctx context.Context, st *store.Store, trigger T3Trigger, log *slog.Logger) {
+func StartFluxerTickets(ctx context.Context, st *store.Store, trigger T3Trigger, log *slog.Logger, client *tickets.Client, bridge *TicketBridge) {
 	env := os.Getenv
 	if env("PAKKA_FLUXER_BUGS") == "" {
 		return
@@ -397,6 +457,18 @@ func StartFluxerTickets(ctx context.Context, st *store.Store, trigger T3Trigger,
 		log.Error("invalid Fluxer ticket configuration")
 		return
 	}
+	d.botID = env("PAKKA_FLUXER_BOT_ID")
+	d.forum = env("PAKKA_FLUXER_FORUM")
+	if !snowID(d.botID) || !snowID(d.forum) {
+		log.Error("missing Fluxer bot or forum identifier")
+		return
+	}
+	d.support = newFluxSupport(client)
+	if d.support != nil {
+		d.support.bridge = bridge
+	}
+	wake := make(chan struct{}, 1)
+	go d.gateway(ctx, wake, log)
 	d.doc = st.Doc("fluxer-tickets-" + d.guild + "-" + d.parent + "-" + d.staff)
 	go func() {
 		ticker := time.NewTicker(10 * time.Second)
@@ -412,6 +484,7 @@ func StartFluxerTickets(ctx context.Context, st *store.Store, trigger T3Trigger,
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+			case <-wake:
 			}
 		}
 	}()

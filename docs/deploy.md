@@ -206,3 +206,30 @@ unconfirmed. Check T3 manually before any further action. Repeating the command
 cannot trigger a duplicate. The bot stores cursors, thread IDs, intake progress,
 claimant ID and handoff status in its own document. It never imports historical
 staff commands on initial setup.
+
+### Ticket forum and private replies
+
+Set `PAKKA_FLUXER_BOT_ID` to Pakka's user ID and `PAKKA_FLUXER_FORUM` to
+the admin-only Tickets forum. Keep `PAKKA_FLUXER_TICKETS` pointed at the
+restricted ticket-commands text channel. Deny everyone View Channel on both.
+Grant Pakka forum view, history, send, manage threads and send in threads.
+On Bugs also grant Pakka private thread creation. Private thread owners remain
+the reporters. For users with parent posting permission, `!ticket` creates a
+non-invitable private thread and adds the requester. On first startup, only
+exact unedited commands in the latest page are considered. Gateway presence
+and notifications supplement the ten-second poll.
+
+Use the tags Open, Waiting, Claimed, Forwarded, Closed, OpenPak and Fluxer.
+Keep this forum private. Pakka adds a post for each active support record
+and completed Fluxer intake, one per poll. The support service currently
+returns up to 50 records per state. It shares a number, status and category
+without copying existing ticket bodies. In a post, omit the ID from the
+commands above. Use `!show` for current metadata. In ticket-commands,
+prefix website ticket numbers with #, for example `!show #12`.
+The original support backend handles website and Discord tickets.
+In a native Fluxer post, `!reply message` sends a DM. Only a text reply
+from the same reporter referencing that specific DM is copied to the
+post. The cursor and reference IDs persist so unrelated conversations
+are excluded. Delivery can fail when DMs are disabled. Use the private
+thread to follow up. A signed T3 request requires an explicit admin
+`!forward reviewed summary`.
