@@ -173,3 +173,36 @@ channel. See the [player policy](https://docs.openpak.org/players/chat-rules/).
 Send `SIGTERM` or `SIGINT` and allow at least ten seconds before forcing a stop.
 HTTP shutdown and the wait for triage work share the same six-second deadline.
 Check the service logs before retrying interrupted writes.
+
+## Fluxer bug tickets
+
+Run one poller with durable state on the OpenPak publisher. Set
+`PAKKA_FLUXER_ORIGIN=https://community.openpak.org`, `PAKKA_FLUXER_BOT_TOKEN`
+and these numeric IDs. Removing `PAKKA_FLUXER_BUGS` and restarting stops intake.
+
+| Variable | Required configuration |
+| --- | --- |
+| `PAKKA_FLUXER_GUILD` | OpenPak guild |
+| `PAKKA_FLUXER_BUGS` | Text parent. Deny everyone send and public thread creation. Allow viewing, history, private thread creation and replies in threads. Give Pakka and trusted moderators Manage Threads and replies on this parent only. |
+| `PAKKA_FLUXER_TICKETS` | Staff text queue with an explicit everyone View Channel denial. Allow Pakka read, history and send. |
+| `PAKKA_FLUXER_ADMIN_ROLE` | Dedicated administrator role. Membership is checked for each command. |
+
+Use the stock client to open a private thread. Ask reporters to disable
+invitations. Thread owners can invite participants. Pakka polls active threads
+every ten seconds and asks for platform, game, hardware, firmware and a message.
+Consecutive messages between polls count as one answer. A reporter can use
+`!restart` before completion. Answers remain in Fluxer. The queue receives a
+thread reference. A ticket ID is the numeric thread ID.
+
+In the staff queue send a new, unedited message. Use `!tickets` to list tickets,
+`!claim ID` to mark responsibility, `!reply ID text` to reply as Pakka, and
+`!close ID` to archive and lock the thread. Claims do not exclude other admins.
+`!forward ID reviewed summary` requests a new agent thread only when both
+`PAKKA_T3_WEBHOOK_URL` and `PAKKA_T3_WEBHOOK_SECRET` are configured. Review
+and redact the summary yourself. The signed request carries that summary,
+a report reference and approving admin ID. Pakka omits the player identity,
+conversation, attachments and staff notes. A timeout is recorded as
+unconfirmed. Check T3 manually before any further action. Repeating the command
+cannot trigger a duplicate. The bot stores cursors, thread IDs, intake progress,
+claimant ID and handoff status in its own document. It never imports historical
+staff commands on initial setup.
