@@ -87,3 +87,7 @@ message before approving. Start at revision 1. Use the same key and the
 next revision for corrections. A lost response can be retried unchanged.
 The kill switch stops publication. Discord commands and model proposals
 cannot publish these drafts.
+
+For the public archive, set PAKKA_COMMUNITY_FEED_DIR to a dedicated writable directory with a reviewed baseline.json (items in newest-first order, plus optional rules) and existing images. Mount only that directory read-only on the website as COMMUNITY_NEWS_DIR. Run one writer. Every minute Pakka checks the latest 100 posts in PAKKA_DISCORD_ANNOUNCE_CHANNEL, which must be a public, non-NSFW announcement channel. It refreshes news.json atomically with its own standard text posts newer than the baseline, including one supported JPEG or PNG attachment. Mentions, webhooks, other authors and private channels are excluded. Advance the reviewed baseline before 100 more posts accumulate to retain older entries. An unavailable source leaves the last feed intact.
+
+This only reflects already published announcements. The publisher must be enabled with the announcement category and kill switch off. The separate approval process above still applies to original Community bulletins.

@@ -416,6 +416,9 @@ func startPublisher(ctx context.Context, cfg config.Config, health *ops.Monitor,
 		return nil, nil
 	}
 	svc.OnMirrorFailure = health.MirrorFailure
+	if dir := os.Getenv("PAKKA_COMMUNITY_FEED_DIR"); dir != "" && b != nil && cfg.EshopAnnounceChannel != "" && !pcfg.Kill && pcfg.Categories[publisher.CatAnnounce] {
+		go b.RunCommunityFeed(ctx, dir, cfg.EshopAnnounceChannel, log)
+	}
 	if b != nil && cfg.AlertsChannel != "" {
 		ann := discord.SenderAnnouncer{Sender: b.RedactingSender()}
 		svc.Notify = func(msg string) {

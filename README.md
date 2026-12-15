@@ -381,3 +381,7 @@ separately. No publisher credentials or participant lists go to the client.
 ### Community ticket assistance
 
 The authenticated website bridge can request a private suggested reply or a manual T3 Code escalation through POST /v1/tickets/assist. This requires the configured ticket ingest key. Pakka reloads the ticket, excludes internal notes and attachment files, and uses the existing triage model or signed T3 webhook. Drafts require human review and a separate send action.
+
+### Public Updates feed
+
+PAKKA_COMMUNITY_FEED_DIR enables a read-only mirror of Pakka’s own public Discord announcements for Community. See [the publisher guide](docs/publisher.md#community-updates).
