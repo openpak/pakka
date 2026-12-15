@@ -29,6 +29,12 @@ func TestCommunityFeed(t *testing.T) {
 	}
 	m := post("1", "news", "bot", "**Hello**\nWorld")
 	records := []*discordgo.Message{m, m, post("2", "news", "other", "user"), post("3", "staff", "bot", "staff"), post("4", "news", "bot", "<@1234>")}
+	webhook := post("5", "news", "bot", "webhook")
+	webhook.WebhookID = "123"
+	records = append(records, webhook, nil)
+	if items := publicAnnouncements("news", "bot", records); len(items) != 2 || items[0].ID != 1 || items[1].ID != 1 || items[0].Text != m.Content {
+		t.Fatal("unexpected Fluxer source")
+	}
 	for _, title := range []string{"Hello", "Edit"} {
 		m.Content = "**" + title + "**\nWorld"
 		if err := writeCommunityFeed(context.Background(), dir, "news", "bot", records); err != nil {

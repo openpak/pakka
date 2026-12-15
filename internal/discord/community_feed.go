@@ -11,20 +11,23 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
+
+	"pakka/internal/publisher"
 
 	"github.com/bwmarrin/discordgo"
 )
 
 // Only the bot's own already-public announcements are eligible for the archive.
 // No model, command, user identity or staff-channel fallback participates.
-func (b *Bot) RunCommunityFeed(ctx context.Context, dir, channel string, log *slog.Logger) {
+func (b *Bot) RunCommunityFeed(ctx context.Context, dir, channel string, fluxer *publisher.Fluxer, log *slog.Logger) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
 		check, cancel := context.WithTimeout(ctx, 35*time.Second)
-		err := b.syncCommunityFeed(check, dir, channel)
+		err := b.syncCommunityFeed(check, dir, channel, fluxer)
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			log.Warn("Community announcement sync unavailable")
@@ -60,7 +63,7 @@ func publicNews(ch *discordgo.Channel, roles []*discordgo.Role) bool {
 	return view
 }
 
-func (b *Bot) syncCommunityFeed(ctx context.Context, dir, channel string) error {
+func (b *Bot) syncCommunityFeed(ctx context.Context, dir, channel string, fluxer *publisher.Fluxer) error {
 	opt := discordgo.WithContext(ctx)
 	ch, err := b.session.Channel(channel, opt)
 	if err != nil {
@@ -81,7 +84,39 @@ func (b *Bot) syncCommunityFeed(ctx context.Context, dir, channel string) error 
 	if err != nil {
 		return err
 	}
-	return writeCommunityFeed(ctx, dir, channel, me.ID, messages)
+	var fluxErr error
+	if fluxer != nil {
+		fluxErr = fluxer.Sync(ctx, publicAnnouncements(channel, me.ID, messages))
+	}
+	if dir != "" {
+		return errors.Join(fluxErr, writeCommunityFeed(ctx, dir, channel, me.ID, messages))
+	}
+	return fluxErr
+}
+
+func publicAnnouncementText(channel, self string, m *discordgo.Message) string {
+	if m == nil || m.ID == "" || m.ChannelID != channel || m.Author == nil || self == "" || m.Author.ID != self || m.WebhookID != "" || m.Type != discordgo.MessageTypeDefault {
+		return ""
+	}
+	text := strings.TrimSpace(m.Content)
+	if strings.Contains(text, "<@") || strings.Contains(text, "<#") {
+		return ""
+	}
+	return text
+}
+
+func publicAnnouncements(channel, self string, messages []*discordgo.Message) []publisher.PublicAnnouncement {
+	var out []publisher.PublicAnnouncement
+	for _, m := range messages {
+		text := publicAnnouncementText(channel, self, m)
+		if text == "" {
+			continue
+		}
+		if id, err := strconv.ParseUint(m.ID, 10, 64); err == nil && id > 0 {
+			out = append(out, publisher.PublicAnnouncement{ID: id, Text: text})
+		}
+	}
+	return out
 }
 
 type feedItem struct {
@@ -114,14 +149,11 @@ func writeCommunityFeed(ctx context.Context, dir, channel, self string, messages
 	var fresh []feedItem
 	seen := map[string]bool{}
 	for _, m := range messages {
-		if m == nil || m.ID == "" || seen[m.ID] || m.ChannelID != channel || m.Author == nil || self == "" || m.Author.ID != self || m.WebhookID != "" || m.Type != discordgo.MessageTypeDefault || !m.Timestamp.After(cutoff) {
+		text := publicAnnouncementText(channel, self, m)
+		if text == "" || seen[m.ID] || !m.Timestamp.After(cutoff) {
 			continue
 		}
 		seen[m.ID] = true
-		text := strings.TrimSpace(m.Content)
-		if text == "" || strings.Contains(text, "<@") || strings.Contains(text, "<#") {
-			continue
-		}
 		title, body, _ := strings.Cut(text, "\n")
 		item := feedItem{Title: strings.Trim(title, " *#\r"), Body: strings.TrimSpace(body), Date: m.Timestamp.UTC()}
 		for _, a := range m.Attachments {

@@ -91,3 +91,39 @@ cannot publish these drafts.
 For the public archive, set PAKKA_COMMUNITY_FEED_DIR to a dedicated writable directory with a reviewed baseline.json (items in newest-first order, plus optional rules) and existing images. Mount only that directory read-only on the website as COMMUNITY_NEWS_DIR. Run one writer. Every minute Pakka checks the latest 100 posts in PAKKA_DISCORD_ANNOUNCE_CHANNEL, which must be a public, non-NSFW announcement channel. It refreshes news.json atomically with its own standard text posts newer than the baseline, including one supported JPEG or PNG attachment. Mentions, webhooks, other authors and private channels are excluded. Advance the reviewed baseline before 100 more posts accumulate to retain older entries. An unavailable source leaves the last feed intact.
 
 This only reflects already published announcements. The publisher must be enabled with the announcement category and kill switch off. The separate approval process above still applies to original Community bulletins.
+
+### Fluxer Updates
+
+This optional mirror uses Fluxer's native bot API. It is off by default. It
+copies the text of new public announcements Pakka has already posted to
+Discord. It does not expose a new command, accept model drafts, grant
+moderation rights or relay private messages. The existing approval rules
+still apply at the source.
+
+1. Create a dedicated Pakka bot on your Fluxer instance. Use a guild text or
+   announcement channel for Updates. Give ordinary members View Channel
+   and Read Message History. Explicitly deny Send Messages to `@everyone`
+   on the channel. Allow only Pakka to send there. Check member and role
+   overrides and test with an ordinary member. Pakka checks the channel
+   type and the explicit denial before each send. It cannot verify every
+   effective role permission.
+2. On the single publisher host, enable the OpenVerse publisher, durable
+   state and Discord bot. Set `PAKKA_DISCORD_ANNOUNCE_CHANNEL` to a public
+   announcement channel and include `announcement` in
+   `PAKKA_PUBLISH_CATEGORIES`. The archive directory is optional.
+3. Set `PAKKA_FLUXER_ORIGIN` to the trusted HTTPS instance origin with
+   no path, `PAKKA_FLUXER_UPDATES_CHANNEL` to the numeric channel ID
+   and `PAKKA_FLUXER_BOT_TOKEN` to the bot secret. Use a secret store.
+   Never supply a person's session token. Restart Pakka.
+4. The first successful source poll for each source and destination pair
+   records a baseline silently. Check the next authorized announcement
+   against `fluxer.updates` audit entries and the read-only member view.
+   To stop immediately use the publisher kill switch. To disable only
+   Fluxer remove all three Fluxer settings and restart.
+
+Every minute Pakka checks the latest 100 source messages. It sends eligible
+new text in order with mentions disabled. Attachments, historical edits
+and deletions are outside this mirror. It checkpoints confirmed responses in
+`pakka_docs`. Failed deliveries retry on the next poll with the same nonce.
+A long outage can lose posts beyond the 100-message window. A lost
+acknowledgment can lead to a duplicate after Fluxer's nonce cache expires.

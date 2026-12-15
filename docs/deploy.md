@@ -114,6 +114,7 @@ For [player chat](chat.md), share `PAKKA_CHAT_KEY` with the website, set `PAKKA_
 | `PAKKA_MOD_MONITOR`, `PAKKA_DISCORD_MOD_REVIEW_CHANNEL`, `PAKKA_MOD_CHANNELS`, `PAKKA_MOD_COOLDOWN`, `PAKKA_MOD_MIN_SEVERITY`, `PAKKA_MOD_INGEST_KEY` | conversation moderation monitor and Discord moderator review/action queue |
 | `PAKKA_INVESTIGATE_STEPS` | investigation step limit |
 | `PAKKA_DISCORD_TOKEN` | enables the bot; channel/guild/role IDs per `.env.example` |
+| `PAKKA_FLUXER_ORIGIN`, `PAKKA_FLUXER_UPDATES_CHANNEL`, `PAKKA_FLUXER_BOT_TOKEN` | Optional [Fluxer Updates mirror](publisher.md#fluxer-updates). Set all three only on the publisher host after verifying channel permissions. |
 | `PAKKA_SPLATFEST_ENABLED`, `PAKKA_SPLATFEST_INTERVAL` | Splatfest watcher enable flag and poll interval (default `5m`) |
 | `PAKKA_SPLATFEST_S1_URL`, `PAKKA_SPLATFEST_S1_JUDD_URL`, `PAKKA_SPLATFEST_S1_JUDD_KEY`, `PAKKA_SPLATFEST_S1_PUBLISH_URL`, `PAKKA_SPLATFEST_S1_PUBLISH_KEY` | OpenSplat, Judd (`JUDD_HISTORY_KEY` Bearer), and Rotationator internal API endpoints for S1 |
 | `PAKKA_SPLATFEST_S2_URL`, `PAKKA_SPLATFEST_S2_PUBLISH_URL`, `PAKKA_SPLATFEST_S2_PUBLISH_KEY`, `PAKKA_SPLATFEST_S2_INTERNAL_KEY` | switch-nex `splatoon-2` read/participant endpoint and `bcatserve` S2 `Festival.byaml` publisher (`BCAT_S2_FEST_ADMIN_KEY`) |

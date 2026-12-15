@@ -385,3 +385,7 @@ The authenticated website bridge can request a private suggested reply or a manu
 ### Public Updates feed
 
 PAKKA_COMMUNITY_FEED_DIR enables a read-only mirror of Pakka’s own public Discord announcements for Community. See [the publisher guide](docs/publisher.md#community-updates).
+
+The optional [native Fluxer Updates mirror](docs/publisher.md#fluxer-updates)
+sends new public Pakka announcement text to a read-only channel through a
+dedicated bot. It starts with a silent baseline and is disabled by default.
