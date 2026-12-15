@@ -75,7 +75,7 @@ func (d *fluxDesk) inventory(ctx context.Context) (map[string]forumItem, error) 
 		if t.Closed {
 			status = "Closed"
 		}
-		items[id] = forumItem{"Bug " + id, "Review the private conversation in <#" + id + ">.", status, "Fluxer", ""}
+		items[id] = forumItem{"Bug " + id, "Review the private conversation in <#" + id + ">.", status, "Fluxer", t.Answers[4] + "-" + t.Followup}
 	}
 	if d.support == nil {
 		return nil, errSupportQueue
@@ -234,7 +234,7 @@ func (d *fluxDesk) forumPoll(ctx context.Context, active []fluxThread) error {
 			d.state.Posts[key] = &deskPost{ID: th.ID, Cursor: th.Last, Status: item.status, Revision: item.revision}
 		} else {
 			patch := map[string]any{"applied_tags": applied}
-			if item.source == "OpenPak" && item.status != "Closed" {
+			if item.status != "Closed" {
 				// Only update our own starter in the same restricted forum.
 				th, ok := current[post.ID]
 				if !ok {

@@ -3,6 +3,7 @@ package discord
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -95,6 +96,9 @@ func describeSupport(result tickets.TicketResult, category string) (string, stri
 	return title, strings.Join(lines, "\n\n")
 }
 func (d *fluxDesk) fillCard(ctx context.Context, key string, item *forumItem) error {
+	if item.source == "Fluxer" && item.status != "Closed" {
+		return d.intakeCard(ctx, key, item)
+	}
 	if item.source != "OpenPak" || item.status == "Closed" {
 		return nil
 	}
@@ -113,3 +117,57 @@ func (d *fluxDesk) fillCard(ctx context.Context, key string, item *forumItem) er
 }
 
 const forumHelp = "\n\n`!claim` · `!reply message` · `!forward reviewed summary` · `!close`"
+
+// Keep message references in the desk state. Only copy excerpts of answers
+// from the verified reporter into the restricted admin forum.
+func (d *fluxDesk) intakeCard(ctx context.Context, id string, item *forumItem) error {
+	t := d.state.Tickets[id]
+	if t == nil || !snowID(id) || !snowID(t.Reporter) || t.Answers[4] == "" {
+		return nil
+	}
+	var th fluxThread
+	if err := d.call(ctx, "GET", "/channels/"+id, nil, &th); err != nil {
+		if errors.Is(err, errDeskMissing) {
+			return nil
+		}
+		return err
+	}
+	if th.ID != id || !d.valid(th) || (th.Owner != t.Reporter && th.Owner != d.botID) {
+		return errSupportQueue
+	}
+	var fields [6]string
+	for i, mid := range append(t.Answers[:], t.Followup) {
+		if !snowID(mid) {
+			continue
+		}
+		var m fluxMessage
+		err := d.call(ctx, "GET", "/channels/"+id+"/messages/"+mid, nil, &m)
+		if errors.Is(err, errDeskMissing) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !human(m) || m.ID != mid || m.Author.ID != t.Reporter {
+			continue
+		}
+		fields[i] = cardText(m.Content, []int{48, 90, 120, 120, 420, 240}[i])
+	}
+	if game := cardText(fields[1], 32); game != "" {
+		item.title += " · " + game
+	}
+	var lines []string
+	if fields[4] != "" {
+		lines = append(lines, fields[4])
+	}
+	for i, label := range []string{"Console", "Game", "Setup", "Firmware & patcher"} {
+		if fields[i] != "" {
+			lines = append(lines, "**"+label+"** · "+fields[i])
+		}
+	}
+	if fields[5] != "" {
+		lines = append(lines, "**Latest player reply** · "+fields[5])
+	}
+	item.detail = strings.Join(append(lines, item.detail), "\n")
+	return nil
+}

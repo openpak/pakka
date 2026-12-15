@@ -124,3 +124,43 @@ func TestFluxerTicketCard(t *testing.T) {
 		}
 	}
 }
+
+func TestFluxerIntakeCardBoundToReporter(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimPrefix(r.URL.Path, "/api/v1/channels/100")
+		if path == "" {
+			fmt.Fprint(w, `{"id":"100","type":12,"parent_id":"40","guild_id":"30","owner_id":"88"}`)
+			return
+		}
+		id := strings.TrimPrefix(path, "/messages/")
+		if id == "13" {
+			http.NotFound(w, r)
+			return
+		}
+		author := "20"
+		if id == "12" {
+			author = "21"
+		}
+		fmt.Fprintf(w, `{"id":"%s","author":{"id":"%s"},"content":"%s"}`, id, author, map[string]string{"10": "Switch", "11": "Race", "12": "private note", "14": "Disconnect @everyone https://example.org", "15": "Still broken"}[id])
+	}))
+	defer srv.Close()
+	d := fluxDesk{origin: srv.URL, token: "synthetic", guild: "30", parent: "40", botID: "88", http: srv.Client()}
+	d.state.Tickets = map[string]*intake{"100": {Reporter: "20", Answers: [5]string{"10", "11", "12", "13", "14"}, Followup: "15"}}
+	item := forumItem{title: "Bug 100", detail: "<#100>", source: "Fluxer"}
+	if err := d.fillCard(context.Background(), "100", &item); err != nil {
+		t.Fatal(err)
+	}
+	if item.title != "Bug 100 · Race" || !strings.HasPrefix(item.detail, "Disconnect") {
+		t.Fatal(item)
+	}
+	for _, part := range []string{"Switch", "Race", "Still broken", "<#100>"} {
+		if !strings.Contains(item.detail, part) {
+			t.Fatal(item)
+		}
+	}
+	for _, part := range []string{"private note", "@everyone", "example.org"} {
+		if strings.Contains(item.detail, part) {
+			t.Fatal(item)
+		}
+	}
+}

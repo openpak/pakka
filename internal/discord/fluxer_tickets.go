@@ -52,6 +52,8 @@ type intake struct {
 	Prompts           map[string]bool
 	Cursor            string
 	Step              int
+	Answers           [5]string
+	Followup          string
 	Assigned          string
 	Forwarded         string
 	Closed            bool
@@ -218,6 +220,16 @@ func (d *fluxDesk) guide(ctx context.Context, th fluxThread) error {
 					return err
 				}
 				next = len(questions)
+			}
+			switch {
+			case next == 0:
+				t.Answers = [5]string{}
+				t.Followup = ""
+			case t.Step < len(t.Answers):
+				t.Answers[t.Step] = m.ID
+			default:
+				t.Followup = m.ID
+				d.nextSync = time.Time{}
 			}
 			t.Step = next
 		}
