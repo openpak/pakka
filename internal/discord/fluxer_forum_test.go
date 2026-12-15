@@ -164,3 +164,25 @@ func TestFluxerIntakeCardBoundToReporter(t *testing.T) {
 		}
 	}
 }
+
+func TestFluxerRecoverAnswers(t *testing.T) {
+	var history []fluxMessage
+	for i, q := range questions {
+		prompt := fluxMessage{Content: q}
+		prompt.Author.ID = "88"
+		prompt.Author.Bot = true
+		answer := fluxMessage{ID: fmt.Sprint(i + 10), Content: "answer"}
+		answer.Author.ID = "20"
+		history = append(history, prompt, answer)
+	}
+	done := history[0]
+	done.Content = "Thanks. Your ticket is with staff. You can add details in this thread."
+	history = append(history, done)
+	if refs, ok := recoverAnswers(history, "88", "20"); !ok || refs[4] != "14" {
+		t.Fatal(refs)
+	}
+	history[3].Author.ID = "21"
+	if _, ok := recoverAnswers(history, "88", "20"); ok {
+		t.Fatal("mixed reporters")
+	}
+}

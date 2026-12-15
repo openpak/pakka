@@ -171,3 +171,32 @@ func (d *fluxDesk) intakeCard(ctx context.Context, id string, item *forumItem) e
 	item.detail = strings.Join(append(lines, item.detail), "\n")
 	return nil
 }
+
+// Older intakes lack message references. Only recover a complete sequence
+// bracketed by Pakka's original prompts and completion acknowledgement.
+func recoverAnswers(history []fluxMessage, bot, reporter string) ([5]string, bool) {
+	var refs [5]string
+	step := 0
+	for _, m := range history {
+		if m.Author.ID == bot && m.Author.Bot && m.Webhook == "" {
+			if m.Content == questions[0] {
+				refs = [5]string{}
+				step = 1
+				continue
+			}
+			if step == 0 || refs[step-1] == "" {
+				continue
+			}
+			if step == len(refs) {
+				if m.Content == "Thanks. Your ticket is with staff. You can add details in this thread." {
+					return refs, true
+				}
+			} else if m.Content == questions[step] {
+				step++
+			}
+		} else if step > 0 && human(m) && m.Author.ID == reporter {
+			refs[step-1] = m.ID
+		}
+	}
+	return [5]string{}, false
+}

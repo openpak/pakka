@@ -226,7 +226,7 @@ returns up to 50 records per state. The restricted forum shows a sanitized subje
 report and recent reply excerpts, dates, category and status. Notes and attachment
 files stay out. For completed Fluxer reports, Pakka reads the reporter’s answers
 by message ID and shows the issue, console, game, setup, firmware and most recent
-private thread follow-up. Missing answers are skipped. Provision only Admins and Pakka with explicit view access. The bot
+private thread follow-up. Older intakes require the full prompt and answer sequence for backfill. Missing answers are skipped. Provision only Admins and Pakka with explicit view access. The bot
 refuses to update if another override grants visibility. In a post, omit the ID from the
 commands above. Use `!show` for current metadata. In ticket-commands,
 prefix website ticket numbers with #, for example `!show #12`.

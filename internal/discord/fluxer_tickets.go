@@ -175,6 +175,19 @@ func (d *fluxDesk) guide(ctx context.Context, th fluxThread) error {
 		d.state.Tickets[id] = t
 		return d.save()
 	}
+	if !t.Closed && t.Step == len(questions) && t.Answers[4] == "" && t.Reporter != "" {
+		history, err := d.messages(ctx, id, "")
+		if err != nil {
+			return err
+		}
+		if answers, ok := recoverAnswers(history, d.botID, t.Reporter); ok {
+			t.Answers = answers
+			d.nextSync = time.Time{}
+			if err := d.save(); err != nil {
+				return err
+			}
+		}
+	}
 	if t.Closed || th.Last == "" || !newer(th.Last, t.Cursor) {
 		return nil
 	}
