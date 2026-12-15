@@ -27,11 +27,11 @@ type fluxThread struct {
 	Recipients  []struct{ ID string }
 	ID          string
 	Type        int
-	Guild       string                      `json:"guild_id"`
-	Parent      string                      `json:"parent_id"`
-	Owner       string                      `json:"owner_id"`
-	Last        string                      `json:"last_message_id"`
-	Permissions []struct{ ID, Deny string } `json:"permission_overwrites"`
+	Guild       string                             `json:"guild_id"`
+	Parent      string                             `json:"parent_id"`
+	Owner       string                             `json:"owner_id"`
+	Last        string                             `json:"last_message_id"`
+	Permissions []struct{ ID, Allow, Deny string } `json:"permission_overwrites"`
 }
 type fluxMessage struct {
 	Reference *struct {

@@ -222,8 +222,10 @@ and notifications supplement the ten-second poll.
 Use the tags Open, Waiting, Claimed, Forwarded, Closed, OpenPak and Fluxer.
 Keep this forum private. Pakka adds a post for each active support record
 and completed Fluxer intake, one per poll. The support service currently
-returns up to 50 records per state. It shares a number, status and category
-without copying existing ticket bodies. In a post, omit the ID from the
+returns up to 50 records per state. The restricted forum shows a sanitized subject,
+report and recent reply excerpts, dates, category and status. Notes and attachment
+files stay out. Provision only Admins and Pakka with explicit view access. The bot
+refuses to update if another override grants visibility. In a post, omit the ID from the
 commands above. Use `!show` for current metadata. In ticket-commands,
 prefix website ticket numbers with #, for example `!show #12`.
 The original support backend handles website and Discord tickets.

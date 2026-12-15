@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"pakka/internal/store"
+	"pakka/internal/tickets"
 )
 
 func TestFluxerForumBackfillAndDM(t *testing.T) {
@@ -21,7 +22,9 @@ func TestFluxerForumBackfillAndDM(t *testing.T) {
 	}
 	defer st.Close()
 	support := supportFixture(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("status") == "waiting" {
+		if r.URL.Path == "/internal/tickets/11" {
+			fmt.Fprint(w, `{"ticket":{"id":11,"category":"switch","status":"waiting","subject":"Hub error"},"messages":[{"ticket_id":11,"body":"Game fails to connect"},{"ticket_id":11,"body":"SECRET","internal":true}]}`)
+		} else if r.URL.Query().Get("status") == "waiting" {
 			fmt.Fprint(w, `{"tickets":[{"id":11,"category":"switch","status":"waiting","subject":"SECRET"}]}`)
 		} else {
 			fmt.Fprint(w, `{"tickets":[]}`)
@@ -50,7 +53,7 @@ func TestFluxerForumBackfillAndDM(t *testing.T) {
 				Tags    []string `json:"applied_tags"`
 			}
 			json.NewDecoder(r.Body).Decode(&payload)
-			if strings.Contains(payload.Name+payload.Message.Content, "SECRET") || !strings.Contains(payload.Name, "#11") || strings.Join(payload.Tags, ",") != "5,6" {
+			if strings.Contains(payload.Name+payload.Message.Content, "SECRET") || !strings.Contains(payload.Name, "#11 · Hub error") || !strings.HasPrefix(payload.Message.Content, "Game fails to connect") || strings.Join(payload.Tags, ",") != "5,6" {
 				t.Error("wrong backfill")
 			}
 			fmt.Fprint(w, `{"id":"77","type":11,"guild_id":"30","parent_id":"90","owner_id":"88","last_message_id":"77"}`)
@@ -97,5 +100,27 @@ func TestFluxerForumBackfillAndDM(t *testing.T) {
 	must(d.directReplies(ctx, "100", rec, "99"))
 	if len(responses) != 1 || responses[0] != "**Player reply**\n> shared answer" {
 		t.Fatal("DM isolation failure")
+	}
+}
+
+func TestFluxerTicketCard(t *testing.T) {
+	var r tickets.TicketResult
+	r.Ticket = tickets.Ticket{ID: 9, Subject: "Unable to connect · player@example.org", AccountID: "SECRET"}
+	r.Messages = []*tickets.Message{
+		{TicketID: 9, Body: "Hub fails @everyone SW-1234-5678-9012 10.1.1.2", AttachmentName: "SECRET"},
+		{TicketID: 9, Body: "Retry worked password=SECRET"},
+		{TicketID: 9, Body: "Fixed https://secret.example.org/?token=SECRET", Staff: true},
+		{TicketID: 9, Body: "SECRET", Internal: true},
+		{TicketID: 5, Body: "SECRET"}}
+	title, card := describeSupport(r, "switch")
+	for _, v := range []string{"SECRET", "@everyone", "10.1.1.2", "player@example.org", "1234-5678", "https://"} {
+		if strings.Contains(title+card, v) {
+			t.Fatal("sensitive content exposed")
+		}
+	}
+	for _, v := range []string{"#9 · Unable to connect", "Hub fails", "Attachment on file", "Retry worked", "Latest reply · Pakka", "Fixed", "3 messages"} {
+		if !strings.Contains(title+card, v) {
+			t.Errorf("missing %q", v)
+		}
 	}
 }

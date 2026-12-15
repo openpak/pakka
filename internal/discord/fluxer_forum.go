@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-type deskPost struct{ ID, Cursor, Status string }
-type forumItem struct{ title, detail, status, source string }
+type deskPost struct{ ID, Cursor, Status, Revision string }
+type forumItem struct{ title, detail, status, source, revision string }
 
 func (d *fluxDesk) supportCommand(ctx context.Context, args []string, m fluxMessage, ack func(string) error) error {
 	if d.support == nil {
@@ -75,7 +75,7 @@ func (d *fluxDesk) inventory(ctx context.Context) (map[string]forumItem, error) 
 		if t.Closed {
 			status = "Closed"
 		}
-		items[id] = forumItem{"Bug " + id, "Review the private conversation in <#" + id + ">.", status, "Fluxer"}
+		items[id] = forumItem{"Bug " + id, "Review the private conversation in <#" + id + ">.", status, "Fluxer", ""}
 	}
 	if d.support == nil {
 		return nil, errSupportQueue
@@ -102,7 +102,7 @@ func (d *fluxDesk) inventory(ctx context.Context) (map[string]forumItem, error) 
 			}
 			label := supportSummary(row)
 			category := label[strings.LastIndex(label, " · ")+len(" · "):]
-			items[key] = forumItem{"Ticket " + key + " · " + category, "OpenPak support " + key + " · " + category, status, "OpenPak"}
+			items[key] = forumItem{"Ticket " + key + " · " + category, "OpenPak support " + key + " · " + category, status, "OpenPak", fmt.Sprintf("v1-%d-%d", row.UpdatedAt.UnixNano(), row.Messages)}
 		}
 	}
 	return items, nil
@@ -118,6 +118,10 @@ func (d *fluxDesk) forumPoll(ctx context.Context, active []fluxThread) error {
 	}
 	restricted := false
 	for _, o := range parent.Permissions {
+		allow, _ := strconv.ParseUint(o.Allow, 10, 64)
+		if allow&1024 != 0 && o.ID != d.admin && o.ID != d.botID {
+			return errors.New("ticket forum audience widened")
+		}
 		if o.ID == d.guild {
 			deny, _ := strconv.ParseUint(o.Deny, 10, 64)
 			restricted = deny&1024 != 0
@@ -196,13 +200,16 @@ func (d *fluxDesk) forumPoll(ctx context.Context, active []fluxThread) error {
 	for _, key := range ids {
 		item := items[key]
 		post := d.state.Posts[key]
-		if post != nil && post.Status == item.status {
+		if post != nil && post.Status == item.status && post.Revision == item.revision {
 			continue
 		}
 		if !snowID(tags[item.status]) || !snowID(tags[item.source]) {
 			return errors.New("ticket forum tags missing")
 		}
 		applied := []string{tags[item.status], tags[item.source]}
+		if err := d.fillCard(ctx, key, &item); err != nil {
+			return err
+		}
 		if post == nil {
 			if item.status == "Closed" {
 				continue
@@ -215,7 +222,7 @@ func (d *fluxDesk) forumPoll(ctx context.Context, active []fluxThread) error {
 				}
 			}
 			if th.ID == "" {
-				detail := item.detail + "\n\n**Admin actions**\n`!claim` · `!reply message` · `!forward reviewed summary` · `!close`\nOnly explicit commands contact the player or T3. Keep sensitive data out of replies."
+				detail := item.detail + forumHelp
 				payload := map[string]any{"name": item.title, "applied_tags": applied, "message": map[string]any{"content": detail, "allowed_mentions": map[string]any{"parse": []string{}}}}
 				if err := d.call(ctx, "POST", "/channels/"+d.forum+"/threads", payload, &th); err != nil {
 					return err
@@ -224,9 +231,23 @@ func (d *fluxDesk) forumPoll(ctx context.Context, active []fluxThread) error {
 			if th.Guild != d.guild || th.Parent != d.forum || th.Owner != d.botID || th.Type != 11 || !snowID(th.ID) {
 				return errors.New("forum receipt mismatch")
 			}
-			d.state.Posts[key] = &deskPost{ID: th.ID, Cursor: th.Last, Status: item.status}
+			d.state.Posts[key] = &deskPost{ID: th.ID, Cursor: th.Last, Status: item.status, Revision: item.revision}
 		} else {
 			patch := map[string]any{"applied_tags": applied}
+			if item.source == "OpenPak" && item.status != "Closed" {
+				// Only update our own starter in the same restricted forum.
+				th, ok := current[post.ID]
+				if !ok {
+					continue
+				}
+				if th.Name != item.title {
+					patch["name"] = item.title
+				}
+				body := map[string]any{"content": item.detail + forumHelp, "allowed_mentions": map[string]any{"parse": []string{}}}
+				if err := d.call(ctx, "PATCH", "/channels/"+post.ID+"/messages/"+post.ID, body, nil); err != nil {
+					return err
+				}
+			}
 			if item.status == "Closed" {
 				patch["archived"] = true
 				patch["locked"] = true
@@ -235,6 +256,7 @@ func (d *fluxDesk) forumPoll(ctx context.Context, active []fluxThread) error {
 				return err
 			}
 			post.Status = item.status
+			post.Revision = item.revision
 		}
 		// Spread backfill across polls to respect channel creation rate limits.
 		return d.save()
