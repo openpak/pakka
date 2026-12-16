@@ -42,11 +42,13 @@ Multi-model tiers are supported through configuration:
 - Replies use a system prompt, up to 20 recent messages and filtered tool
   summaries such as console names, friend counts and service status.
 - When moderation is enabled, screening and optional confirmation use filtered
-  message text and temporary speaker labels. Pakka keeps account, author and
-  room metadata and website grants out of these prompts.
+  message text, attachment filenames, and temporary speaker labels across any
+  language. Pakka keeps account, author and room metadata and website grants out
+  of these prompts.
 - Staff may receive flagged excerpts and identifiers for review. Player chat
   flags require human review. The separate [Discord warning policy](deploy.md#discord-warning-policy)
-  can act on eligible Discord messages.
+  can act on eligible Discord messages (including edits), delete confirmed
+  piracy and high-severity posts, and issue warnings, timeouts, or piracy bans.
 
 ## What OpenPak stores
 
@@ -71,10 +73,13 @@ Google, which follows Google's own terms and retention policies.
 
 POST /v1/moderation/community requires an explicit PAKKA_MOD_INGEST_KEY in
 X-Internal-Key and a working moderation monitor. Only the private chat
-service should call it. Supply a room ID, message ID, author ID and content.
-Community posts, including restricted channel posts, are evaluated using
-the configured moderation models. This endpoint returns only clear, review,
-urgent or warning_review, with an optional category. It creates no Discord
-review message, assistant conversation or warning. The chat service owns the
-report and staff access. Screening failures remain retryable. An uncertain
-second assessment sends the first flag to human review.
+service should call it. Supply a room ID, message ID, author ID and content (or
+attachment filenames), plus optional recent channel context. Community posts,
+including restricted channel posts, are evaluated across any language with
+OpenPak domain context using the configured moderation models. This endpoint
+returns only clear, review, urgent or warning_review, with an optional
+category and confirmed remove/ban flags. It creates no Discord review message,
+assistant conversation or warning. The chat service owns the report, removal,
+restriction and staff access. Screening failures remain retryable. An
+uncertain second assessment sends the first flag to human review without
+automatic removal or restriction.

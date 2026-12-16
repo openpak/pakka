@@ -17,8 +17,8 @@ Listens on `PAKKA_ADDR` (default `127.0.0.1:24800`).
   cited failure. Health requires all checks run to have passed. Unsupported
   findings return `insufficient-evidence`.
   Live mode needs `agy` CLI enabled (`PAKKA_AGY_ENABLED=true`); steps are bounded by `PAKKA_INVESTIGATE_STEPS`.
-- `POST /v1/moderation/messages` - external chat message intake (`{source, room_id, author_id, content, ...}`)
-  for async conversation moderation screening. The source name `discord` is reserved for gateway events and returns HTTP 400 on this endpoint. Reachable only over localhost / private network (and gated by `PAKKA_MOD_INGEST_KEY` when set).
+- `POST /v1/moderation/messages` - external chat message intake (`{source, room_id, author_id, content, attachments, ...}`)
+  for async conversation moderation screening (requiring `content` or `attachments`). The source name `discord` is reserved for gateway events and returns HTTP 400 on this endpoint. Reachable only over localhost / private network (and gated by `PAKKA_MOD_INGEST_KEY` when set).
 - `POST /v1/log-events` - journal shipper ingest (`journalctl -o json` lines).
   Reachable only over localhost and the private ZeroTier network; never expose it publicly.
 - `GET /v1/splatfest/status`, `POST /v1/splatfest/dry-run`, `POST /v1/splatfest/propose`, `POST /v1/splatfest/reward/preview`, `POST /v1/splatfest/reward/propose`, `POST /v1/splatfest/poll`, `DELETE /v1/splatfest/s3/{id}` - Splatfest status, dry-run validation, schedule/reward draft proposals, manual poll, and S3 cancellation (`X-Admin-Key` required; `404` when unset).

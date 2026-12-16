@@ -42,7 +42,7 @@ func (s *Server) createModerationMessage(w http.ResponseWriter, r *http.Request)
 	msg.RoomID = strings.TrimSpace(msg.RoomID)
 	msg.AuthorID = strings.TrimSpace(msg.AuthorID)
 	msg.Content = strings.TrimSpace(msg.Content)
-	if msg.Source == "" || msg.RoomID == "" || msg.AuthorID == "" || msg.Content == "" {
+	if msg.Source == "" || msg.RoomID == "" || msg.AuthorID == "" || (msg.Content == "" && len(msg.Attachments) == 0) {
 		writeError(w, http.StatusBadRequest, "source, room_id, author_id, and content are required")
 		return
 	}
@@ -56,13 +56,20 @@ func (s *Server) assessCommunity(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 401, "unauthorized")
 		return
 	}
-	var msg moderation.Message
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&msg) != nil ||
-		msg.RoomID == "" || msg.MessageID == "" || msg.AuthorID == "" || strings.TrimSpace(msg.Content) == "" {
+	var req struct {
+		moderation.Message
+		Recent []moderation.Message `json:"recent,omitempty"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&req) != nil {
 		writeError(w, 400, "invalid message")
 		return
 	}
-	result, err := s.moderation.AssessCommunity(r.Context(), msg)
+	req.Message.Content = strings.TrimSpace(req.Message.Content)
+	if req.RoomID == "" || req.MessageID == "" || req.AuthorID == "" || (req.Content == "" && len(req.Attachments) == 0) {
+		writeError(w, 400, "invalid message")
+		return
+	}
+	result, err := s.moderation.AssessCommunityWithContext(r.Context(), req.Message, req.Recent)
 	if err != nil {
 		writeError(w, 503, "assessment unavailable")
 		return

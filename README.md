@@ -162,18 +162,24 @@ publicly.
 
 Chat moderation monitor: with `agy` enabled and `PAKKA_DISCORD_MOD_REVIEW_CHANNEL`
 (defaults to `PAKKA_DISCORD_MODLOG_CHANNEL`) set, Pakka monitors conversations
-across Discord (all non-staff channels, or `PAKKA_MOD_CHANNELS`), website/app
-player chat, and external chat services posting to `POST /v1/moderation/messages`
-(authenticated with `PAKKA_MOD_INGEST_KEY` when set). A lightweight monitor model
+(including message edits and attachment filenames, in any language, with
+OpenPak/Switch Patcher/homebrew domain context) across Discord (all non-staff
+channels, or `PAKKA_MOD_CHANNELS`), website/app player chat, and external chat
+services posting to `POST /v1/moderation/messages` (authenticated with
+`PAKKA_MOD_INGEST_KEY` when set). A lightweight monitor model
 (`PAKKA_AGY_MONITOR_MODEL`) screens messages in conversation context; when a
 stronger decision model (`PAKKA_AGY_DECISION_MODEL`) is configured, it runs a
-second-pass check to drop false positives and recommend an action. By default staff review each flag. With the optional
-[Discord warning policy](docs/deploy.md#discord-warning-policy) enabled, a confirmed minor
-warning sends a private notice. Three warnings in 14 days trigger a one-hour
-timeout. The third such timeout in 30 days becomes 24 hours. A third day-long
-timeout in 90 days goes to staff for removal review. Only staff can kick.
-A permanent ban through Pakka requires two distinct moderators.
-External chat remains review-only.
+second-pass check to drop false positives and recommend an action. By default
+staff review each flag. With the optional
+[Discord warning policy](docs/deploy.md#discord-warning-policy) enabled,
+confirmed piracy and high-severity posts are deleted automatically; a first
+confirmed piracy request issues a private warning (counting on the strike ladder),
+and confirmed piracy distribution or repeat piracy within 90 days triggers an
+automatic Discord ban (reversible by a human moderator). Confirmed minor warnings
+send a private notice; three warnings in 14 days trigger a one-hour timeout, the
+third such timeout in 30 days becomes 24 hours, and a third day-long timeout in
+90 days goes to staff for removal review. Only staff can kick; non-piracy
+permanent bans require two distinct moderators. External chat remains review-only.
 
 Account gate: free-text answers on Discord need a linked, adult, notice-accepting
 OpenPak account (`PAKKA_DISCORD_GATE_KEY` = the website internal key,
