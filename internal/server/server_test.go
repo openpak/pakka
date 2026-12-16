@@ -436,6 +436,15 @@ func TestModerationMessageIngest(t *testing.T) {
 	if res.Code != http.StatusBadRequest {
 		t.Fatal("reserved Discord source accepted")
 	}
+	// Attachment-only external message returns 202 and queues.
+	req = httptest.NewRequest(http.MethodPost, "/v1/moderation/messages",
+		strings.NewReader(`{"source":"openpak-chat","room_id":"r1","author_id":"u1","attachments":["game.nsp"]}`))
+	req.Header.Set("X-Internal-Key", "secret-mod-key")
+	res = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusAccepted || !strings.Contains(res.Body.String(), `"queued":true`) {
+		t.Fatalf("attachment-only code = %d, body = %s", res.Code, res.Body.String())
+	}
 	// Missing required fields returns 400.
 	req = httptest.NewRequest(http.MethodPost, "/v1/moderation/messages", strings.NewReader(`{"source":"openpak-chat"}`))
 	req.Header.Set("X-Internal-Key", "secret-mod-key")

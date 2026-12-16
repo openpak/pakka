@@ -42,7 +42,7 @@ func (s *Server) createModerationMessage(w http.ResponseWriter, r *http.Request)
 	msg.RoomID = strings.TrimSpace(msg.RoomID)
 	msg.AuthorID = strings.TrimSpace(msg.AuthorID)
 	msg.Content = strings.TrimSpace(msg.Content)
-	if msg.Source == "" || msg.RoomID == "" || msg.AuthorID == "" || msg.Content == "" {
+	if msg.Source == "" || msg.RoomID == "" || msg.AuthorID == "" || (msg.Content == "" && len(msg.Attachments) == 0) {
 		writeError(w, http.StatusBadRequest, "source, room_id, author_id, and content are required")
 		return
 	}

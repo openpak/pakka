@@ -136,6 +136,7 @@ func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investi
 		return m.Roles, nil
 	}
 	s.AddHandler(b.onMessage)
+	s.AddHandler(b.onMessageUpdate)
 	s.AddHandler(b.onInteraction)
 	log.Info("support routing", "state", b.router.Describe())
 	if b.router != nil {
@@ -225,15 +226,82 @@ func (b *Bot) Stop() error {
 	return b.session.Close()
 }
 
-func (b *Bot) onMessage(s *discordgo.Session, m *discordgo.MessageCreate) {
-	var atts []AttachmentInfo
-	for _, a := range m.Attachments {
-		atts = append(atts, AttachmentInfo{
+func discordAttachments(atts []*discordgo.MessageAttachment) []AttachmentInfo {
+	var out []AttachmentInfo
+	for _, a := range atts {
+		if a == nil {
+			continue
+		}
+		out = append(out, AttachmentInfo{
 			Filename:    a.Filename,
 			URL:         a.URL,
 			ContentType: a.ContentType,
 			Size:        a.Size,
 		})
+	}
+	return out
+}
+
+func attachmentNames(atts []AttachmentInfo) []string {
+	var names []string
+	for _, a := range atts {
+		if name := strings.TrimSpace(a.Filename); name != "" {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func (b *Bot) isStaffMember(guildID, authorID string) bool {
+	if guildID == "" || authorID == "" {
+		return false
+	}
+	if b.isOwner(guildID, authorID) {
+		return true
+	}
+	if len(b.modRoles) == 0 || b.session == nil {
+		return false
+	}
+	m, err := b.session.GuildMember(guildID, authorID)
+	if err != nil || m == nil {
+		return false
+	}
+	return hasAnyRole(b.modRoles, m.Roles)
+}
+
+func (b *Bot) submitModeration(in Incoming) {
+	if in.AuthorBot || (b.ownID != "" && in.AuthorID == b.ownID) || in.GuildID == "" {
+		return
+	}
+	if len(b.guilds) > 0 && !b.guilds[in.GuildID] {
+		return
+	}
+	if !b.shouldMonitorChannel(in.ChannelID) {
+		return
+	}
+	content := strings.TrimSpace(in.Content)
+	attNames := attachmentNames(in.Attachments)
+	if content == "" && len(attNames) == 0 {
+		return
+	}
+	b.mod.Submit(moderation.Message{
+		Gateway:     !in.SentAt.IsZero(),
+		Timestamp:   in.SentAt,
+		Source:      "discord",
+		GuildID:     in.GuildID,
+		RoomID:      in.ChannelID,
+		MessageID:   in.MessageID,
+		AuthorID:    in.AuthorID,
+		AuthorName:  in.AuthorName,
+		AuthorStaff: hasAnyRole(b.modRoles, in.Roles),
+		Content:     content,
+		Attachments: attNames,
+	})
+}
+
+func (b *Bot) onMessage(s *discordgo.Session, m *discordgo.MessageCreate) {
+	if m == nil || m.Message == nil || m.Author == nil {
+		return
 	}
 	var replyMsgID, replyAuthorID string
 	if m.MessageReference != nil {
@@ -254,8 +322,37 @@ func (b *Bot) onMessage(s *discordgo.Session, m *discordgo.MessageCreate) {
 		ReplyToAuthorID:  replyAuthorID,
 		Roles:            memberRoles(m.Member),
 		Content:          m.Content,
-		Attachments:      atts,
+		Attachments:      discordAttachments(m.Attachments),
 	})
+}
+
+func (b *Bot) onMessageUpdate(_ *discordgo.Session, m *discordgo.MessageUpdate) {
+	if m == nil || m.Message == nil || m.Author == nil {
+		return
+	}
+	sentAt := m.Timestamp
+	if sentAt.IsZero() {
+		if ts, err := discordgo.SnowflakeTimestamp(m.ID); err == nil {
+			sentAt = ts.UTC()
+		}
+	}
+	b.HandleEdit(Incoming{
+		SentAt:      sentAt,
+		AuthorID:    m.Author.ID,
+		AuthorName:  m.Author.Username,
+		AuthorBot:   m.Author.Bot,
+		GuildID:     m.GuildID,
+		ChannelID:   m.ChannelID,
+		MessageID:   m.ID,
+		Roles:       memberRoles(m.Member),
+		Content:     m.Content,
+		Attachments: discordAttachments(m.Attachments),
+	})
+}
+
+// HandleEdit screens edited guild messages without re-running commands, FAQ, or triage.
+func (b *Bot) HandleEdit(in Incoming) {
+	b.submitModeration(in)
 }
 
 // memberRoles reads guild role IDs off the gateway event (nil-safe: DMs
@@ -288,18 +385,7 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 		return
 	}
 	content := strings.TrimSpace(in.Content)
-	if b.shouldMonitorChannel(in.ChannelID) && content != "" {
-		b.mod.Submit(moderation.Message{
-			Gateway: !in.SentAt.IsZero(), Timestamp: in.SentAt,
-			Source:     "discord",
-			GuildID:    in.GuildID,
-			RoomID:     in.ChannelID,
-			MessageID:  in.MessageID,
-			AuthorID:   in.AuthorID,
-			AuthorName: in.AuthorName,
-			Content:    content,
-		})
-	}
+	b.submitModeration(in)
 	if rest, roleID, ok := b.stripMention(content); ok {
 		// In watched #help / #bug-reports channels, let non-moderators who
 		// @Pakka-mention the bot go through Neon triage instead of being

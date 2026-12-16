@@ -1,9 +1,10 @@
 // Package moderation monitors chat conversations across Discord, Pakka player
-// chat, and external OpenPak chat services using a two-tier model pipeline:
-// a lightweight monitor model screens incoming messages in conversation
-// context, and an optional stronger decision model confirms flagged items and
-// recommends an action. An optional warning policy applies timeouts only.
-// every confirmed flag is queued as a review case for human moderators.
+// chat, and external OpenPak chat services using a two-tier multilingual model
+// pipeline: a lightweight monitor model screens incoming messages, edits, and
+// attachment filenames in conversation context, and an optional stronger
+// decision model confirms flagged items and recommends an action. An optional
+// warning policy applies timeouts, auto-deletes confirmed piracy and
+// high-severity posts, and enforces tiered piracy warnings and auto-bans.
 package moderation
 
 import "time"
@@ -62,6 +63,10 @@ type Message struct {
 	AuthorName string `json:"author_name,omitempty"`
 	// Content is the message text.
 	Content string `json:"content"`
+	// Attachments lists sanitized filenames attached to the message.
+	Attachments []string `json:"attachments,omitempty"`
+	// AuthorStaff marks Discord staff authors exempt from automated penalties.
+	AuthorStaff bool `json:"-"`
 	// Timestamp is when the message was sent (defaults to now).
 	Timestamp time.Time `json:"timestamp,omitempty"`
 }
@@ -73,12 +78,14 @@ type Assessment struct {
 	Category        string          `json:"category"`
 	Reason          string          `json:"reason"`
 	SuggestedAction SuggestedAction `json:"suggested_action"`
+	Language        string          `json:"language,omitempty"`
 }
 
 // Case is a flagged conversation event awaiting or resolved by human moderator review.
 type Case struct {
 	SentAt          time.Time       `json:"sent_at,omitempty"`
 	Strike          bool            `json:"strike,omitempty"`
+	Deleted         bool            `json:"deleted,omitempty"`
 	FirstApprover   string          `json:"first_approver,omitempty"`
 	PolicyNote      string          `json:"policy_note,omitempty"`
 	ID              string          `json:"id"`
@@ -92,6 +99,7 @@ type Case struct {
 	AuthorID        string          `json:"author_id"`
 	AuthorName      string          `json:"author_name,omitempty"`
 	Excerpt         string          `json:"excerpt"`
+	Language        string          `json:"language,omitempty"`
 	Severity        Severity        `json:"severity"`
 	Category        string          `json:"category"`
 	Reason          string          `json:"reason"`

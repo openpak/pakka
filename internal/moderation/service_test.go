@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 type fakeScreener struct {
@@ -126,5 +127,31 @@ func TestDeciderErrorFallsBackToScreener(t *testing.T) {
 	c := svc.Process(context.Background(), Message{Source: "player-chat", RoomID: "conv1", AuthorID: "acct1", Content: "free nitro click here"})
 	if c == nil || c.Confirmed || c.Category != "scam" {
 		t.Fatalf("expected fallback unconfirmed case, got %+v", c)
+	}
+}
+
+func TestAttachmentOnlyScreeningAndMultilingualClip(t *testing.T) {
+	scr := &fakeScreener{verdict: Assessment{
+		Flag: true, Severity: SeverityHigh, Category: "piracy",
+		Reason: "Commercial game NSP attachment.", SuggestedAction: SuggestBan, Language: "JA-jp",
+	}}
+	dec := &fakeDecider{verdict: scr.verdict}
+	svc := New(Options{Screener: scr, Decider: dec, Log: quiet()})
+
+	// Attachment-only message with empty text must still be screened.
+	c := svc.Process(context.Background(), Message{
+		Source: "discord", GuildID: "g1", RoomID: "r1", AuthorID: "u1",
+		Content: "", Attachments: []string{"Super_Mario_Game_0100.nsp"},
+	})
+	if c == nil || c.Category != "piracy" || c.Language != "ja" || !strings.Contains(c.Excerpt, "Super_Mario_Game_0100.nsp") {
+		t.Fatalf("attachment case = %+v", c)
+	}
+	if normalizeLanguage("zh_CN") != "zh" || normalizeLanguage("spanish") != "" {
+		t.Fatalf("unexpected language normalization")
+	}
+	multi := strings.Repeat("あ", 50)
+	clipped := clip(multi, 10)
+	if !utf8.ValidString(clipped) || len([]rune(clipped)) != 11 {
+		t.Fatalf("invalid UTF-8 clip: %q", clipped)
 	}
 }

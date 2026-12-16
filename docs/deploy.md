@@ -141,31 +141,48 @@ checkout, toolchain and keys.
 ## Discord warning policy
 
 Use one gateway with durable storage, a review channel, the monitor enabled
-at low severity, distinct monitor and decision profiles, and permission to
-moderate members. Verify the review channel is staff-only. With no
-`PAKKA_MOD_START` the service only queues cases. Set this variable to the
-announced RFC3339 instant and `PAKKA_MOD_GUILD` to the server ID. Map channel
-IDs in `PAKKA_MOD_LANGUAGES` as comma-separated `id=lang` entries
-(en, es, pt, fr, de, it, default en). Restart and check the effective time
-in the startup log. Remove the start and restart to pause automatic actions.
-Preserve the original start when resuming.
+at low severity, distinct monitor and decision profiles, and Discord bot
+permissions to **Manage Messages**, **Moderate Members**, and **Ban Members**
+(with the bot's highest role positioned above moderated member roles). Verify
+the review channel is staff-only. With no `PAKKA_MOD_START` the service only
+queues cases. Set this variable to the announced RFC3339 instant and
+`PAKKA_MOD_GUILD` to the server ID. Map channel IDs in `PAKKA_MOD_LANGUAGES`
+as comma-separated `id=lang` fallback entries (`en`, `es`, `pt`, `fr`, `de`,
+`it`, `ja`, `ko`, `zh`, `ru`, `pl`, `nl`, `tr`; default `en`) — when the model
+identifies the message language, Pakka prefers that language for the private DM.
+Restart and check the effective time in the startup log. Remove the start and
+restart to pause automatic actions. Preserve the original start when resuming.
 
-Only original gateway messages at or after the start qualify. Ordinary flagged
-messages within five minutes of one another across channels count as one
-incident. Screening continues for serious reports. DM failure leaves the
-case open without a strike. Check the recipient's DM settings and use
-`!pakka mod warn <case>` to retry. Check pending delivery against Discord
-before recovering an interrupted write. Never resend a delivered strike.
-If a timeout fails, staff must check the member and case before intervening.
-Only applied timeouts count. A third day-long timeout needs urgent staff
-review before expiry. The server releases timeouts automatically.
+Original gateway messages and message edits (`MessageUpdate` checked by
+original creation timestamp) at or after the start qualify; attachment
+filenames are screened alongside message text. Guild owners and configured
+moderator roles (`PAKKA_DISCORD_MOD_ROLES`) are never auto-deleted, warned, or
+banned. Confirmed `piracy` posts and confirmed `high`-severity posts across any
+category are deleted automatically. A first confirmed piracy request/mention
+deletes the message and delivers a private warning (counting on the strike
+ladder); confirmed piracy distribution/facilitation or repeat confirmed piracy
+within 90 days deletes the message, sends a best-effort private notice with the
+appeal link, and automatically bans the user from Discord (without waiting for
+5-minute burst grouping for distribution). Ordinary flagged messages within five
+minutes of one another across channels count as one incident. Screening
+continues for serious reports. DM failure on a warning leaves the case open
+without a strike; DM failure on an auto-ban does not prevent the ban. Check the
+recipient's DM settings and use `!pakka mod warn <case>` to retry warnings.
+Check pending delivery against Discord before recovering an interrupted write.
+Never resend a delivered strike. If a timeout or auto-ban fails, staff must
+check the member and case before intervening. Only applied timeouts count. A
+third day-long timeout needs urgent staff review before expiry. The server
+releases timeouts automatically.
 
-Use `!pakka mod reverse <case>` for a successful appeal. Have someone other
-than the original moderator review it. Reversal recalculates dependent
-timeouts and only changes a matching policy timeout. Check any later removal
-manually and send the outcome via the appeal route if DMs fail. For a ban,
-a second moderator must confirm the same case. Record reasons in the review
-channel. See the [player policy](https://docs.openpak.org/players/chat-rules/).
+Use `!pakka mod reverse <case>` (or the **Reverse warning** / **Unban / reverse**
+button) for a successful appeal. Have someone other than the original moderator
+review it (any human moderator may reverse an automatic Pakka warning or ban).
+Reversal recalculates dependent timeouts and only changes a matching policy
+timeout; reversing an automatic piracy ban unbans the user on Discord and clears
+that strike. Check any later removal manually and send the outcome via the
+appeal route if DMs fail. For non-piracy permanent bans, a second moderator must
+confirm the same case. Record reasons in the review channel. See the
+[player policy](https://docs.openpak.org/players/chat-rules/).
 
 ## Process termination
 

@@ -138,15 +138,135 @@ func TestShouldMonitorExcludesStaffChannels(t *testing.T) {
 }
 
 func TestWarningTranslations(t *testing.T) {
-	c := moderation.Case{ID: "mod-1234", Category: "spam", Reason: "unsafe @everyone", Excerpt: "unsafe"}
-	for _, lang := range []string{"en", "es", "pt", "fr", "de", "it"} {
-		for _, n := range []moderation.Notice{{Count: 2, Expires: time.Now()}, {Count: 3, Next: 24 * time.Hour, Review: true}, {Reversed: true}} {
-			text := warningText(lang, c, n)
-			if strings.Contains(text, "unsafe") || strings.Contains(text, "%!") || !strings.Contains(text, c.ID) || !strings.Contains(text, "openpak.org/help") || !strings.Contains(text, translations[lang].appeal) {
-				t.Fatal(lang, text)
+	langs := []string{"en", "es", "pt", "fr", "de", "it", "ja", "ko", "zh", "ru", "pl", "nl", "tr"}
+	cases := []moderation.Case{
+		{ID: "mod-1234", Category: "spam", Reason: "unsafe @everyone", Excerpt: "unsafe"},
+		{ID: "mod-5678", Category: "piracy", Reason: "unsafe @everyone", Excerpt: "unsafe"},
+	}
+	notices := []moderation.Notice{
+		{Count: 1, Expires: time.Now(), Deleted: true},
+		{Count: 2, Expires: time.Now()},
+		{Count: 3, Next: 24 * time.Hour, Review: true},
+		{Banned: true, Deleted: true},
+		{Banned: true, RepeatPiracy: true, Deleted: true},
+		{Reversed: true},
+		{Reversed: true, Banned: true},
+	}
+	for _, lang := range langs {
+		for _, c := range cases {
+			for _, n := range notices {
+				text := warningText(lang, c, n)
+				if strings.Contains(text, "unsafe") || strings.Contains(text, "%!") || !strings.Contains(text, c.ID) || !strings.Contains(text, "openpak.org/help") || !strings.Contains(text, translations[lang].appeal) {
+					t.Fatal(lang, text)
+				}
 			}
 		}
 	}
+}
+
+func TestModReviewFormattingAndUnbanButton(t *testing.T) {
+	autoBanned := moderation.Case{
+		ID:              "mod-ban1",
+		Status:          moderation.StatusBanned,
+		Source:          "discord",
+		GuildID:         "g1",
+		RoomID:          "c1",
+		AuthorID:        "u1",
+		Category:        "piracy",
+		Severity:        moderation.SeverityHigh,
+		Language:        "es",
+		Deleted:         true,
+		Strike:          true,
+		Confirmed:       true,
+		SuggestedAction: moderation.SuggestBan,
+		ResolvedBy:      "Pakka",
+		ResolutionNote:  "Piracy distribution auto-ban (message deleted)",
+	}
+	card := formatModReview(autoBanned)
+	if !strings.Contains(card, "Lang: `es`") || !strings.Contains(card, "Message: deleted automatically") {
+		t.Fatalf("missing metadata in review card: %s", card)
+	}
+	comps := modReviewComponents(autoBanned)
+	if len(comps) != 1 {
+		t.Fatalf("expected 1 component row, got %d", len(comps))
+	}
+	row := comps[0].(discordgo.ActionsRow)
+	btn := row.Components[0].(discordgo.Button)
+	if btn.Label != "Unban / reverse" || btn.CustomID != "pakka:mod:reverse:mod-ban1" {
+		t.Fatalf("unexpected reverse button: %+v", btn)
+	}
+
+	manualBanned := autoBanned
+	manualBanned.Strike = false
+	if got := modReviewComponents(manualBanned); len(got) != 0 {
+		t.Fatalf("manual ban should have no reverse button, got %+v", got)
+	}
+}
+
+func TestHandleEditScreensWithoutReRunningCommands(t *testing.T) {
+	b := testBot()
+	b.modRoles["modrole"] = true
+	gotCh := make(chan moderation.Message, 4)
+	svc := moderation.New(moderation.Options{
+		Screener: captureScreener{ch: gotCh, verdict: moderation.Assessment{}},
+		Log:      b.log,
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go svc.Run(ctx)
+	b.SetModeration(svc, "modrev", nil)
+
+	// Editing a message submits to moderation (preserving attachments and staff role) without running bot commands.
+	b.HandleEdit(Incoming{
+		SentAt:      time.Now().UTC(),
+		AuthorID:    "u1",
+		GuildID:     "g1",
+		ChannelID:   "c1",
+		MessageID:   "m1",
+		Content:     "!pakka help",
+		Roles:       []string{"modrole"},
+		Attachments: []AttachmentInfo{{Filename: "pack.nsp"}},
+	})
+	select {
+	case msg := <-gotCh:
+		if !msg.AuthorStaff || len(msg.Attachments) != 1 || msg.Attachments[0] != "pack.nsp" || msg.Content != "!pakka help" {
+			t.Fatalf("unexpected edited message: %+v", msg)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for edited message screening")
+	}
+
+	// Verify SnowflakeTimestamp fallback preserves pre-start timestamp on MessageUpdate.
+	preStartID := "1200000000000000000"
+	b.onMessageUpdate(nil, &discordgo.MessageUpdate{
+		Message: &discordgo.Message{
+			ID:        preStartID,
+			ChannelID: "c1",
+			GuildID:   "g1",
+			Author:    &discordgo.User{ID: "u2", Username: "player"},
+			Content:   "edited old message",
+		},
+	})
+	select {
+	case msg := <-gotCh:
+		wantTS, err := discordgo.SnowflakeTimestamp(preStartID)
+		if err != nil || !msg.Timestamp.Equal(wantTS.UTC()) || msg.AuthorStaff {
+			t.Fatalf("unexpected update timestamp: msg=%+v want=%v err=%v", msg, wantTS, err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for MessageUpdate screening")
+	}
+}
+
+type captureScreener struct {
+	ch      chan moderation.Message
+	verdict moderation.Assessment
+}
+
+func (s captureScreener) ModelName() string { return "fast" }
+func (s captureScreener) Screen(_ context.Context, msg moderation.Message, _ []moderation.Message) (moderation.Assessment, error) {
+	s.ch <- msg
+	return s.verdict, nil
 }
 
 func TestStaffCaseListIsGuildScoped(t *testing.T) {

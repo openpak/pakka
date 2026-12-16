@@ -141,6 +141,12 @@ func formatModReview(c moderation.Case) string {
 		confirmTag = "confirmed by decision model"
 	}
 	fmt.Fprintf(&sb, "Suggested: **%s** (%s)\n", c.SuggestedAction, confirmTag)
+	if c.Language != "" {
+		fmt.Fprintf(&sb, "Lang: `%s`\n", c.Language)
+	}
+	if c.Deleted {
+		sb.WriteString("Message: deleted automatically\n")
+	}
 	if c.Excerpt != "" {
 		quoted := strings.ReplaceAll(c.Excerpt, "\n", "\n> ")
 		fmt.Fprintf(&sb, "> %s\n", quoted)
@@ -174,7 +180,11 @@ func formatModReview(c moderation.Case) string {
 
 func modReviewComponents(c moderation.Case) []discordgo.MessageComponent {
 	if c.Strike && c.Status != moderation.StatusReversed {
-		reverse := discordgo.ActionsRow{Components: []discordgo.MessageComponent{discordgo.Button{Label: "Reverse warning", Style: discordgo.SecondaryButton, CustomID: "pakka:mod:reverse:" + c.ID}}}
+		label := "Reverse warning"
+		if c.Status == moderation.StatusBanned {
+			label = "Unban / reverse"
+		}
+		reverse := discordgo.ActionsRow{Components: []discordgo.MessageComponent{discordgo.Button{Label: label, Style: discordgo.SecondaryButton, CustomID: "pakka:mod:reverse:" + c.ID}}}
 		if c.Status != moderation.StatusOpen {
 			return []discordgo.MessageComponent{reverse}
 		}

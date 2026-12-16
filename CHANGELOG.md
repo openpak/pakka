@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.0 - 2026-12-16
+
+- Multilingual piracy moderation, context accuracy, and automated enforcement (`openpak/prds#567`):
+  - Add `"piracy"` category and optional ISO 639-1 `"language"` detection across `internal/moderation`, with explicit OpenPak/Switch Patcher/homebrew/self-dump domain context in both screener and decision prompts so legitimate Switch Patcher `.nsp` and homebrew troubleshooting is not false-flagged; drop decider-cleared `piracy` flags cleanly.
+  - Screen attachment filenames (including attachment-only messages) and Discord message edits (`MessageUpdate` with Snowflake original-timestamp fallback without re-running commands/FAQ/triage), sanitize attachment names, increase conversation context window to 12 messages, and make `clip` rune-safe for UTF-8.
+  - Auto-delete confirmed `piracy` and confirmed `high`-severity Discord messages when `PAKKA_MOD_START` is active, warn on first-time piracy requests/mentions, immediately auto-ban on confirmed piracy distribution/facilitation or repeat piracy within 90 days (best-effort DM before ban, reversible via human `Unban / reverse`), skip automated penalties for guild owners/moderator roles, and add 13-language curated DM wording (`en`, `es`, `pt`, `fr`, `de`, `it`, `ja`, `ko`, `zh`, `ru`, `pl`, `nl`, `tr`).
+
 ## 0.23.2 - 2026-12-14
 
 - Fall back to OpenVerse `"Announcements"` in `internal/liveevents` when a game's named community does not exist, and only advance `seen` phase state after a transition announcement publishes so failed posts retry on the next poll.

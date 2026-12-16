@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	defaultHistoryPerRoom = 8
+	defaultHistoryPerRoom = 12
 	defaultMaxCases       = 200
 	defaultCooldown       = 5 * time.Minute
 	defaultQueueSize      = 128
@@ -146,7 +146,7 @@ func (s *Service) Submit(msg Message) bool {
 		return false
 	}
 	msg.Content = strings.TrimSpace(msg.Content)
-	if len(msg.Content) < minMessageChars {
+	if len(msg.Content) < minMessageChars && len(msg.Attachments) == 0 {
 		return false
 	}
 	if msg.Timestamp.IsZero() {
@@ -169,7 +169,7 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 		return nil
 	}
 	msg.Content = strings.TrimSpace(msg.Content)
-	if len(msg.Content) < minMessageChars {
+	if len(msg.Content) < minMessageChars && len(msg.Attachments) == 0 {
 		return nil
 	}
 	if msg.Timestamp.IsZero() {
@@ -201,6 +201,7 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 		s.log.Warn("moderation screen failed", "source", msg.Source, "room", msg.RoomID, "err", err)
 		return nil
 	}
+	initial = normalizeAssessment(initial)
 	if !initial.Flag {
 		return nil
 	}
@@ -216,7 +217,8 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 			s.log.Warn("moderation decision model failed, falling back to screener flag",
 				"source", msg.Source, "room", msg.RoomID, "err", err)
 		} else {
-			if !verdict.Flag && (!live || initial.SuggestedAction != SuggestWarn) {
+			verdict = normalizeAssessment(verdict)
+			if !verdict.Flag && (!live || initial.SuggestedAction != SuggestWarn || initial.Category == "piracy") {
 				s.log.Info("moderation flag cleared by decision model",
 					"source", msg.Source, "room", msg.RoomID, "author", msg.AuthorID,
 					"screener_category", initial.Category)
@@ -234,7 +236,16 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 		return nil
 	}
 
-	excerpt := clip(msg.Content, 300)
+	rawExcerpt := msg.Content
+	if len(msg.Attachments) > 0 {
+		attLine := "[attachments: " + strings.Join(msg.Attachments, ", ") + "]"
+		if rawExcerpt != "" {
+			rawExcerpt += "\n" + attLine
+		} else {
+			rawExcerpt = attLine
+		}
+	}
+	excerpt := clip(rawExcerpt, 300)
 	if s.redact != nil {
 		excerpt = s.redact(excerpt)
 	}
@@ -250,6 +261,7 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 		AuthorID:        msg.AuthorID,
 		AuthorName:      msg.AuthorName,
 		Excerpt:         excerpt,
+		Language:        final.Language,
 		Severity:        final.Severity,
 		Category:        final.Category,
 		Reason:          final.Reason,
@@ -261,13 +273,14 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 
 	if live {
 		c.SentAt = msg.Timestamp
-		if s.policy.eligible(c) && autoWarn(c) {
-			s.decisions.Lock()
-			err := s.policy.warn(&c, "Pakka", s.policy.now())
-			s.decisions.Unlock()
-			if err != nil {
-				c.PolicyNote = "Review required. " + policyMessage(err)
+		if msg.AuthorStaff {
+			if shouldAutoDelete(c) || autoWarn(c) {
+				c.PolicyNote = "Staff author: automatic action skipped."
 			}
+		} else if s.policy.eligible(c) && (shouldAutoDelete(c) || autoWarn(c)) {
+			s.decisions.Lock()
+			s.policy.enforceAuto(&c, s.policy.now())
+			s.decisions.Unlock()
 		}
 	}
 	s.mu.Lock()

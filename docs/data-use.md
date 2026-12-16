@@ -42,11 +42,13 @@ Multi-model tiers are supported through configuration:
 - Replies use a system prompt, up to 20 recent messages and filtered tool
   summaries such as console names, friend counts and service status.
 - When moderation is enabled, screening and optional confirmation use filtered
-  message text and temporary speaker labels. Pakka keeps account, author and
-  room metadata and website grants out of these prompts.
+  message text, attachment filenames, and temporary speaker labels across any
+  language. Pakka keeps account, author and room metadata and website grants out
+  of these prompts.
 - Staff may receive flagged excerpts and identifiers for review. Player chat
   flags require human review. The separate [Discord warning policy](deploy.md#discord-warning-policy)
-  can act on eligible Discord messages.
+  can act on eligible Discord messages (including edits), delete confirmed
+  piracy and high-severity posts, and issue warnings, timeouts, or piracy bans.
 
 ## What OpenPak stores
 

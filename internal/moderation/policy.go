@@ -3,24 +3,31 @@ package moderation
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"pakka/internal/store"
 )
 
-// Delivery deliberately has no kick or ban operation. Until returns the
-// current Discord timeout so we never replace an unrelated staff action.
+// Delivery applies Discord moderation actions for confirmed policy cases.
+// Non-piracy kicks/bans stay staff-only; piracy distribution and repeat piracy
+// may auto-ban, and confirmed piracy or high-severity posts auto-delete.
 type Delivery interface {
 	Notice(Case, Notice) error
 	Until(Case) (time.Time, error)
 	SetUntil(Case, time.Time) error
+	DeleteMessage(Case) error
+	Ban(Case, string) error
+	Unban(Case) error
+	IsStaff(Case) bool
 }
 
 type Notice struct {
-	Count            int
-	Expires          time.Time
-	Next             time.Duration
-	Review, Reversed bool
+	Count                         int
+	Expires                       time.Time
+	Next                          time.Duration
+	Review, Reversed              bool
+	Deleted, Banned, RepeatPiracy bool
 }
 
 type Policy struct {
@@ -33,6 +40,8 @@ type Policy struct {
 
 type strike struct {
 	ID, Message, By, ReversedBy string
+	Category                    string `json:"Category,omitempty"`
+	Banned                      bool   `json:"Banned,omitempty"`
 	At, Until                   time.Time
 }
 type record struct {
@@ -91,7 +100,7 @@ func (r *record) replay() (counters, time.Time) {
 	var s counters
 	var until time.Time
 	for _, e := range r.Events {
-		if e.ReversedBy != "" {
+		if e.ReversedBy != "" || e.Banned {
 			continue
 		}
 		d := time.Duration(0)
@@ -106,8 +115,32 @@ func (r *record) replay() (counters, time.Time) {
 	return s, until
 }
 
+func (r *record) hasActivePiracyStrike(at time.Time) bool {
+	cut := at.Add(-90 * 24 * time.Hour)
+	for _, e := range r.Events {
+		if e.ReversedBy == "" && !e.Banned && e.Category == "piracy" && e.At.After(cut) {
+			return true
+		}
+	}
+	return false
+}
+
+func isPiracyDistribution(c Case) bool {
+	return c.Confirmed && c.Category == "piracy" && (c.Severity == SeverityHigh || c.SuggestedAction == SuggestBan)
+}
+
+func shouldAutoDelete(c Case) bool {
+	return c.Confirmed && (c.Category == "piracy" || c.Severity == SeverityHigh)
+}
+
 func autoWarn(c Case) bool {
-	if !c.Confirmed || c.SuggestedAction != SuggestWarn || (c.Severity != SeverityLow && c.Severity != SeverityMedium) {
+	if !c.Confirmed || (c.Severity != SeverityLow && c.Severity != SeverityMedium) {
+		return false
+	}
+	if c.Category == "piracy" {
+		return !isPiracyDistribution(c) && (c.SuggestedAction == SuggestWarn || c.SuggestedAction == SuggestSilence)
+	}
+	if c.SuggestedAction != SuggestWarn {
 		return false
 	}
 	switch c.Category {
@@ -115,6 +148,16 @@ func autoWarn(c Case) bool {
 		return true
 	}
 	return false
+}
+
+func joinNotes(parts ...string) string {
+	var out []string
+	for _, p := range parts {
+		if s := strings.TrimSpace(p); s != "" {
+			out = append(out, s)
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 func (p *Policy) eligible(c Case) bool {
@@ -165,11 +208,12 @@ func (p *Policy) warn(c *Case, by string, now time.Time) error {
 	}
 
 	n := s.add(now, 24*time.Hour)
+	n.Deleted = c.Deleted
 	current, err := p.Delivery.Until(*c)
 	if err != nil || current.After(now) {
 		return reviewError("check member timeout before warning")
 	}
-	e := strike{ID: c.ID, Message: c.MessageID, By: by, At: now}
+	e := strike{ID: c.ID, Message: c.MessageID, Category: c.Category, By: by, At: now}
 	r.Pending = &e
 	if err := d.Save(r); err != nil {
 		return err
@@ -225,6 +269,141 @@ func (p *Policy) warn(c *Case, by string, now time.Time) error {
 	return nil
 }
 
+func (p *Policy) ban(c *Case, by string, now time.Time, repeatPiracy bool) error {
+	d, r, err := p.load(*c)
+	if err != nil {
+		return err
+	}
+	if r.Pending != nil {
+		return reviewError("check unfinished delivery for " + r.Pending.ID + " before retrying")
+	}
+	for _, e := range r.Events {
+		if e.Message == c.MessageID {
+			return reviewError("already processed as " + e.ID)
+		}
+	}
+	e := strike{ID: c.ID, Message: c.MessageID, Category: c.Category, Banned: true, By: by, At: now}
+	r.Pending = &e
+	if err := d.Save(r); err != nil {
+		return err
+	}
+	// Deliver notice before banning because Discord blocks DMs once no mutual guild remains.
+	dmFailed := p.Delivery.Notice(*c, Notice{Banned: true, RepeatPiracy: repeatPiracy, Deleted: c.Deleted}) != nil
+	auditReason := fmt.Sprintf("Pakka mod %s: piracy distribution", c.ID)
+	if repeatPiracy {
+		auditReason = fmt.Sprintf("Pakka mod %s: repeat piracy", c.ID)
+	}
+	if err := p.Delivery.Ban(*c, auditReason); err != nil {
+		r.Pending = nil
+		if saveErr := d.Save(r); saveErr != nil {
+			return saveErr
+		}
+		return reviewError("auto-ban failed, check Discord permissions and review")
+	}
+	e.At = p.now().Truncate(time.Millisecond)
+	if c.SentAt.After(r.LastIncident) {
+		r.LastIncident = c.SentAt
+	}
+	r.Events = append(r.Events, e)
+	r.Pending = nil
+	if err := d.Save(r); err != nil {
+		return err
+	}
+	c.Strike = true
+	c.Status = StatusBanned
+	c.ResolvedBy = by
+	c.ResolvedAt = &e.At
+	kind := "Piracy distribution"
+	if repeatPiracy {
+		kind = "Repeat piracy"
+	}
+	c.ResolutionNote = kind + " auto-ban"
+	if c.Deleted {
+		c.ResolutionNote += " (message deleted)"
+	}
+	if dmFailed {
+		c.ResolutionNote += ". DM failed"
+	}
+	return nil
+}
+
+func (p *Policy) enforceAuto(c *Case, now time.Time) {
+	if p == nil || p.Delivery == nil {
+		return
+	}
+	if p.Delivery.IsStaff(*c) {
+		c.PolicyNote = "Staff author: automatic action skipped."
+		return
+	}
+	var deleteNote string
+	if shouldAutoDelete(*c) {
+		if err := p.Delivery.DeleteMessage(*c); err != nil {
+			deleteNote = "Auto-delete failed (check Manage Messages permission)."
+		} else {
+			c.Deleted = true
+			deleteNote = "Message deleted."
+		}
+	}
+	switch {
+	case isPiracyDistribution(*c):
+		if err := p.ban(c, "Pakka", now, false); err != nil {
+			c.PolicyNote = joinNotes(deleteNote, "Review required. "+policyMessage(err))
+		} else {
+			c.PolicyNote = deleteNote
+		}
+	case c.Category == "piracy" && c.Confirmed:
+		d, r, err := p.load(*c)
+		if err != nil {
+			c.PolicyNote = joinNotes(deleteNote, "Review required. "+policyMessage(err))
+			return
+		}
+		if r.Pending != nil {
+			c.PolicyNote = joinNotes(deleteNote, "Review required. check unfinished delivery for "+r.Pending.ID+" before retrying")
+			return
+		}
+		for _, e := range r.Events {
+			if e.Message == c.MessageID {
+				c.PolicyNote = joinNotes(deleteNote, "Review required. already processed as "+e.ID)
+				return
+			}
+		}
+		grouped := c.SentAt.Before(r.LastIncident.Add(5 * time.Minute))
+		_, until := r.replay()
+		if len(r.Events) > 0 {
+			prev := r.Events[len(r.Events)-1]
+			grouped = grouped || !c.SentAt.After(prev.At) || c.SentAt.Before(until)
+		}
+		if !grouped && r.hasActivePiracyStrike(now) {
+			if err := p.ban(c, "Pakka", now, true); err != nil {
+				c.PolicyNote = joinNotes(deleteNote, "Review required. "+policyMessage(err))
+			} else {
+				c.PolicyNote = deleteNote
+			}
+			return
+		}
+		_ = d
+		if autoWarn(*c) {
+			if err := p.warn(c, "Pakka", now); err != nil {
+				c.PolicyNote = joinNotes(deleteNote, "Review required. "+policyMessage(err))
+			} else {
+				c.PolicyNote = deleteNote
+			}
+			return
+		}
+		c.PolicyNote = joinNotes(deleteNote, "Staff review required.")
+	case autoWarn(*c):
+		if err := p.warn(c, "Pakka", now); err != nil {
+			c.PolicyNote = joinNotes(deleteNote, "Review required. "+policyMessage(err))
+		} else {
+			c.PolicyNote = deleteNote
+		}
+	default:
+		if deleteNote != "" {
+			c.PolicyNote = joinNotes(deleteNote, "Staff review required.")
+		}
+	}
+}
+
 func (p *Policy) reverse(c *Case, by string) error {
 	d, r, err := p.load(*c)
 	if err != nil {
@@ -235,6 +414,7 @@ func (p *Policy) reverse(c *Case, by string) error {
 	}
 	_, old := r.replay()
 	found := false
+	wasBan := false
 	for i, e := range r.Events {
 		if e.ID == c.ID && e.ReversedBy == "" {
 			if e.By == by {
@@ -242,10 +422,28 @@ func (p *Policy) reverse(c *Case, by string) error {
 			}
 			r.Events[i].ReversedBy = by
 			found = true
+			wasBan = e.Banned
 		}
 	}
 	if !found {
 		return reviewError("no active decision found")
+	}
+	if wasBan {
+		if err := p.Delivery.Unban(*c); err != nil {
+			return err
+		}
+		if err := d.Save(r); err != nil {
+			return err
+		}
+		now := p.now()
+		c.Status = StatusReversed
+		c.ResolvedAt = &now
+		c.ResolvedBy = by
+		c.ResolutionNote = "Auto-ban reversed and user unbanned."
+		if p.Delivery.Notice(*c, Notice{Reversed: true, Banned: true}) != nil {
+			c.ResolutionNote += " DM failed, contact player via appeal."
+		}
+		return nil
 	}
 	_, next := r.replay()
 	now := p.now()
