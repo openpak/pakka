@@ -37,3 +37,18 @@ func TestCommunityCalendar(t *testing.T) {
 		t.Fatal("expired events")
 	}
 }
+
+func TestCalendarCancellation(t *testing.T) {
+	now := time.Now()
+	end := now.Add(time.Hour)
+	f := splatfest.FestStatus{ID: "private-source-key", Start: &now, End: &end}
+	feed := func() calendarFeed {
+		return projectCalendar(now, map[string]splatfest.GameSnapshot{"s3": {Fests: []splatfest.FestStatus{f}}}, nil)
+	}
+	id := feed().Events[0].ID
+	f.Phase = "cancelled"
+	result := feed()
+	if len(result.Events) != 0 || len(result.Cancelled) != 1 || result.Cancelled[0] != id || strings.Contains(id, f.ID) {
+		t.Fatal(result)
+	}
+}

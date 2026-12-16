@@ -150,6 +150,7 @@ func run() error {
 	if cfg.T3WebhookSecret != "" && cfg.T3WebhookURL != "" {
 		fluxTrigger = discord.NewWebhookT3Trigger(cfg.T3WebhookURL, cfg.T3WebhookSecret)
 	}
+	discord.StartFluxerCalendar(ctx, st, pub, log)
 	discord.StartFluxerBoards(ctx, tickets.NewClient(cfg.TicketsWebsiteURL, cfg.TicketsWebsiteKey), log)
 	discord.StartFluxerTickets(ctx, st, fluxTrigger, log, tickets.NewClient(cfg.TicketsWebsiteURL, cfg.TicketsWebsiteKey), ticketBridge)
 	fp, err := fairplay.New(st)

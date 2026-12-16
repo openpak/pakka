@@ -26,8 +26,9 @@ type calendarEntry struct {
 	End    time.Time `json:"end"`
 }
 type calendarFeed struct {
-	Events  []calendarEntry `json:"events"`
-	Offline []string        `json:"offline"`
+	Cancelled []string        `json:"cancelled,omitempty"`
+	Events    []calendarEntry `json:"events"`
+	Offline   []string        `json:"offline"`
 }
 
 func (s *Server) communityCalendar(w http.ResponseWriter, r *http.Request) {
@@ -58,6 +59,11 @@ func (s *Server) communityCalendar(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, feed)
 }
 
+func calendarKey(kind, id string) string {
+	sum := sha256.Sum256([]byte(kind + "/" + id))
+	return fmt.Sprintf("special/%x", sum[:16])
+}
+
 func projectCalendar(now time.Time, games map[string]splatfest.GameSnapshot, kinds map[string]liveevents.KindStatus) calendarFeed {
 	feed := calendarFeed{Events: []calendarEntry{}}
 	seen := map[string]bool{}
@@ -65,8 +71,7 @@ func projectCalendar(now time.Time, games map[string]splatfest.GameSnapshot, kin
 		if id == "" || start == nil || end == nil || start.IsZero() || !end.After(*start) || !end.After(now) || len(title) > 240 {
 			return
 		}
-		sum := sha256.Sum256([]byte(kind + "/" + id))
-		key := fmt.Sprintf("special/%x", sum[:16])
+		key := calendarKey(kind, id)
 		if seen[key] {
 			return
 		}
@@ -80,6 +85,9 @@ func projectCalendar(now time.Time, games map[string]splatfest.GameSnapshot, kin
 		}
 		for _, f := range g.Fests {
 			if f.Phase == "cancelled" || f.Phase == "canceled" {
+				if f.ID != "" {
+					feed.Cancelled = append(feed.Cancelled, calendarKey(key, f.ID))
+				}
 				continue
 			}
 			title := "Splatfest"
@@ -99,6 +107,14 @@ func projectCalendar(now time.Time, games map[string]splatfest.GameSnapshot, kin
 		}
 		for _, e := range src.Events {
 			if e.Phase == "cancelled" || e.Phase == "canceled" {
+				if e.ID != "" {
+					feed.Cancelled = append(feed.Cancelled, calendarKey(kind, e.ID))
+					if kind == liveevents.KindS3Challenge {
+						for _, slot := range e.Slots {
+							feed.Cancelled = append(feed.Cancelled, calendarKey(kind, fmt.Sprintf("%s/%d", e.ID, slot.Start.Unix())))
+						}
+					}
+				}
 				continue
 			}
 			game, title := "Splatoon 3", e.Title

@@ -259,3 +259,24 @@ Check the UTC time on each post. Missing health data is reported as unknown.
 Alerts use the failed checks from the public monitor. They exclude server logs
 and private incident details. The lobby board includes occupied public rooms
 and the number of responding servers. It never needs a player token.
+
+### Fluxer Calendar
+
+Leave `PAKKA_FLUXER_CALENDAR` unset to disable publication. To test, set it
+to the ID of a forum named `calendar` in the configured Fluxer guild.
+Create Upcoming, Live, Ended and Cancelled tags. Deny everyone Send Messages
+on the forum. Grant it only to Pakka's user. Allow members to view, read
+history and reply in threads. Give Pakka these permissions plus Embed Links
+and Manage Threads. Enable the instance search service for forum search.
+
+Use the same bot settings as the ticket forum, including `PAKKA_FLUXER_BOT_ID`.
+Enable the publisher and configure `PAKKA_COMMUNITY_URL` and
+`PAKKA_COMMUNITY_PUBLISH_KEY` for the private Chat calendar endpoint.
+Choose the relevant categories in `PAKKA_PUBLISH_CATEGORIES` from
+`splatfest`, `live_event` and `tournament`. Run one worker with persistent
+storage. It checks every 20 seconds and syncs one event at a time up to
+28 days ahead. Verify a test event appears once and a schedule change
+updates its thread. Missing events alone never signal cancellation.
+Confirmed cancellations and elapsed end times lock the thread on refresh.
+The publisher kill switch pauses updates. Unsetting the forum ID and
+restarting stops sync and leaves existing discussions in place.
