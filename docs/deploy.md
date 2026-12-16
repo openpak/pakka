@@ -280,3 +280,23 @@ updates its thread. Missing events alone never signal cancellation.
 Confirmed cancellations and elapsed end times lock the thread on refresh.
 The publisher kill switch pauses updates. Unsetting the forum ID and
 restarting stops sync and leaves existing discussions in place.
+
+### Fluxer Games
+
+Optional. Create a forum named `games` with tags `Live`, `Beta` and
+the catalogue console names (Switch, Wii U, 3DS, Wii, DS). Deny Send
+Messages to everyone in the forum and allow it only for Pakka. Allow
+members to reply in threads. Grant Pakka thread management for archiving.
+Set `PAKKA_FLUXER_GAMES` to the forum ID alongside the existing Fluxer
+origin, guild, bot ID and bot token. Configure the matching website
+Games integration for personalized reads.
+
+Enabling publishes public forum starters, one title per 15-second poll.
+The public catalogue refreshes every ten minutes. Only live and beta
+titles with OpenVerse communities are added. Withdrawals require an
+explicit status change. A missing entry or an unavailable catalogue
+does not remove a thread. Keep the receipt store across restarts. On
+receipt loss Pakka checks active threads for the matching title, owner
+and game marker. Check archived threads before restoring an old backup.
+The publisher kill switch pauses updates. Unset the forum ID to stop
+the worker without deleting any conversations.

@@ -119,7 +119,10 @@ func (c *fluxCalendar) fetch(ctx context.Context) (fluxCalendarFeed, error) {
 }
 
 func (c *fluxCalendar) forum(ctx context.Context) (map[string]string, error) {
-	d := c.desk
+	return c.desk.publishingForum(ctx, "calendar", "Live", "Upcoming", "Ended", "Cancelled")
+}
+
+func (d *fluxDesk) publishingForum(ctx context.Context, name string, required ...string) (map[string]string, error) {
 	var ch fluxThread
 	if err := d.call(ctx, "GET", "/channels/"+d.forum, nil, &ch); err != nil {
 		return nil, err
@@ -133,18 +136,18 @@ func (c *fluxCalendar) forum(ctx context.Context) (map[string]string, error) {
 		deny, ed := strconv.ParseUint(p.Deny, 10, 64)
 		allow, ea := strconv.ParseUint(p.Allow, 10, 64)
 		if ed != nil || ea != nil || allow&2048 != 0 && p.ID != d.botID {
-			return nil, errors.New("calendar publishing grant mismatch")
+			return nil, errors.New("forum publishing grant mismatch")
 		}
 		if p.ID == d.guild {
 			locked = deny&2048 != 0
 		}
 	}
-	if ch.Type != 15 || ch.Name != "calendar" || ch.ID != d.forum || ch.Guild != d.guild || !locked {
-		return nil, errors.New("calendar forum mismatch")
+	if ch.Type != 15 || ch.Name != name || ch.ID != d.forum || ch.Guild != d.guild || !locked {
+		return nil, errors.New("publishing forum mismatch")
 	}
-	for _, phase := range []string{"Live", "Upcoming", "Ended", "Cancelled"} {
+	for _, phase := range required {
 		if !snowID(tags[phase]) {
-			return nil, errors.New("calendar tag missing")
+			return nil, errors.New("forum tag missing")
 		}
 	}
 	return tags, nil
@@ -265,60 +268,15 @@ func (c *fluxCalendar) apply(ctx context.Context, e fluxEvent, phase, tag string
 		msg["embeds"] = []any{}
 	}
 	next := calendarPost{Name: name, Category: cat, Phase: phase, Start: e.Start, End: e.End}
-	var thread fluxThread
-	created := false
+	id, err := d.publishThread(ctx, old.Thread, name, msg, []string{tag}, e.marker(), "", false)
+	if err != nil {
+		return old, err
+	}
+	next.Thread = id
 	if old.Thread == "" {
-		var active struct{ Threads []fluxThread }
-		if err := d.call(ctx, "GET", "/guilds/"+d.guild+"/threads/active", nil, &active); err != nil {
-			return old, err
-		}
-		for _, th := range active.Threads {
-			if th.Parent == d.forum && th.Guild == d.guild && th.Type == 11 && snowID(th.ID) && th.Owner == d.botID && th.Name == name {
-				// Fluxer has no thread creation nonce. Check the original post
-				// before adopting a thread after a lost creation receipt.
-				var starter struct {
-					Embeds []struct{ Footer struct{ Text string } }
-				}
-				if err := d.call(ctx, "GET", "/channels/"+th.ID+"/messages/"+th.ID, nil, &starter); err != nil {
-					return old, err
-				}
-				if len(starter.Embeds) == 0 || starter.Embeds[0].Footer.Text != e.marker() {
-					continue
-				}
-				thread = th
-				break
-			}
-		}
-		if thread.ID == "" {
-			created = true
-			payload := map[string]any{"name": name, "message": msg, "applied_tags": []string{tag}, "auto_archive_duration": 10080}
-			if err := d.call(ctx, "POST", "/channels/"+d.forum+"/threads", payload, &thread); err != nil {
-				return old, err
-			}
-		}
-	} else {
-		if !snowID(old.Thread) {
-			return old, errors.New("invalid saved thread")
-		}
-		if err := d.call(ctx, "GET", "/channels/"+old.Thread, nil, &thread); err != nil {
-			return old, err
-		}
-	}
-	if thread.Type != 11 || thread.Parent != d.forum || thread.Guild != d.guild || thread.Owner != d.botID || !snowID(thread.ID) || old.Thread != "" && old.Thread != thread.ID {
-		return old, errors.New("calendar thread mismatch")
-	}
-	next.Thread = thread.ID
-	if created {
 		return next, nil
 	}
-	path := "/channels/" + thread.ID
-	patch := map[string]any{"name": name, "applied_tags": []string{tag}, "archived": false}
-	if err := d.call(ctx, "PATCH", path, patch, nil); err != nil {
-		return old, err
-	}
-	if err := d.call(ctx, "PATCH", path+"/messages/"+thread.ID, msg, nil); err != nil {
-		return old, err
-	}
+	path := "/channels/" + id
 	notice := ""
 	switch {
 	case old.Thread == "":
@@ -331,7 +289,7 @@ func (c *fluxCalendar) apply(ctx context.Context, e fluxEvent, phase, tag string
 		notice = fmt.Sprintf("Schedule changed · <t:%d:F> – <t:%d:F>", e.Start.Unix(), e.End.Unix())
 	}
 	if notice != "" {
-		if err := d.send(ctx, thread.ID, fmt.Sprintf("calendar/%s/%s/%d/%d", e.ID, phase, e.Start.Unix(), e.End.Unix()), notice); err != nil {
+		if err := d.send(ctx, id, fmt.Sprintf("calendar/%s/%s/%d/%d", e.ID, phase, e.Start.Unix(), e.End.Unix()), notice); err != nil {
 			return old, err
 		}
 	}
@@ -368,4 +326,70 @@ func StartFluxerCalendar(ctx context.Context, st *store.Store, pub *publisher.Se
 			}
 		}
 	}()
+}
+
+func (d *fluxDesk) publishThread(ctx context.Context, saved, name string, msg map[string]any, tags []string, footer, prefix string, reopen bool) (string, error) {
+	var thread fluxThread
+	created := false
+	if saved == "" {
+		var active struct{ Threads []fluxThread }
+		if err := d.call(ctx, "GET", "/guilds/"+d.guild+"/threads/active", nil, &active); err != nil {
+			return "", err
+		}
+		for _, th := range active.Threads {
+			if th.Parent == d.forum && th.Guild == d.guild && th.Type == 11 && snowID(th.ID) && th.Owner == d.botID && th.Name == name {
+				// Fluxer has no thread creation nonce. Check the original post
+				// before adopting a thread after a lost creation receipt.
+				var starter struct {
+					Content string
+					Embeds  []struct{ Footer struct{ Text string } }
+				}
+				if err := d.call(ctx, "GET", "/channels/"+th.ID+"/messages/"+th.ID, nil, &starter); err != nil {
+					return "", err
+				}
+				if prefix != "" {
+					if !strings.HasPrefix(starter.Content, prefix) {
+						continue
+					}
+				} else if len(starter.Embeds) == 0 || starter.Embeds[0].Footer.Text != footer {
+					continue
+				}
+				thread = th
+				break
+			}
+		}
+		if thread.ID == "" {
+			created = true
+			payload := map[string]any{"name": name, "message": msg, "applied_tags": tags, "auto_archive_duration": 10080}
+			if err := d.call(ctx, "POST", "/channels/"+d.forum+"/threads", payload, &thread); err != nil {
+				return "", err
+			}
+		}
+	} else {
+		if !snowID(saved) {
+			return "", errors.New("invalid saved thread")
+		}
+		if err := d.call(ctx, "GET", "/channels/"+saved, nil, &thread); err != nil {
+			return "", err
+		}
+	}
+	if thread.Type != 11 || thread.Parent != d.forum || thread.Guild != d.guild || thread.Owner != d.botID || !snowID(thread.ID) || saved != "" && saved != thread.ID {
+		return "", errors.New("publishing thread mismatch")
+	}
+
+	if created {
+		return thread.ID, nil
+	}
+	path := "/channels/" + thread.ID
+	patch := map[string]any{"name": name, "applied_tags": tags, "archived": false}
+	if reopen {
+		patch["locked"] = false
+	}
+	if err := d.call(ctx, "PATCH", path, patch, nil); err != nil {
+		return "", err
+	}
+	if err := d.call(ctx, "PATCH", path+"/messages/"+thread.ID, msg, nil); err != nil {
+		return "", err
+	}
+	return thread.ID, nil
 }
