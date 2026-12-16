@@ -109,7 +109,7 @@ func TestFluxerDelivery(t *testing.T) {
 		return f
 	}
 	f := start()
-	batch := []PublicAnnouncement{{3, "third"}, {2, "@everyone second"}, {1, "old"}, {2, "duplicate"}}
+	batch := []PublicAnnouncement{{ID: 3, Text: "third"}, {ID: 2, Text: "@everyone second"}, {ID: 1, Text: "old"}, {ID: 2, Text: "duplicate"}}
 	if err := f.Sync(ctx, batch[2:3]); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestFluxerDelivery(t *testing.T) {
 		t.Fatal("restart replay")
 	}
 	f.service.cfg.Categories[CatAnnounce] = false
-	next := []PublicAnnouncement{{4, "new"}}
+	next := []PublicAnnouncement{{ID: 4, Text: "new"}}
 	if err := f.Sync(ctx, next); err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,121 @@ func TestFluxerAuditFailure(t *testing.T) {
 	if err := os.Mkdir(dir+"/publisher-audit.jsonl", 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Sync(context.Background(), []PublicAnnouncement{{1, "post"}}); err == nil || !strings.Contains(err.Error(), "audit log") {
+	if err := f.Sync(context.Background(), []PublicAnnouncement{{ID: 1, Text: "post"}}); err == nil || !strings.Contains(err.Error(), "audit log") {
 		t.Fatal(err)
+	}
+}
+
+func TestFluxerCorrectionsAndImageRetry(t *testing.T) {
+	dir := t.TempDir()
+	ctx := t.Context()
+	var calls []string
+	var attempt int
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			io.WriteString(w, `{"id":"42","guild_id":"7","type":5,"permission_overwrites":[{"type":0,"id":"7","deny":"2048","allow":"0"}]}`)
+			return
+		}
+		var body io.Reader = r.Body
+		attachments := "[]"
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+			if err := r.ParseMultipartForm(1 << 20); err != nil {
+				t.Error(err)
+				return
+			}
+			defer r.MultipartForm.RemoveAll()
+			body = strings.NewReader(r.FormValue("payload_json"))
+			file, h, err := r.FormFile("files[0]")
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer file.Close()
+			data, _ := io.ReadAll(file)
+			if string(data) != "fixture" || h.Filename != "openpak-update.png" {
+				t.Error("wrong attachment")
+			}
+			attachments = `[{"filename":"openpak-update.png"}]`
+		}
+		var data struct {
+			Content  string
+			Mentions struct{ Parse []string } `json:"allowed_mentions"`
+		}
+		if json.NewDecoder(body).Decode(&data) != nil || data.Mentions.Parse == nil || len(data.Mentions.Parse) != 0 {
+			t.Error("mentions not suppressed")
+		}
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		id := "100"
+		if data.Content == "later" {
+			if attachments != "[]" {
+				w.WriteHeader(413)
+				return
+			}
+			id = "101"
+		}
+		if r.Method == "PATCH" {
+			attempt++
+			if attempt == 1 {
+				w.WriteHeader(429)
+				return
+			}
+			if attempt == 2 {
+				id = "unexpected"
+			}
+		}
+		fmt.Fprintf(w, `{"id":"%s","channel_id":"42","attachments":%s}`, id, attachments)
+	}))
+	defer ts.Close()
+	open := func() *Fluxer {
+		f, err := fluxService(t, dir).NewFluxer(fluxConfig(ts.URL), "10")
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.client.Transport = ts.Client().Transport
+		return f
+	}
+	f := open()
+	if err := f.cursor.Save(uint64(123)); err != nil {
+		t.Fatal(err)
+	}
+	reads := 0
+	art := &AnnouncementArt{ID: "2345", Read: func(context.Context) ([]byte, string, error) {
+		reads++
+		if reads == 1 {
+			return nil, "", fmt.Errorf("private signed URL")
+		}
+		return []byte("fixture"), "png", nil
+	}}
+	posts := []PublicAnnouncement{{ID: 123, Text: "baseline"}, {ID: 124, Text: "announcement", Art: art}}
+	sync := func(wantErr bool) {
+		t.Helper()
+		if err := f.Sync(ctx, posts); (err != nil) != wantErr {
+			t.Fatalf("sync failed: %v", err)
+		}
+	}
+	sync(false)
+	f = open()
+	sync(true)
+	posts = append(posts, PublicAnnouncement{ID: 125, Text: "later", Art: art})
+	sync(true)
+	posts[2].Art = nil
+	sync(false)
+	sync(false)
+	posts[1].Text = "correction"
+	sync(false)
+	posts[1].Art = nil
+	sync(false)
+	sync(false)
+	if reads != 5 || len(calls) != 8 || calls[3] != calls[0] || calls[0] != "POST /api/v1/channels/42/messages" || calls[2] != calls[0] {
+		t.Fatalf("unexpected retries %v %d", calls, reads)
+	}
+	for i, c := range calls {
+		if i != 0 && i != 2 && i != 3 && c != "PATCH /api/v1/channels/42/messages/100" {
+			t.Fatalf("wrong correction target %v", calls)
+		}
+	}
+	var raw json.RawMessage
+	if err := f.receipts.Load(&raw); err != nil || strings.Contains(string(raw), "correction") || strings.Contains(fmt.Sprint(f.service.audit.Recent(20)), "private signed URL") {
+		t.Fatal("receipt or audit leaked content")
 	}
 }

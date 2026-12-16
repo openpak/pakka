@@ -1,11 +1,17 @@
 package discord
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"github.com/bwmarrin/discordgo"
+	"image"
+	"image/png"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -44,6 +50,58 @@ func TestCommunityFeed(t *testing.T) {
 		var f feed
 		if err != nil || json.Unmarshal(raw, &f) != nil || len(f.Items) != 2 || f.Items[0].Title != title || f.Items[0].Body != "World" || f.Items[1].Title != "Old" || len(f.Rules) == 0 {
 			t.Fatal(string(raw))
+		}
+	}
+}
+
+func TestAnnouncementArt(t *testing.T) {
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 20, 20))); err != nil {
+		t.Fatal(err)
+	}
+	b.WriteString("discard-this")
+	a := discordgo.MessageAttachment{ID: "123456789012345678", Filename: "card.png", Size: b.Len(), ContentType: "image/png", URL: "https://cdn.discordapp.com/attachments/42/123456789012345678/card.png?sig=private"}
+	for _, change := range []func(*discordgo.MessageAttachment){
+		func(x *discordgo.MessageAttachment) { x.Ephemeral = true },
+		func(x *discordgo.MessageAttachment) { x.Filename = "SPOILER_card.png" },
+		func(x *discordgo.MessageAttachment) { x.URL = strings.Replace(x.URL, "/42/", "/43/", 1) },
+		func(x *discordgo.MessageAttachment) {
+			x.URL = strings.Replace(x.URL, "cdn.discordapp.com", "example.org", 1)
+		},
+		func(x *discordgo.MessageAttachment) { x.Size = 4<<20 + 1 },
+		func(x *discordgo.MessageAttachment) { x.ID = "123456789012345679" },
+	} {
+		x := a
+		change(&x)
+		if announcementArt("42", &x, nil) != nil {
+			t.Fatal("accepted invalid source")
+		}
+	}
+	for _, mode := range []string{"ok", "redirect", "truncated", "wrong type"} {
+		calls := 0
+		art := announcementArt("42", &a, coverTransport(func(r *http.Request) (*http.Response, error) {
+			calls++
+			if r.Header.Get("Authorization") != "" || r.URL.String() != a.URL {
+				t.Fatal("unexpected external request")
+			}
+			res := &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(b.Bytes())), Header: make(http.Header)}
+			switch mode {
+			case "redirect":
+				res.StatusCode = 302
+				res.Header.Set("Location", "https://example.org")
+			case "truncated":
+				res.Body = io.NopCloser(bytes.NewReader(b.Bytes()[:10]))
+			case "wrong type":
+				res.Body = io.NopCloser(strings.NewReader(strings.Repeat("x", a.Size)))
+			}
+			return res, nil
+		}))
+		if art == nil || calls != 0 {
+			t.Fatal("eager fetch")
+		}
+		data, kind, err := art.Read(t.Context())
+		if (err == nil) != (mode == "ok") || calls != 1 || err == nil && (kind != "png" || bytes.Contains(data, []byte("discard-this"))) {
+			t.Fatal(mode)
 		}
 	}
 }

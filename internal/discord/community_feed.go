@@ -5,6 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"log/slog"
 	"net/http"
@@ -113,7 +116,14 @@ func publicAnnouncements(channel, self string, messages []*discordgo.Message) []
 			continue
 		}
 		if id, err := strconv.ParseUint(m.ID, 10, 64); err == nil && id > 0 {
-			out = append(out, publisher.PublicAnnouncement{ID: id, Text: text})
+			item := publisher.PublicAnnouncement{ID: id, Text: text}
+			for _, a := range m.Attachments {
+				if art := announcementArt(channel, a, nil); art != nil {
+					item.Art = art
+					break
+				}
+			}
+			out = append(out, item)
 		}
 	}
 	return out
@@ -228,4 +238,65 @@ func archiveArt(ctx context.Context, dir string, a *discordgo.MessageAttachment)
 		return ""
 	}
 	return name
+}
+
+// Only fetch the selected attachment from the original public channel.
+// Signed CDN URLs never enter the Fluxer request, receipts or audit.
+func announcementArt(channel string, a *discordgo.MessageAttachment, transport http.RoundTripper) *publisher.AnnouncementArt {
+	if a == nil || a.Ephemeral || strings.HasPrefix(a.Filename, "SPOILER_") || len(a.ID) < 15 || len(a.ID) > 20 || a.Size <= 0 || a.Size > 4<<20 || (a.ContentType != "image/jpeg" && a.ContentType != "image/png") {
+		return nil
+	}
+	id, err := strconv.ParseUint(a.ID, 10, 64)
+	if err != nil || id == 0 || strconv.FormatUint(id, 10) != a.ID {
+		return nil
+	}
+	u, err := url.Parse(a.URL)
+	if err != nil || u.Scheme != "https" || u.Host != "cdn.discordapp.com" || u.User != nil || u.Fragment != "" {
+		return nil
+	}
+	prefix := "/attachments/" + channel + "/" + a.ID + "/"
+	name, ok := strings.CutPrefix(u.Path, prefix)
+	if !ok || name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\") || strings.HasPrefix(name, "SPOILER_") {
+		return nil
+	}
+	address, size, mime := a.URL, a.Size, a.ContentType
+	return &publisher.AnnouncementArt{ID: a.ID, Read: func(ctx context.Context) ([]byte, string, error) {
+		unavailable := errors.New("announcement art unavailable")
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+		if err != nil {
+			return nil, "", unavailable
+		}
+		client := http.Client{Timeout: 6 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		res, err := client.Do(req)
+		if err != nil {
+			return nil, "", unavailable
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return nil, "", unavailable
+		}
+		data, err := io.ReadAll(io.LimitReader(res.Body, int64(size)+1))
+		if err != nil || len(data) != size {
+			return nil, "", unavailable
+		}
+		config, kind, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil || "image/"+kind != mime || config.Width < 1 || config.Height < 1 || config.Width > 4096 || config.Height > 4096 || config.Width*config.Height > 8_000_000 {
+			return nil, "", unavailable
+		}
+		img, _, err := image.Decode(bytes.NewReader(data))
+		if err != nil {
+			return nil, "", unavailable
+		}
+		// Re-encode to strip source metadata and any trailing data.
+		var clean bytes.Buffer
+		if kind == "jpeg" {
+			err = jpeg.Encode(&clean, img, &jpeg.Options{Quality: 92})
+		} else {
+			err = png.Encode(&clean, img)
+		}
+		if err != nil || clean.Len() > 4<<20 {
+			return nil, "", unavailable
+		}
+		return clean.Bytes(), kind, nil
+	}}
 }

@@ -387,8 +387,8 @@ The authenticated website bridge can request a private suggested reply or a manu
 PAKKA_COMMUNITY_FEED_DIR enables a read-only mirror of Pakka’s own public Discord announcements for Community. See [the publisher guide](docs/publisher.md#community-updates).
 
 The optional [native Fluxer Updates mirror](docs/publisher.md#fluxer-updates)
-sends new public Pakka announcement text to a read-only channel through a
-dedicated bot. It starts with a silent baseline and is disabled by default.
+sends new public Pakka announcements with an optional image to a read-only
+channel. The bot applies corrections to recent posts. It starts with a silent baseline and is disabled by default.
 
 [Fluxer bug tickets](docs/deploy.md#fluxer-bug-tickets) guide a player through
 a private thread and let administrators manage replies and approve a signed

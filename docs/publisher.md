@@ -95,7 +95,7 @@ This only reflects already published announcements. The publisher must be enable
 ### Fluxer Updates
 
 This optional mirror uses Fluxer's native bot API. It is off by default. It
-copies the text of new public announcements Pakka has already posted to
+copies new public announcements Pakka has already posted to
 Discord. It does not expose a new command, accept model drafts, grant
 moderation rights or relay private messages. The existing approval rules
 still apply at the source.
@@ -103,7 +103,7 @@ still apply at the source.
 1. Create a dedicated Pakka bot on your Fluxer instance. Use a guild text or
    announcement channel for Updates. Give ordinary members View Channel
    and Read Message History. Explicitly deny Send Messages to `@everyone`
-   on the channel. Allow only Pakka to send there. Check member and role
+   on the channel. Allow only Pakka to send there. Give Pakka Attach Files for images. Check member and role
    overrides and test with an ordinary member. Pakka checks the channel
    type and the explicit denial before each send. It cannot verify every
    effective role permission.
@@ -122,8 +122,15 @@ still apply at the source.
    Fluxer remove all three Fluxer settings and restart.
 
 Every minute Pakka checks the latest 100 source messages. It sends eligible
-new text in order with mentions disabled. Attachments, historical edits
-and deletions are outside this mirror. It checkpoints confirmed responses in
-`pakka_docs`. Failed deliveries retry on the next poll with the same nonce.
+new announcements in order with mentions disabled. Pakka can include one
+non-spoiler JPEG or PNG from Discord’s CDN. It re-encodes images and limits
+them to 4 MiB, 4096 pixels per side and eight million pixels total. Text
+can arrive first if an image is unavailable. Pakka retries missing images
+and applies text and image corrections in place while the source remains
+in the polling window. Check `fluxer.updates.edit` for corrections.
+
+Pakka keeps up to 100 delivery receipts in `pakka_docs` across restarts.
+It does not backfill posts from before receipt tracking or propagate source
+deletions. Failed sends retry on the next poll with the same nonce.
 A long outage can lose posts beyond the 100-message window. A lost
 acknowledgment can lead to a duplicate after Fluxer's nonce cache expires.
