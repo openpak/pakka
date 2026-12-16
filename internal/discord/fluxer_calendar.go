@@ -36,6 +36,7 @@ type calendarPost struct {
 	Start, End                              time.Time
 }
 type fluxCalendar struct {
+	covers      *forumCovers
 	eventGroups bool
 	reminders   bool
 	desk        *fluxDesk
@@ -262,6 +263,16 @@ func (c *fluxCalendar) tick(ctx context.Context, now time.Time) error {
 		// One change per poll, including backfill. Commit each confirmed receipt.
 		return c.doc.Save(posts)
 	}
+	if first == nil && c.covers != nil {
+		for _, id := range ids {
+			e := events[id]
+			post := posts[id]
+			art := calendarArt[e.Game]
+			if (post.Phase == "Live" || post.Phase == "Upcoming") && c.covers.due(post.Thread, art, now) {
+				return c.covers.attach(ctx, c.desk, c.killed, now, post.Thread, art, "", e.marker())
+			}
+		}
+	}
 	return first
 }
 
@@ -330,7 +341,7 @@ func StartFluxerCalendar(ctx context.Context, st *store.Store, pub *publisher.Se
 		log.Error("invalid Fluxer calendar configuration")
 		return
 	}
-	cal := fluxCalendar{eventGroups: env("PAKKA_FLUXER_EVENT_GROUPS") == "1", reminders: env("PAKKA_FLUXER_REMINDERS") == "1", desk: d, cfg: pub.Config(), killed: pub.Killed, doc: st.Doc("fluxer-calendar-" + d.guild + "-" + d.forum)}
+	cal := fluxCalendar{covers: newForumCovers(env("PAKKA_FLUXER_COVERS")), eventGroups: env("PAKKA_FLUXER_EVENT_GROUPS") == "1", reminders: env("PAKKA_FLUXER_REMINDERS") == "1", desk: d, cfg: pub.Config(), killed: pub.Killed, doc: st.Doc("fluxer-calendar-" + d.guild + "-" + d.forum)}
 	go func() {
 		ticker := time.NewTicker(20 * time.Second)
 		defer ticker.Stop()

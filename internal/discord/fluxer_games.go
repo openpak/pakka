@@ -31,6 +31,7 @@ type gameReceipt struct {
 	Checked          time.Time
 }
 type fluxGames struct {
+	covers    *forumCovers
 	desk      *fluxDesk
 	doc       store.Doc
 	killed    func() bool
@@ -41,7 +42,7 @@ type fluxGames struct {
 }
 
 var verseCommunity = regexp.MustCompile(`^https://verse\.openpak\.org/communities/[1-9][0-9]{0,19}$`)
-var gameCover = regexp.MustCompile(`^/(titles/icon/[A-Fa-f0-9]{16}|static/art/titles/[a-zA-Z0-9_-]+\.jpg)$`)
+var gameCover = regexp.MustCompile(`^/(titles/icon/[A-Fa-f0-9]{16}|static/art/titles/[a-zA-Z0-9_-]+\.jpg(\?v=[a-f0-9]{10})?)$`)
 
 func (g *fluxGames) load(ctx context.Context, now time.Time) error {
 	if now.Before(g.refresh) {
@@ -142,7 +143,25 @@ func (g *fluxGames) tick(ctx context.Context, now time.Time) error {
 			}
 		}
 		posts[key] = gameReceipt{withdrawn, id, rev, now}
-		return g.doc.Save(posts)
+		if err := g.doc.Save(posts); err != nil {
+			return err
+		}
+		break
+	}
+	if g.covers != nil {
+		for _, v := range g.items {
+			key := strconv.FormatInt(v.ID, 10)
+			post := posts[key]
+			if post.Withdrawn || (v.Status != "live" && v.Status != "beta") || !verseCommunity.MatchString(v.Verse) {
+				continue
+			}
+			if g.covers.due(post.Thread, v.Art, now) {
+				if _, err := g.desk.publishingForum(ctx, "games", "Live", "Beta"); err != nil {
+					return err
+				}
+				return g.covers.attach(ctx, g.desk, g.killed, now, post.Thread, v.Art, "OpenPak game · "+key+"\n", "")
+			}
+		}
 	}
 	return nil
 }
@@ -156,7 +175,7 @@ func StartFluxerGames(ctx context.Context, st *store.Store, pub *publisher.Servi
 		log.Error("invalid Fluxer games configuration")
 		return
 	}
-	games := fluxGames{desk: d, catalogue: "https://openpak.org/api/v1/requests?kind=title", killed: pub.Killed, doc: st.Doc("fluxer-games-" + d.guild + "-" + d.forum)}
+	games := fluxGames{covers: newForumCovers(env("PAKKA_FLUXER_COVERS")), desk: d, catalogue: "https://openpak.org/api/v1/requests?kind=title", killed: pub.Killed, doc: st.Doc("fluxer-games-" + d.guild + "-" + d.forum)}
 	go func() {
 		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()

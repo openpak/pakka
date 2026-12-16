@@ -99,12 +99,15 @@ func (d *fluxDesk) call(ctx context.Context, method, path string, body, out any)
 			return err
 		}
 	}
+	return d.request(ctx, method, path, "application/json", b, out)
+}
+func (d *fluxDesk) request(ctx context.Context, method, path, contentType string, b []byte, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, d.origin+"/api/v1"+path, bytes.NewReader(b))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "Bot "+d.token)
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("X-Fluxer-Features", "channel_threads")
 	resp, err := d.http.Do(req)
 	if err != nil {

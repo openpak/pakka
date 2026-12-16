@@ -313,3 +313,20 @@ receipt loss Pakka checks active threads for the matching title, owner
 and game marker. Check archived threads before restoring an old backup.
 The publisher kill switch pauses updates. Unset the forum ID to stop
 the worker without deleting any conversations.
+
+### Stock Fluxer forum thumbnails
+
+With Games or Calendar enabled, set `PAKKA_FLUXER_COVERS=1` to populate
+stock list and gallery thumbnails. Pakka needs Attach Files in the two
+forums. It checks at most one existing starter per forum per poll. A
+failed fetch or upload backs off for an hour. The normal publisher keeps
+running independently. Disabling the option stops uploads and keeps
+existing files and discussions.
+
+The worker checks the forum, thread owner, starter author and public
+game or calendar marker before editing. It skips starters that already
+have attachments. Only public OpenPak title icons and catalogue JPEG paths
+are fetched, without bot credentials or redirects. Files must decode as
+JPEG or PNG within 2 MiB and 2048 pixels per side. Missing art leaves
+a text card. Verify an existing thread keeps its ID, tags and content
+and gains one image attachment. Restart and check for duplicate files.
