@@ -237,3 +237,25 @@ post. The cursor and reference IDs persist so unrelated conversations
 are excluded. Delivery can fail when DMs are disabled. Use the private
 thread to follow up. A signed T3 request requires an explicit admin
 `!forward reviewed summary`.
+
+## Fluxer dashboards
+
+Run one Pakka worker with the Fluxer origin, guild, bot ID and bot token
+described above. Enable each dashboard independently with a numeric text
+channel ID. Start with empty channels. Give Pakka View Channel, Read Message
+History and Send Messages on those channels only. Pakka edits one post per
+channel about once per minute and looks up its own post after a restart.
+If history contains other messages but no matching Pakka card, the worker
+leaves it alone. Unset the channel ID and restart to stop refreshing it.
+Remove stale cards after disabling a dashboard.
+
+| Setting | Channel and prerequisites |
+| --- | --- |
+| `PAKKA_FLUXER_STATUS` | `#status` with an explicit everyone Send Messages denial. Requires outbound HTTPS to the public OpenPak status service. |
+| `PAKKA_FLUXER_LOBBIES` | `#lobbies` with the same denial. Set `PAKKA_TICKETS_WEBSITE_URL` and `PAKKA_TICKETS_WEBSITE_KEY` or their Discord gate fallbacks. The private website must serve `GET /internal/community/lobby-board`. |
+| `PAKKA_FLUXER_ALERTS` | `#alerts` with an explicit everyone View Channel denial. Set `PAKKA_FLUXER_DEV_ROLE` and `PAKKA_FLUXER_ADMIN_ROLE`. Only these roles and the bot may have explicit view grants. |
+
+Check the UTC time on each post. Missing health data is reported as unknown.
+Alerts use the failed checks from the public monitor. They exclude server logs
+and private incident details. The lobby board includes occupied public rooms
+and the number of responding servers. It never needs a player token.
