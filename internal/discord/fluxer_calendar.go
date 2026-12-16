@@ -36,11 +36,12 @@ type calendarPost struct {
 	Start, End                              time.Time
 }
 type fluxCalendar struct {
-	reminders bool
-	desk      *fluxDesk
-	doc       store.Doc
-	cfg       publisher.Config
-	killed    func() bool
+	eventGroups bool
+	reminders   bool
+	desk        *fluxDesk
+	doc         store.Doc
+	cfg         publisher.Config
+	killed      func() bool
 }
 
 var calendarArt = map[string]string{
@@ -239,6 +240,9 @@ func (c *fluxCalendar) tick(ctx context.Context, now time.Time) error {
 		}
 		raw, _ := json.Marshal(e)
 		rev := fmt.Sprintf("%s/%x", phase, sha256.Sum256(raw))
+		if c.eventGroups && phase == "Live" {
+			rev += "/groups"
+		}
 		if c.reminders && phase == "Upcoming" {
 			rev += "/reminders"
 		}
@@ -264,6 +268,11 @@ func (c *fluxCalendar) tick(ctx context.Context, now time.Time) error {
 func (c *fluxCalendar) apply(ctx context.Context, e fluxEvent, phase, tag string, old calendarPost) (calendarPost, error) {
 	d := c.desk
 	name, msg := e.card(phase)
+	findPlayers := ""
+	if c.eventGroups && phase == "Live" {
+		findPlayers = "Find players · DM Pakka `!lobby event " + strings.TrimPrefix(e.marker(), "Event ") + "`."
+		msg["content"] = msg["content"].(string) + "\n" + findPlayers
+	}
 	if c.reminders && phase == "Upcoming" {
 		msg["content"] = msg["content"].(string) + "\nFor a private reminder, DM Pakka `!remind " + strings.TrimPrefix(e.marker(), "Event ") + "`."
 	}
@@ -292,6 +301,9 @@ func (c *fluxCalendar) apply(ctx context.Context, e fluxEvent, phase, tag string
 	case phase == "Ended":
 	case phase == "Live" && old.Phase != "Live":
 		notice = "This event is live now. Join from the game."
+		if findPlayers != "" {
+			notice += "\n" + findPlayers
+		}
 	case !old.Start.Equal(e.Start) || !old.End.Equal(e.End):
 		notice = fmt.Sprintf("Schedule changed · <t:%d:F> – <t:%d:F>", e.Start.Unix(), e.End.Unix())
 	}
@@ -318,7 +330,7 @@ func StartFluxerCalendar(ctx context.Context, st *store.Store, pub *publisher.Se
 		log.Error("invalid Fluxer calendar configuration")
 		return
 	}
-	cal := fluxCalendar{reminders: env("PAKKA_FLUXER_REMINDERS") == "1", desk: d, cfg: pub.Config(), killed: pub.Killed, doc: st.Doc("fluxer-calendar-" + d.guild + "-" + d.forum)}
+	cal := fluxCalendar{eventGroups: env("PAKKA_FLUXER_EVENT_GROUPS") == "1", reminders: env("PAKKA_FLUXER_REMINDERS") == "1", desk: d, cfg: pub.Config(), killed: pub.Killed, doc: st.Doc("fluxer-calendar-" + d.guild + "-" + d.forum)}
 	go func() {
 		ticker := time.NewTicker(20 * time.Second)
 		defer ticker.Stop()

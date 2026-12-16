@@ -288,6 +288,12 @@ show the private reminder command on upcoming posts. The code is the
 delivery status never appear on the forum. Leave the switch unset if
 private reminders are unavailable.
 
+Enable `PAKKA_FLUXER_EVENT_GROUPS=1` after the matching website and
+Fluxer server support the lobby bot. Live Calendar starters and start
+notices then show the event-specific Find players command. The forum
+displays no membership data. Disabling the switch removes the command
+from active starters on refresh. Previous notices remain in history.
+
 ### Fluxer Games
 
 Optional. Create a forum named `games` with tags `Live`, `Beta` and

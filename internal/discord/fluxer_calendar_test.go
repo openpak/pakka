@@ -87,7 +87,7 @@ func TestCalendarThreadLifecycle(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	c := fluxCalendar{reminders: true, doc: st.Doc("cal"), killed: func() bool { return killed }, cfg: publisher.Config{ChatURL: srv.URL, ChatKey: "feed", Categories: map[string]bool{publisher.CatSplatfest: true}}, desk: &fluxDesk{origin: srv.URL, http: srv.Client(), token: "synthetic", guild: "10", botID: "20", forum: "30"}}
+	c := fluxCalendar{eventGroups: true, reminders: true, doc: st.Doc("cal"), killed: func() bool { return killed }, cfg: publisher.Config{ChatURL: srv.URL, ChatKey: "feed", Categories: map[string]bool{publisher.CatSplatfest: true}}, desk: &fluxDesk{origin: srv.URL, http: srv.Client(), token: "synthetic", guild: "10", botID: "20", forum: "30"}}
 	tick := func() {
 		t.Helper()
 		if err := c.tick(t.Context(), now); err != nil {
@@ -131,6 +131,14 @@ func TestCalendarThreadLifecycle(t *testing.T) {
 	feed.Checked = now
 	tick()
 	tick()
+	if !strings.Contains(starter["content"].(string), "!lobby event 1ccb91c44047") || len(notices) != 2 || !strings.Contains(notices[1], "!lobby event 1ccb91c44047") {
+		t.Fatal("missing event group command")
+	}
+	c.eventGroups = false
+	tick()
+	if strings.Contains(starter["content"].(string), "!lobby event") || len(notices) != 2 {
+		t.Fatal("group toggle")
+	}
 	feed.Cancelled = []string{event.ID}
 	feed.Events = []fluxEvent{}
 	tick()
