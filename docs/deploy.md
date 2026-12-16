@@ -281,6 +281,13 @@ Confirmed cancellations and elapsed end times lock the thread on refresh.
 The publisher kill switch pauses updates. Unsetting the forum ID and
 restarting stops sync and leaves existing discussions in place.
 
+If the native website bridge and Fluxer server have reminder delivery
+enabled for the same Pakka account, set `PAKKA_FLUXER_REMINDERS=1` to
+show the private reminder command on upcoming posts. The code is the
+12-character public event marker. Saved reminders, recipients and
+delivery status never appear on the forum. Leave the switch unset if
+private reminders are unavailable.
+
 ### Fluxer Games
 
 Optional. Create a forum named `games` with tags `Live`, `Beta` and

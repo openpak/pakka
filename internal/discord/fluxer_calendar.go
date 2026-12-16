@@ -36,10 +36,11 @@ type calendarPost struct {
 	Start, End                              time.Time
 }
 type fluxCalendar struct {
-	desk   *fluxDesk
-	doc    store.Doc
-	cfg    publisher.Config
-	killed func() bool
+	reminders bool
+	desk      *fluxDesk
+	doc       store.Doc
+	cfg       publisher.Config
+	killed    func() bool
 }
 
 var calendarArt = map[string]string{
@@ -238,6 +239,9 @@ func (c *fluxCalendar) tick(ctx context.Context, now time.Time) error {
 		}
 		raw, _ := json.Marshal(e)
 		rev := fmt.Sprintf("%s/%x", phase, sha256.Sum256(raw))
+		if c.reminders && phase == "Upcoming" {
+			rev += "/reminders"
+		}
 		if exists && old.Revision == rev && now.Sub(old.Refreshed) < 6*24*time.Hour {
 			continue
 		}
@@ -260,6 +264,9 @@ func (c *fluxCalendar) tick(ctx context.Context, now time.Time) error {
 func (c *fluxCalendar) apply(ctx context.Context, e fluxEvent, phase, tag string, old calendarPost) (calendarPost, error) {
 	d := c.desk
 	name, msg := e.card(phase)
+	if c.reminders && phase == "Upcoming" {
+		msg["content"] = msg["content"].(string) + "\nFor a private reminder, DM Pakka `!remind " + strings.TrimPrefix(e.marker(), "Event ") + "`."
+	}
 	cat := e.category()
 	closing := phase == "Cancelled" || phase == "Ended"
 	if closing {
@@ -311,7 +318,7 @@ func StartFluxerCalendar(ctx context.Context, st *store.Store, pub *publisher.Se
 		log.Error("invalid Fluxer calendar configuration")
 		return
 	}
-	cal := fluxCalendar{desk: d, cfg: pub.Config(), killed: pub.Killed, doc: st.Doc("fluxer-calendar-" + d.guild + "-" + d.forum)}
+	cal := fluxCalendar{reminders: env("PAKKA_FLUXER_REMINDERS") == "1", desk: d, cfg: pub.Config(), killed: pub.Killed, doc: st.Doc("fluxer-calendar-" + d.guild + "-" + d.forum)}
 	go func() {
 		ticker := time.NewTicker(20 * time.Second)
 		defer ticker.Stop()

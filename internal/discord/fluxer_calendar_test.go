@@ -16,7 +16,7 @@ import (
 
 func TestCalendarThreadLifecycle(t *testing.T) {
 	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
-	event := fluxEvent{ID: "special/example", Game: "Splatoon 3", Title: "Splatfest · @everyone", Detail: "Team A vs Team B", Start: now.Add(time.Hour), End: now.Add(8 * time.Hour), Code: "123412341234"}
+	event := fluxEvent{ID: "special/searchtest", Game: "Splatoon 3", Title: "Splatfest · @everyone", Detail: "Team A vs Team B", Start: now.Add(time.Hour), End: now.Add(8 * time.Hour), Code: "123412341234"}
 	feed := fluxCalendarFeed{Checked: now, Events: []fluxEvent{event}}
 	var creates, edits, archives int
 	var notices []string
@@ -62,7 +62,7 @@ func TestCalendarThreadLifecycle(t *testing.T) {
 			creates++
 			starter = payload["message"].(map[string]any)
 			content := starter["content"].(string)
-			if strings.Contains(content, "@") || strings.Contains(content, "1234") || !strings.Contains(content, "<t:") || !strings.Contains(content, "Follow") {
+			if strings.Contains(content, "@") || strings.Contains(content, "1234") || !strings.Contains(content, "<t:") || !strings.Contains(content, "Follow") || !strings.Contains(content, "!remind 1ccb91c44047") {
 				t.Error(content)
 			}
 			thread = map[string]any{"name": payload["name"], "type": 11, "guild_id": "10", "parent_id": "30", "owner_id": "20", "id": "40"}
@@ -87,7 +87,7 @@ func TestCalendarThreadLifecycle(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	c := fluxCalendar{doc: st.Doc("cal"), killed: func() bool { return killed }, cfg: publisher.Config{ChatURL: srv.URL, ChatKey: "feed", Categories: map[string]bool{publisher.CatSplatfest: true}}, desk: &fluxDesk{origin: srv.URL, http: srv.Client(), token: "synthetic", guild: "10", botID: "20", forum: "30"}}
+	c := fluxCalendar{reminders: true, doc: st.Doc("cal"), killed: func() bool { return killed }, cfg: publisher.Config{ChatURL: srv.URL, ChatKey: "feed", Categories: map[string]bool{publisher.CatSplatfest: true}}, desk: &fluxDesk{origin: srv.URL, http: srv.Client(), token: "synthetic", guild: "10", botID: "20", forum: "30"}}
 	tick := func() {
 		t.Helper()
 		if err := c.tick(t.Context(), now); err != nil {
