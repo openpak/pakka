@@ -182,6 +182,8 @@ func run() error {
 			ModIngestKey:     cfg.ModIngestKey,
 			Tickets:          ticketBridge,
 			TicketsIngestKey: cfg.TicketsIngestKey,
+			Triage:           bot.Triage(),
+			T3CallbackKey:    cfg.T3WebhookSecret,
 			Shops:            shops,
 			Lander:           lander,
 			Relay:            relay,
@@ -626,7 +628,7 @@ func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, tb *dis
 	}
 	triageClient := decisionClient.WithModel(cfg.AgyTriageModel, cfg.AgyTriageEffort)
 	ccfg := chat.LoadConfig("")
-	t3Trigger := discord.NewWebhookT3Trigger(cfg.T3WebhookURL, cfg.T3WebhookSecret)
+	t3Trigger := discord.NewWebhookT3Trigger(cfg.T3WebhookURL, cfg.T3WebhookSecret).WithFollowupURL(cfg.T3FollowupWebhookURL)
 	tm := discord.NewTriageMonitor(discord.TriageOptions{
 		Model:          investigate.ClientModel{Client: triageClient},
 		ModelLabel:     triageClient.ModelName(),

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"pakka/internal/chat"
 	"pakka/internal/diagnostics"
@@ -43,6 +44,8 @@ type Options struct {
 	ModIngestKey     string
 	Tickets          *discord.TicketBridge // nil = unified ticket events off
 	TicketsIngestKey string
+	Triage           *discord.TriageMonitor // nil = triage callbacks return 503
+	T3CallbackKey    string
 	Shops            map[string]*eshop.BrokenTracker // console -> broken tracker
 	Lander           *news.Lander
 	Relay            discord.Sender
@@ -66,6 +69,8 @@ type Server struct {
 	modIngestKey     string
 	tickets          *discord.TicketBridge
 	ticketsIngestKey string
+	triage           *discord.TriageMonitor
+	t3CallbackKey    string
 	shops            map[string]*eshop.BrokenTracker
 	lander           *news.Lander
 	relay            discord.Sender
@@ -94,6 +99,8 @@ func New(opts Options) *Server {
 		modIngestKey:     opts.ModIngestKey,
 		tickets:          opts.Tickets,
 		ticketsIngestKey: opts.TicketsIngestKey,
+		triage:           opts.Triage,
+		t3CallbackKey:    strings.TrimSpace(opts.T3CallbackKey),
 		shops:            opts.Shops,
 		lander:           opts.Lander,
 		relay:            opts.Relay,
@@ -118,6 +125,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/moderation/community", s.assessCommunity)
 	mux.HandleFunc("POST /v1/tickets/events", s.createTicketEvent)
 	mux.HandleFunc("POST /v1/tickets/assist", s.assistTicket)
+	mux.HandleFunc("POST /v1/triage/reports/{id}/thread", s.recordTriageT3Thread)
+	mux.HandleFunc("POST /v1/triage/reports/{id}/followup", s.postTriageT3Followup)
 	s.registerPublisher(mux)
 	s.registerSplatfest(mux)
 	s.registerEvents(mux)

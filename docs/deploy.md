@@ -255,6 +255,17 @@ are excluded. Delivery can fail when DMs are disabled. Use the private
 thread to follow up. A signed T3 request requires an explicit admin
 `!forward reviewed summary`.
 
+### T3 Code triage webhooks and callbacks
+
+When `PAKKA_T3_WEBHOOK_URL` is set (and optionally `PAKKA_T3_WEBHOOK_SECRET` for `X-Pakka-Signature: sha256=...`), approving a Discord `#bug-reports` card, running `!t3 [note]` in a `#tickets` thread, or calling `POST /v1/tickets/assist` with `action: "t3"` sends `event: "bug_report_approved"` with `delivery_key`, `subject`, `attachment_details`, and `images` (freshly fetched `cdn.discordapp.com` / `media.discordapp.net` image URLs only; internal notes and plain staff-only messages are excluded). Fluxer `!forward` remains summary-only and omits player identity, conversation, and attachments.
+
+Pakka records `deliveryId`, `threadId`, and `threadUrl` when returned by the webhook and persists them on `triage-bugs`. Running `!t3 <note>` (with optional image) on a ticket that already has an opened T3 report sends `event: "bug_report_followup"` (with `delivery_key` set to `followup_id`, `report_id`, `t3_thread_id`, and `t3_delivery_id`) to `PAKKA_T3_FOLLOWUP_WEBHOOK_URL` when set, or `PAKKA_T3_WEBHOOK_URL` otherwise.
+
+Two private callback endpoints (authenticated via `Authorization: Bearer` or `X-Internal-Key` matching `PAKKA_T3_WEBHOOK_SECRET`, fail-closed when unset) support two-way thread tracking:
+
+- `POST /v1/triage/reports/{id}/thread` — records `t3_thread_id`, `t3_thread_url` (`t3-thread://` or `https://`), and optional `t3_delivery_id` on an existing report and updates its Discord card.
+- `POST /v1/triage/reports/{id}/followup` — posts a curated, staff-only update or clarifying question (`message`, 1–1800 characters) to the ticket's private `#tickets` forum thread (or the report's staff alerts channel). It never messages players directly.
+
 ## Fluxer dashboards
 
 Run one Pakka worker with the Fluxer origin, guild, bot ID and bot token

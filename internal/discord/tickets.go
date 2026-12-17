@@ -1089,7 +1089,7 @@ func (tb *TicketBridge) handleThreadCommand(ctx context.Context, b *Bot, sender 
 			return true
 		}
 		var bodyParts []string
-		var attName string
+		var attNames []string
 		for _, m := range ticketRes.Messages {
 			if m == nil || m.Internal {
 				continue
@@ -1097,25 +1097,31 @@ func (tb *TicketBridge) handleThreadCommand(ctx context.Context, b *Bot, sender 
 			if m.Body != "" {
 				bodyParts = append(bodyParts, m.Body)
 			}
-			if attName == "" && m.AttachmentName != "" {
-				attName = m.AttachmentName
+			if m.AttachmentName != "" {
+				attNames = append(attNames, m.AttachmentName)
 			}
+		}
+		var firstAtt string
+		if len(attNames) > 0 {
+			firstAtt = attNames[0]
 		}
 		authorID := t.DiscordUserID
 		if authorID == "" {
 			authorID = t.AccountID
 		}
 		reply := tb.triage.TriggerManualTicketT3(ctx, TicketTriageInput{
-			TicketID:       t.ID,
-			Subject:        t.Subject,
-			Category:       t.Category,
-			Source:         "ticket",
-			AuthorID:       authorID,
-			AuthorName:     t.DisplayName,
-			Body:           strings.Join(bodyParts, "\n---\n"),
-			AttachmentName: attName,
-			ThreadID:       in.ChannelID,
-			AdminURL:       fmt.Sprintf("%s/admin/tickets/%d", tb.publicURL, t.ID),
+			TicketID:        t.ID,
+			Subject:         t.Subject,
+			Category:        t.Category,
+			Source:          "ticket",
+			AuthorID:        authorID,
+			AuthorName:      t.DisplayName,
+			Body:            strings.Join(bodyParts, "\n---\n"),
+			AttachmentName:  firstAtt,
+			AttachmentNames: attNames,
+			Attachments:     in.Attachments,
+			ThreadID:        in.ChannelID,
+			AdminURL:        fmt.Sprintf("%s/admin/tickets/%d", tb.publicURL, t.ID),
 		}, in.AuthorID, rest)
 		b.reply(sender, in.ChannelID, reply)
 	}
@@ -1514,12 +1520,39 @@ func (tb *TicketBridge) AssistTicket(ctx context.Context, id int64, actor, actio
 		return "", false
 	}
 	var parts []string
+	var attNames []string
 	for _, m := range res.Messages {
-		if m != nil && !m.Internal && m.Body != "" {
+		if m == nil || m.Internal {
+			continue
+		}
+		if m.Body != "" {
 			parts = append(parts, m.Body)
 		}
+		if m.AttachmentName != "" {
+			attNames = append(attNames, m.AttachmentName)
+		}
 	}
-	in := TicketTriageInput{TicketID: id, Subject: t.Subject, Category: t.Category, Source: "app", Body: strings.Join(parts, "\n---\n"), ThreadID: t.DiscordThreadID, AdminURL: fmt.Sprintf("%s/admin/tickets/%d", tb.publicURL, id)}
+	var firstAtt string
+	if len(attNames) > 0 {
+		firstAtt = attNames[0]
+	}
+	authorID := t.DiscordUserID
+	if authorID == "" {
+		authorID = t.AccountID
+	}
+	in := TicketTriageInput{
+		TicketID:        id,
+		Subject:         t.Subject,
+		Category:        t.Category,
+		Source:          "app",
+		AuthorID:        authorID,
+		AuthorName:      t.DisplayName,
+		Body:            strings.Join(parts, "\n---\n"),
+		AttachmentName:  firstAtt,
+		AttachmentNames: attNames,
+		ThreadID:        t.DiscordThreadID,
+		AdminURL:        fmt.Sprintf("%s/admin/tickets/%d", tb.publicURL, id),
+	}
 	switch action {
 	case "draft":
 		out, err := tb.triage.evaluateTicket(ctx, in)

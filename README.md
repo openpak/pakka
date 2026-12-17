@@ -386,7 +386,7 @@ separately. No publisher credentials or participant lists go to the client.
 
 ### Community ticket assistance
 
-The authenticated website bridge can request a private suggested reply or a manual T3 Code escalation through POST /v1/tickets/assist. This requires the configured ticket ingest key. Pakka reloads the ticket, excludes internal notes and attachment files, and uses the existing triage model or signed T3 webhook. Drafts require human review and a separate send action.
+The authenticated website bridge can request a private suggested reply or a manual T3 Code escalation through POST /v1/tickets/assist. This requires the configured ticket ingest key. Pakka reloads the ticket and excludes internal notes and non-image attachment files. Drafts use the existing triage model with text and attachment filenames only and require human review before sending. T3 Code escalations send a signed webhook containing the subject, player-visible discussion, and fresh Discord CDN image attachment links (when mirrored in the staff ticket thread). Subsequent `!t3 <note>` runs on an already-opened ticket send `bug_report_followup` updates (with optional newly attached images) instead of opening a duplicate thread.
 
 ### Public Updates feed
 

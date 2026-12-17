@@ -25,7 +25,7 @@ func clearEnv(t *testing.T) {
 		"PAKKA_DISCORD_WELCOME_INTERVAL", "PAKKA_STATUS_TARGETS", "PAKKA_STATUS_INTERVAL",
 		"PAKKA_DISCORD_SETUP_CHANNEL", "PAKKA_DISCORD_HELP_CHANNELS", "PAKKA_DISCORD_CONNECTION_CHANNEL",
 		"PAKKA_DISCORD_BUG_CHANNEL", "PAKKA_DISCORD_TRIAGE", "PAKKA_TRIAGE_COOLDOWN",
-		"PAKKA_T3_WEBHOOK_URL", "PAKKA_T3_WEBHOOK_SECRET",
+		"PAKKA_T3_WEBHOOK_URL", "PAKKA_T3_FOLLOWUP_WEBHOOK_URL", "PAKKA_T3_WEBHOOK_SECRET",
 		"PAKKA_DISCORD_MODLOG_CHANNEL", "PAKKA_DISCORD_OPS_ALERTS_CHANNEL",
 		"PAKKA_LOG_WATCH_UNITS", "PAKKA_DISCORD_GATEWAY",
 		"PAKKA_ESHOP_API_BASE", "PAKKA_ESHOP_INTERNAL_KEY", "PAKKA_ESHOP_SOURCES",
@@ -163,10 +163,13 @@ func TestAgyTierInheritanceAndModDefaults(t *testing.T) {
 	t.Setenv("PAKKA_AGY_TRIAGE_MODEL", "gemini-4-neon-medium")
 	t.Setenv("PAKKA_TRIAGE_COOLDOWN", "90s")
 	t.Setenv("PAKKA_T3_WEBHOOK_URL", "https://relay.t3.codes/v1/hooks/example")
+	t.Setenv("PAKKA_T3_FOLLOWUP_WEBHOOK_URL", "https://relay.t3.codes/v1/hooks/followup")
 	t.Setenv("PAKKA_T3_WEBHOOK_SECRET", "s3cr3t")
 	if cfg := Load(); cfg.AgyTriageModel != "gemini-4-neon-medium" || cfg.TriageCooldown != 90*time.Second ||
-		cfg.T3WebhookURL != "https://relay.t3.codes/v1/hooks/example" || cfg.T3WebhookSecret != "s3cr3t" {
-		t.Errorf("triage overrides not applied: %q / %s / %q", cfg.AgyTriageModel, cfg.TriageCooldown, cfg.T3WebhookURL)
+		cfg.T3WebhookURL != "https://relay.t3.codes/v1/hooks/example" ||
+		cfg.T3FollowupWebhookURL != "https://relay.t3.codes/v1/hooks/followup" ||
+		cfg.T3WebhookSecret != "s3cr3t" {
+		t.Errorf("triage overrides not applied: %q / %s / %q / %q", cfg.AgyTriageModel, cfg.TriageCooldown, cfg.T3WebhookURL, cfg.T3FollowupWebhookURL)
 	}
 	t.Setenv("PAKKA_DISCORD_TRIAGE", "false")
 	if cfg := Load(); cfg.DiscordTriageEnabled {
