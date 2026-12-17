@@ -1,13 +1,15 @@
 name: release
 
-# Tag a release (v1.2.3) and this publishes ghcr.io/openpak/<repo>:1.2.3, :1.2 and :latest for
-# amd64 and arm64. Deployed hosts run podman-auto-update against :latest, so pushing a tag is
-# the deploy. Each arch builds natively on a GitHub-hosted runner and pushes by digest only;
-# the publish job then writes the one multi-arch manifest under the release tags.
+# Pushes to main publish ghcr.io/openpak/<repo>:latest; tagging a release (v1.2.3) also
+# publishes :1.2.3, :1.2 and :latest for amd64 and arm64. Deployed hosts run podman-auto-update
+# against :latest, so pushing to main or tagging a release is the deploy. Each arch builds
+# natively on a GitHub-hosted runner and pushes by digest only; the publish job then writes the
+# one multi-arch manifest under the target tags.
 #
 # Manual run with dry_run=true builds both arches and pushes nothing.
 on:
   push:
+    branches: [main]
     tags: ['v*.*.*']
   workflow_dispatch:
     inputs:

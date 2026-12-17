@@ -28,7 +28,7 @@ GOWORK=off go mod verify
 The image uses a static Go 1.27 build, a verified target-arch musl `agy` CLI binary and an Alpine 3.25
 runtime. It runs as uid 65532 with `/app/data` writable and `/app/workdir` empty read-only
 for `agy` subprocess isolation. Every listener is >= 20000, so no capability is needed
-(rootless podman). Release images are built by CI on `v*.*.*` tags.
+(rootless podman). Release images are built by CI on pushes to `main` (`:latest`) and on `v*.*.*` tags.
 
 The Dockerfile pins agy 1.5.30 by versioned URL and SHA-512 for amd64 and arm64. Update both checksums with the URLs and verify both builds before releasing. The child receives only selected runtime, certificate and Google authentication variables. Use `PAKKA_AGY_GEMINI_API_KEY` for API key mode. A bare `GEMINI_API_KEY` is ignored.
 
