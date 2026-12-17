@@ -155,3 +155,16 @@ func TestAttachmentOnlyScreeningAndMultilingualClip(t *testing.T) {
 		t.Fatalf("invalid UTF-8 clip: %q", clipped)
 	}
 }
+
+func TestPiracyPromptExcludesModsAndSysPatchTroubleshooting(t *testing.T) {
+	for _, prompt := range []string{openPakDomainContext, monitorSystemPrompt, decisionSystemPrompt} {
+		for _, want := range []string{"sys-patch", "sigpatches", "mods", "ROM hacks"} {
+			if !strings.Contains(prompt, want) {
+				t.Fatalf("prompt missing exclusion %q", want)
+			}
+		}
+		if strings.Contains(prompt, "piracy sigpatches") {
+			t.Fatalf("prompt must not trigger piracy on sigpatches alone")
+		}
+	}
+}

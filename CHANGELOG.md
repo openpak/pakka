@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.1 - 2026-12-17
+
+- Narrow Pakka piracy moderation prompts in `internal/moderation/classifier.go` (`openpak/prds#581`) to target asking where to get pirated content/sources and sharing/linking/uploading/facilitating pirated material, while explicitly excluding game mods, ROM hacks, custom firmware, sysmodules, `sys-patch`, and sigpatch troubleshooting.
+
 ## 0.24.0 - 2026-12-16
 
 - Multilingual piracy moderation, context accuracy, and automated enforcement (`openpak/prds#567`):
