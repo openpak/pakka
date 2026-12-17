@@ -156,6 +156,27 @@ func TestAttachmentOnlyScreeningAndMultilingualClip(t *testing.T) {
 	}
 }
 
+type fakeContextDecider struct {
+	verdict     Assessment
+	err         error
+	calls       int
+	lastMsg     Message
+	lastWindow  ContextWindow
+	lastInitial Assessment
+}
+
+func (f *fakeContextDecider) ModelName() string { return "strong-context-decider" }
+func (f *fakeContextDecider) Decide(ctx context.Context, msg Message, recent []Message, initial Assessment) (Assessment, error) {
+	return f.DecideWithContext(ctx, msg, ContextWindow{Before: recent}, initial)
+}
+func (f *fakeContextDecider) DecideWithContext(_ context.Context, msg Message, around ContextWindow, initial Assessment) (Assessment, error) {
+	f.calls++
+	f.lastMsg = msg
+	f.lastWindow = around
+	f.lastInitial = initial
+	return f.verdict, f.err
+}
+
 func TestPiracyPromptExcludesModsAndSysPatchTroubleshooting(t *testing.T) {
 	for _, prompt := range []string{openPakDomainContext, monitorSystemPrompt, decisionSystemPrompt} {
 		for _, want := range []string{"sys-patch", "sigpatches", "mods", "ROM hacks"} {
@@ -166,5 +187,154 @@ func TestPiracyPromptExcludesModsAndSysPatchTroubleshooting(t *testing.T) {
 		if strings.Contains(prompt, "piracy sigpatches") {
 			t.Fatalf("prompt must not trigger piracy on sigpatches alone")
 		}
+	}
+}
+
+func TestSelfHarmPromptCoversEuphemismsAndNonPunitiveDistress(t *testing.T) {
+	for _, prompt := range []string{monitorSystemPrompt, decisionSystemPrompt} {
+		for _, want := range []string{"self_harm", "me voy a dar un tiro", "keep yourself safe"} {
+			if !strings.Contains(prompt, want) {
+				t.Fatalf("prompt missing self_harm guidance %q", want)
+			}
+		}
+	}
+	if !strings.Contains(decisionSystemPrompt, "BEFORE") || !strings.Contains(decisionSystemPrompt, "AFTER") {
+		t.Fatalf("decision prompt must instruct reviewing BEFORE and AFTER context")
+	}
+	if !strings.Contains(decisionSystemPrompt, `NEVER recommend "warn"`) {
+		t.Fatalf("decision prompt must prohibit punitive warnings for personal distress")
+	}
+}
+
+func TestSelfHarmContextExpansionAndClear(t *testing.T) {
+	scr := &fakeScreener{verdict: Assessment{
+		Flag:            true,
+		Severity:        SeverityHigh,
+		Category:        "self_harm",
+		Reason:          "Ambiguous self-harm phrase.",
+		SuggestedAction: SuggestWarn,
+	}}
+	dec := &fakeContextDecider{verdict: Assessment{
+		Flag:            false,
+		Severity:        SeverityNone,
+		Category:        "none",
+		SuggestedAction: SuggestNone,
+	}}
+
+	var fetchedAfter time.Duration
+	var fetchCalls int
+	now := time.Now().UTC()
+	var flagged int
+	svc := New(Options{
+		Policy:               &Policy{Guild: "g1", Start: now.Add(-time.Hour)},
+		Screener:             scr,
+		Decider:              dec,
+		SelfHarmContextDelay: 25 * time.Millisecond,
+		FetchContext: func(_ context.Context, msg Message) (ContextWindow, error) {
+			fetchCalls++
+			fetchedAfter = time.Since(msg.Timestamp)
+			return ContextWindow{
+				Before: []Message{{AuthorID: "u2", MessageID: "m9", Content: "se me cerró el juego otra vez"}},
+				RepliedTo: &Message{
+					AuthorID:  "u2",
+					MessageID: "m8",
+					Content:   "otra vez falló el jefe final?",
+				},
+				After: []Message{{AuthorID: "u1", MessageID: "m11", Content: "xd ya cargó"}},
+			}, nil
+		},
+		OnFlag: func(Case) (string, string, error) {
+			flagged++
+			return "rev", "m", nil
+		},
+		Log: quiet(),
+	})
+
+	msg := Message{
+		Gateway:          true,
+		Source:           "discord",
+		GuildID:          "g1",
+		RoomID:           "r1",
+		MessageID:        "m10",
+		ReplyToMessageID: "m8",
+		AuthorID:         "u1",
+		Content:          "me voy a dar un tiro",
+		Timestamp:        now,
+	}
+	if c := svc.Process(context.Background(), msg); c != nil {
+		t.Fatalf("expected cleared self_harm false positive, got %+v", c)
+	}
+	if fetchCalls != 1 || fetchedAfter < 20*time.Millisecond {
+		t.Fatalf("expected delayed FetchContext (>=20ms), calls=%d elapsed=%v", fetchCalls, fetchedAfter)
+	}
+	if dec.calls != 1 || len(dec.lastWindow.Before) != 1 || dec.lastWindow.RepliedTo == nil || dec.lastWindow.RepliedTo.MessageID != "m8" || len(dec.lastWindow.After) != 1 {
+		t.Fatalf("unexpected context window passed to decider: calls=%d window=%+v", dec.calls, dec.lastWindow)
+	}
+	if flagged != 0 {
+		t.Fatalf("cleared self_harm leaked %d review notifications", flagged)
+	}
+}
+
+func TestSelfHarmContextFallbackUsesInMemoryAfterHistory(t *testing.T) {
+	scr := &fakeScreener{verdict: Assessment{Flag: false}}
+	dec := &fakeContextDecider{verdict: Assessment{
+		Flag:            false,
+		Severity:        SeverityNone,
+		Category:        "none",
+		SuggestedAction: SuggestNone,
+	}}
+	var svc *Service
+	svc = New(Options{
+		Screener: scr,
+		Decider:  dec,
+		FetchContext: func(_ context.Context, _ Message) (ContextWindow, error) {
+			// Simulate a follow-up message entering the room while context fetch ran.
+			scr.verdict = Assessment{Flag: false}
+			svc.Process(context.Background(), Message{
+				Source:    "openpak-chat",
+				RoomID:    "r1",
+				MessageID: "m3",
+				AuthorID:  "u2",
+				Content:   "lol just reset the run",
+				Timestamp: time.Now().UTC(),
+			})
+			return ContextWindow{}, errors.New("fetch unavailable")
+		},
+		Log: quiet(),
+	})
+
+	svc.Process(context.Background(), Message{
+		Source:    "openpak-chat",
+		RoomID:    "r1",
+		MessageID: "m1",
+		AuthorID:  "u2",
+		Content:   "died right before the save point",
+		Timestamp: time.Now().UTC(),
+	})
+
+	scr.verdict = Assessment{
+		Flag:            true,
+		Severity:        SeverityMedium,
+		Category:        "self_harm",
+		SuggestedAction: SuggestNone,
+	}
+	if c := svc.Process(context.Background(), Message{
+		Source:    "openpak-chat",
+		RoomID:    "r1",
+		MessageID: "m2",
+		AuthorID:  "u1",
+		Content:   "kill me",
+		Timestamp: time.Now().UTC(),
+	}); c != nil {
+		t.Fatalf("expected cleared case, got %+v", c)
+	}
+	if dec.calls != 1 {
+		t.Fatalf("decider calls = %d, want 1", dec.calls)
+	}
+	if len(dec.lastWindow.Before) != 1 || dec.lastWindow.Before[0].MessageID != "m1" {
+		t.Fatalf("Before = %+v, want [m1]", dec.lastWindow.Before)
+	}
+	if len(dec.lastWindow.After) != 1 || dec.lastWindow.After[0].MessageID != "m3" {
+		t.Fatalf("After = %+v, want [m3]", dec.lastWindow.After)
 	}
 }

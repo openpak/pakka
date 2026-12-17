@@ -561,14 +561,15 @@ func startModeration(ctx context.Context, cfg config.Config, b *discord.Bot, cha
 		}
 	}
 	svc := moderation.New(moderation.Options{
-		Policy:      policy,
-		Screener:    moderation.AgyScreener{Client: monitorClient},
-		Decider:     decider,
-		Store:       st,
-		Redact:      func(s string) string { return discord.RedactWith(s, redactExtras) },
-		Cooldown:    cfg.ModCooldown,
-		MinSeverity: moderation.Severity(cfg.ModMinSeverity),
-		Log:         log,
+		Policy:               policy,
+		Screener:             moderation.AgyScreener{Client: monitorClient},
+		Decider:              decider,
+		Store:                st,
+		Redact:               func(s string) string { return discord.RedactWith(s, redactExtras) },
+		Cooldown:             cfg.ModCooldown,
+		MinSeverity:          moderation.Severity(cfg.ModMinSeverity),
+		SelfHarmContextDelay: 10 * time.Second,
+		Log:                  log,
 	})
 	if b != nil {
 		b.SetModeration(svc, cfg.ModReviewChannel, cfg.ModChannels)

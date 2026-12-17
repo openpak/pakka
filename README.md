@@ -168,8 +168,11 @@ channels, or `PAKKA_MOD_CHANNELS`), website/app player chat, and external chat
 services posting to `POST /v1/moderation/messages` (authenticated with
 `PAKKA_MOD_INGEST_KEY` when set). A lightweight monitor model
 (`PAKKA_AGY_MONITOR_MODEL`) screens messages in conversation context; when a
-stronger decision model (`PAKKA_AGY_DECISION_MODEL`) is configured, it runs a
-second-pass check to drop false positives and recommend an action. By default
+stronger decision model (`PAKKA_AGY_DECISION_MODEL`) is configured, it fetches
+wider surrounding Discord channel context (messages before, replied-to, and
+after, with a brief follow-up window for `self_harm`) and runs a second-pass
+check to drop false positives (including figurative `self_harm` euphemisms or
+gaming hyperbole) and recommend an action. By default
 staff review each flag. With the optional
 [Discord warning policy](docs/deploy.md#discord-warning-policy) enabled,
 confirmed piracy and high-severity posts are deleted automatically; a first

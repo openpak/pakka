@@ -64,6 +64,9 @@ func (s *Service) AssessCommunityWithContext(ctx context.Context, msg Message, r
 	}
 	final = normalizeAssessment(final)
 	if !final.Flag {
+		if first.Category == "self_harm" || first.Category == "piracy" {
+			return CommunityAssessment{Decision: "clear"}, nil
+		}
 		return review, nil
 	}
 	confirmedCase := Case{

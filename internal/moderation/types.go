@@ -7,7 +7,10 @@
 // high-severity posts, and enforces tiered piracy warnings and auto-bans.
 package moderation
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // Severity grades a moderation finding.
 type Severity string
@@ -57,6 +60,8 @@ type Message struct {
 	RoomName string `json:"room_name,omitempty"`
 	// MessageID is the source-native message identifier (used for jump links).
 	MessageID string `json:"message_id,omitempty"`
+	// ReplyToMessageID identifies the replied-to message when known.
+	ReplyToMessageID string `json:"reply_to_message_id,omitempty"`
 	// AuthorID is the source-native user or account identifier.
 	AuthorID string `json:"author_id"`
 	// AuthorName is an optional display name for moderator context.
@@ -70,6 +75,18 @@ type Message struct {
 	// Timestamp is when the message was sent (defaults to now).
 	Timestamp time.Time `json:"timestamp,omitempty"`
 }
+
+// ContextWindow holds surrounding conversation messages for second-pass review.
+// Before and After are ordered oldest to newest and exclude the target message.
+type ContextWindow struct {
+	Before    []Message
+	After     []Message
+	RepliedTo *Message
+}
+
+// ContextFetcher retrieves deeper surrounding conversation context around a
+// flagged message (before, replied-to, and after) for second-pass review.
+type ContextFetcher func(ctx context.Context, msg Message) (ContextWindow, error)
 
 // Assessment is the structured verdict from either the monitor or decision model.
 type Assessment struct {

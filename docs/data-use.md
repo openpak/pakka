@@ -43,7 +43,10 @@ Multi-model tiers are supported through configuration:
   summaries such as console names, friend counts and service status.
 - When moderation is enabled, screening and optional confirmation use filtered
   message text, attachment filenames, and temporary speaker labels across any
-  language. Pakka keeps account, author and room metadata and website grants out
+  language. For flagged Discord messages, second-pass confirmation may also
+  fetch surrounding messages in that channel (before, replied-to, and after the
+  flagged message), all filtered and speaker-anonymized before reaching the
+  model. Pakka keeps account, author and room metadata and website grants out
   of these prompts.
 - Staff may receive flagged excerpts and identifiers for review. Player chat
   flags require human review. The separate [Discord warning policy](deploy.md#discord-warning-policy)

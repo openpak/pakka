@@ -75,3 +75,21 @@ func TestCommunityContextPiracyAndRemoval(t *testing.T) {
 		t.Fatalf("unconfirmed error set remove/ban: %+v err=%v", got, err)
 	}
 }
+
+func TestCommunitySelfHarmClearedDropsUrgentFlag(t *testing.T) {
+	sh := Assessment{Flag: true, Category: "self_harm", Severity: SeverityHigh, SuggestedAction: SuggestNone}
+	scr := &fakeScreener{verdict: sh}
+	dec := &fakeDecider{verdict: Assessment{Flag: false, Severity: SeverityNone, Category: "none", SuggestedAction: SuggestNone}}
+	svc := New(Options{Screener: scr, Decider: dec, Log: quiet()})
+
+	got, err := svc.AssessCommunityWithContext(context.Background(), Message{AuthorID: "u1", Content: "me voy a dar un tiro"}, nil)
+	if err != nil || got.Decision != "clear" || got.Remove || got.Ban {
+		t.Fatalf("cleared self_harm = %+v err=%v", got, err)
+	}
+
+	dec.err = errors.New("offline")
+	got, err = svc.AssessCommunityWithContext(context.Background(), Message{AuthorID: "u1", Content: "me voy a dar un tiro"}, nil)
+	if err != nil || got.Decision != "urgent" || got.Remove || got.Ban {
+		t.Fatalf("decider error self_harm = %+v err=%v", got, err)
+	}
+}

@@ -36,6 +36,12 @@ type Options struct {
 	Screener Screener
 	// Decider is an optional stronger decision model for second-pass review.
 	Decider Decider
+	// FetchContext optionally retrieves wider surrounding conversation context
+	// (before, replied-to, and after) before invoking Decider.
+	FetchContext ContextFetcher
+	// SelfHarmContextDelay waits after msg.Timestamp before fetching context
+	// when the screener flags self_harm so immediate follow-up banter arrives.
+	SelfHarmContextDelay time.Duration
 	// Store persists cases durably when non-nil and durable.
 	Store *store.Store
 	// OnFlag is called whenever a confirmed case is created (e.g. posts the
@@ -54,15 +60,17 @@ type Options struct {
 // Service buffers chat conversations, screens messages asynchronously, and
 // tracks moderation cases for human review.
 type Service struct {
-	policy      *Policy
-	decisions   sync.Mutex
-	screener    Screener
-	decider     Decider
-	onFlag      func(Case) (string, string, error)
-	redact      func(string) string
-	cooldown    time.Duration
-	minSeverity Severity
-	log         *slog.Logger
+	policy               *Policy
+	decisions            sync.Mutex
+	screener             Screener
+	decider              Decider
+	fetchContext         ContextFetcher
+	selfHarmContextDelay time.Duration
+	onFlag               func(Case) (string, string, error)
+	redact               func(string) string
+	cooldown             time.Duration
+	minSeverity          Severity
+	log                  *slog.Logger
 
 	mu      sync.Mutex
 	doc     store.Doc
@@ -88,18 +96,20 @@ func New(opts Options) *Service {
 		opts.Log = slog.Default()
 	}
 	s := &Service{
-		policy:      opts.Policy,
-		screener:    opts.Screener,
-		decider:     opts.Decider,
-		onFlag:      opts.OnFlag,
-		redact:      opts.Redact,
-		cooldown:    opts.Cooldown,
-		minSeverity: opts.MinSeverity,
-		log:         opts.Log,
-		history:     map[string][]Message{},
-		last:        map[string]time.Time{},
-		byID:        map[string]int{},
-		queue:       make(chan Message, defaultQueueSize),
+		policy:               opts.Policy,
+		screener:             opts.Screener,
+		decider:              opts.Decider,
+		fetchContext:         opts.FetchContext,
+		selfHarmContextDelay: opts.SelfHarmContextDelay,
+		onFlag:               opts.OnFlag,
+		redact:               opts.Redact,
+		cooldown:             opts.Cooldown,
+		minSeverity:          opts.MinSeverity,
+		log:                  opts.Log,
+		history:              map[string][]Message{},
+		last:                 map[string]time.Time{},
+		byID:                 map[string]int{},
+		queue:                make(chan Message, defaultQueueSize),
 	}
 	if opts.Store.Durable() {
 		s.doc, s.durable = opts.Store.Doc("mod-cases"), true
@@ -117,6 +127,14 @@ func (s *Service) SetOnFlag(fn func(Case) (string, string, error)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.onFlag = fn
+}
+
+// SetContextFetcher attaches or replaces the surrounding-context fetcher used
+// during second-pass review.
+func (s *Service) SetContextFetcher(fn ContextFetcher) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fetchContext = fn
 }
 
 // Run starts background worker goroutines until ctx is canceled.
@@ -210,15 +228,67 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 	confirmed := false
 	decisionModel := ""
 	if s.decider != nil {
+		if initial.Category == "self_harm" && s.selfHarmContextDelay > 0 && !msg.Timestamp.IsZero() {
+			remaining := s.selfHarmContextDelay - time.Since(msg.Timestamp)
+			if remaining > s.selfHarmContextDelay {
+				remaining = s.selfHarmContextDelay
+			}
+			if remaining > 0 {
+				timer := time.NewTimer(remaining)
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return nil
+				case <-timer.C:
+				}
+			}
+		}
+
+		around := ContextWindow{Before: recent}
+		s.mu.Lock()
+		fetcher := s.fetchContext
+		s.mu.Unlock()
+		if fetcher != nil {
+			fetchCtx, fetchCancel := context.WithTimeout(ctx, 10*time.Second)
+			fetched, fetchErr := fetcher(fetchCtx, msg)
+			fetchCancel()
+			if fetchErr != nil {
+				s.log.Warn("moderation context fetch failed, using rolling history",
+					"source", msg.Source, "room", msg.RoomID, "category", initial.Category, "err", fetchErr)
+			} else {
+				if len(fetched.Before) > 0 {
+					around.Before = fetched.Before
+				}
+				if len(fetched.After) > 0 {
+					around.After = fetched.After
+				}
+				if fetched.RepliedTo != nil {
+					around.RepliedTo = fetched.RepliedTo
+				}
+				s.log.Info("moderation context fetched",
+					"source", msg.Source, "room", msg.RoomID, "category", initial.Category,
+					"before", len(around.Before), "after", len(around.After), "has_reply", around.RepliedTo != nil)
+			}
+		}
+		if len(around.After) == 0 {
+			around.After = s.afterHistory(roomKey, msg)
+		}
+
 		decCtx, decCancel := context.WithTimeout(ctx, 60*time.Second)
 		defer decCancel()
-		verdict, err := s.decider.Decide(decCtx, msg, recent, initial)
+		var verdict Assessment
+		var err error
+		if cd, ok := s.decider.(ContextDecider); ok {
+			verdict, err = cd.DecideWithContext(decCtx, msg, around, initial)
+		} else {
+			verdict, err = s.decider.Decide(decCtx, msg, around.Before, initial)
+		}
 		if err != nil {
 			s.log.Warn("moderation decision model failed, falling back to screener flag",
 				"source", msg.Source, "room", msg.RoomID, "err", err)
 		} else {
 			verdict = normalizeAssessment(verdict)
-			if !verdict.Flag && (!live || initial.SuggestedAction != SuggestWarn || initial.Category == "piracy") {
+			if !verdict.Flag && (!live || initial.SuggestedAction != SuggestWarn || initial.Category == "piracy" || initial.Category == "self_harm") {
 				s.log.Info("moderation flag cleared by decision model",
 					"source", msg.Source, "room", msg.RoomID, "author", msg.AuthorID,
 					"screener_category", initial.Category)
@@ -399,6 +469,30 @@ func (s *Service) appendHistoryLocked(roomKey string, msg Message) {
 		h = append([]Message(nil), h[len(h)-defaultHistoryPerRoom:]...)
 	}
 	s.history[roomKey] = h
+}
+
+func (s *Service) afterHistory(roomKey string, msg Message) []Message {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h := s.history[roomKey]
+	idx := -1
+	for i := len(h) - 1; i >= 0; i-- {
+		if msg.MessageID != "" {
+			if h[i].MessageID == msg.MessageID {
+				idx = i
+				break
+			}
+			continue
+		}
+		if h[i].AuthorID == msg.AuthorID && h[i].Content == msg.Content && h[i].Timestamp.Equal(msg.Timestamp) {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 || idx+1 >= len(h) {
+		return nil
+	}
+	return append([]Message(nil), h[idx+1:]...)
 }
 
 func (s *Service) rebuildIndexLocked() {

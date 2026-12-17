@@ -75,6 +75,7 @@ type Bot struct {
 	modReviewChannel string
 	modChannels      map[string]bool // empty = all non-staff channels
 	modExec          ModExecutor
+	modCtx           modContextReader
 	modAction        sync.Mutex
 	tickets          *TicketBridge     // nil = unified Discord/website ticket bridge off
 	triage           *TriageMonitor    // nil = #help / #bug-reports Neon triage off
@@ -285,17 +286,18 @@ func (b *Bot) submitModeration(in Incoming) {
 		return
 	}
 	b.mod.Submit(moderation.Message{
-		Gateway:     !in.SentAt.IsZero(),
-		Timestamp:   in.SentAt,
-		Source:      "discord",
-		GuildID:     in.GuildID,
-		RoomID:      in.ChannelID,
-		MessageID:   in.MessageID,
-		AuthorID:    in.AuthorID,
-		AuthorName:  in.AuthorName,
-		AuthorStaff: hasAnyRole(b.modRoles, in.Roles),
-		Content:     content,
-		Attachments: attNames,
+		Gateway:          !in.SentAt.IsZero(),
+		Timestamp:        in.SentAt,
+		Source:           "discord",
+		GuildID:          in.GuildID,
+		RoomID:           in.ChannelID,
+		MessageID:        in.MessageID,
+		ReplyToMessageID: in.ReplyToMessageID,
+		AuthorID:         in.AuthorID,
+		AuthorName:       in.AuthorName,
+		AuthorStaff:      hasAnyRole(b.modRoles, in.Roles),
+		Content:          content,
+		Attachments:      attNames,
 	})
 }
 
@@ -336,17 +338,22 @@ func (b *Bot) onMessageUpdate(_ *discordgo.Session, m *discordgo.MessageUpdate) 
 			sentAt = ts.UTC()
 		}
 	}
+	var replyMsgID string
+	if m.MessageReference != nil {
+		replyMsgID = m.MessageReference.MessageID
+	}
 	b.HandleEdit(Incoming{
-		SentAt:      sentAt,
-		AuthorID:    m.Author.ID,
-		AuthorName:  m.Author.Username,
-		AuthorBot:   m.Author.Bot,
-		GuildID:     m.GuildID,
-		ChannelID:   m.ChannelID,
-		MessageID:   m.ID,
-		Roles:       memberRoles(m.Member),
-		Content:     m.Content,
-		Attachments: discordAttachments(m.Attachments),
+		SentAt:           sentAt,
+		AuthorID:         m.Author.ID,
+		AuthorName:       m.Author.Username,
+		AuthorBot:        m.Author.Bot,
+		GuildID:          m.GuildID,
+		ChannelID:        m.ChannelID,
+		MessageID:        m.ID,
+		ReplyToMessageID: replyMsgID,
+		Roles:            memberRoles(m.Member),
+		Content:          m.Content,
+		Attachments:      discordAttachments(m.Attachments),
 	})
 }
 

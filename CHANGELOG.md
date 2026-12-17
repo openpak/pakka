@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Expand `self_harm` moderation context and filter euphemisms (`openpak/prds#585`):
+  - Wait for a brief settle window (`SelfHarmContextDelay`, 10s in production) on `self_harm` screener flags and fetch fuller surrounding Discord context (up to 20 messages before, any same-channel replied-to message, and up to 15 messages after, with in-memory post-message fallback) for second-pass confirmation via `ContextDecider`.
+  - Refine multilingual screener and decision prompts to distinguish figurative idioms, gaming/tech frustration hyperbole, and casual banter from genuine personal crisis or hostile suicide encouragement, and prohibit punitive warnings/sanctions for personal distress.
+  - Drop decider-cleared `self_harm` false positives cleanly in both Discord review (`Service.Process`) and Community (`AssessCommunityWithContext`).
+
 ## 0.25.1 - 2026-12-17
 
 - Narrow Pakka piracy moderation prompts in `internal/moderation/classifier.go` (`openpak/prds#581`) to target asking where to get pirated content/sources and sharing/linking/uploading/facilitating pirated material, while explicitly excluding game mods, ROM hacks, custom firmware, sysmodules, `sys-patch`, and sigpatch troubleshooting.

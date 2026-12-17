@@ -34,3 +34,54 @@ func TestModerationPromptsKeepIdentityLocal(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatConversationWindowPreservesOrderAndRedacts(t *testing.T) {
+	around := ContextWindow{
+		Before: []Message{
+			{Source: "discord", RoomID: "private-room", MessageID: "msg-0", AuthorID: "secret-a", AuthorName: "SecretA", Content: "boss crashed again"},
+		},
+		RepliedTo: &Message{
+			Source: "discord", RoomID: "private-room", MessageID: "msg-1", AuthorID: "secret-b", AuthorName: "SecretB", Content: "Authorization: Bearer tok.sec.val?",
+		},
+		After: []Message{
+			{Source: "discord", RoomID: "private-room", MessageID: "msg-3", AuthorID: "secret-c", AuthorName: "SecretC", Content: "jajaja"},
+		},
+	}
+	msg := Message{
+		Source:           "discord",
+		RoomID:           "private-room",
+		RoomName:         "private-name",
+		MessageID:        "msg-2",
+		ReplyToMessageID: "msg-1",
+		AuthorID:         "secret-a",
+		AuthorName:       "SecretNick",
+		Content:          "contact me@example.com",
+		Attachments:      []string{"pic-alice@example.org.png"},
+	}
+	out := formatConversationWindow(msg, around, &Assessment{
+		Severity: SeverityHigh, Category: "self_harm", SuggestedAction: SuggestNone, Reason: "Bearer confidential",
+	})
+	for _, secret := range []string{"secret-", "SecretA", "SecretB", "SecretC", "SecretNick", "private-room", "private-name", "tok.sec", "me@example", "alice@example", "confidential"} {
+		if strings.Contains(out, secret) {
+			t.Fatalf("sensitive value %q leaked in prompt:\n%s", secret, out)
+		}
+	}
+	markers := []string{
+		"Conversation context BEFORE the message under review (oldest to newest):",
+		"Message being replied to:",
+		"Message under review:",
+		"Conversation context AFTER the message under review (oldest to newest):",
+		"Initial screener flag:",
+	}
+	prevIdx := -1
+	for _, marker := range markers {
+		idx := strings.Index(out, marker)
+		if idx <= prevIdx {
+			t.Fatalf("marker %q out of order (%d <= %d):\n%s", marker, idx, prevIdx, out)
+		}
+		prevIdx = idx
+	}
+	if strings.Count(out, "speaker-1") != 2 || strings.Count(out, "speaker-2") != 1 || strings.Count(out, "speaker-3") != 1 {
+		t.Fatalf("unexpected speaker continuity:\n%s", out)
+	}
+}

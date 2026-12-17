@@ -2,6 +2,8 @@ package discord
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -282,5 +284,215 @@ func TestStaffCaseListIsGuildScoped(t *testing.T) {
 	got := b.cmdMod(Incoming{GuildID: "local", AuthorID: "mod", Roles: []string{"staff"}}, []string{"list"})
 	if strings.Contains(got, "other-user") || !strings.Contains(got, "local-user") {
 		t.Fatalf("unexpected case list %q", got)
+	}
+}
+
+type fakeModContextReader struct {
+	aroundMsgs      []*discordgo.Message
+	aroundErr       error
+	beforeMsgs      []*discordgo.Message
+	beforeErr       error
+	byID            map[string]*discordgo.Message
+	aroundCalls     int
+	beforeCalls     int
+	channelMsgCalls []string
+}
+
+func (f *fakeModContextReader) ChannelMessages(_ string, _ int, beforeID, _, aroundID string, _ ...discordgo.RequestOption) ([]*discordgo.Message, error) {
+	if aroundID != "" {
+		f.aroundCalls++
+		return f.aroundMsgs, f.aroundErr
+	}
+	if beforeID != "" {
+		f.beforeCalls++
+		return f.beforeMsgs, f.beforeErr
+	}
+	return nil, nil
+}
+
+func (f *fakeModContextReader) ChannelMessage(_, messageID string, _ ...discordgo.RequestOption) (*discordgo.Message, error) {
+	f.channelMsgCalls = append(f.channelMsgCalls, messageID)
+	m, ok := f.byID[messageID]
+	if !ok {
+		return nil, errors.New("not found")
+	}
+	return m, nil
+}
+
+func TestFetchModContextOrderingReplyAndFallback(t *testing.T) {
+	b := testBot()
+	reader := &fakeModContextReader{
+		byID: map[string]*discordgo.Message{
+			"900": {ID: "900", ChannelID: "c1", Author: &discordgo.User{ID: "u9", Username: "older"}, Content: "replied parent"},
+		},
+	}
+	b.modCtx = reader
+
+	// Build 25 older messages (1001..1025) including short and bot context, target 1030, and 18 newer messages (1031..1048).
+	msgs := []*discordgo.Message{
+		{ID: "1030", ChannelID: "c1", Author: &discordgo.User{ID: "u1", Username: "player"}, Content: "me voy a dar un tiro",
+			MessageReference: &discordgo.MessageReference{ChannelID: "c1", MessageID: "1024"}},
+	}
+	for i := 1048; i >= 1031; i-- {
+		content := fmt.Sprintf("after-%d", i)
+		if i == 1031 {
+			content = "xd"
+		}
+		msgs = append(msgs, &discordgo.Message{
+			ID:        fmt.Sprint(i),
+			ChannelID: "c1",
+			Author:    &discordgo.User{ID: fmt.Sprintf("ua%d", i), Username: "p"},
+			Content:   content,
+		})
+	}
+	for i := 1025; i >= 1001; i-- {
+		content := fmt.Sprintf("before-%d", i)
+		bot := false
+		if i == 1024 {
+			content = "no"
+		}
+		if i == 1023 {
+			bot = true
+		}
+		msgs = append(msgs, &discordgo.Message{
+			ID:        fmt.Sprint(i),
+			ChannelID: "c1",
+			Author:    &discordgo.User{ID: fmt.Sprintf("ub%d", i), Username: "p", Bot: bot},
+			Content:   content,
+		})
+	}
+	reader.aroundMsgs = msgs
+
+	got, err := b.fetchModContext(context.Background(), moderation.Message{
+		Source:    "discord",
+		GuildID:   "g1",
+		RoomID:    "c1",
+		MessageID: "1030",
+	})
+	if err != nil {
+		t.Fatalf("fetchModContext error: %v", err)
+	}
+	if len(got.Before) != modContextBeforeMax || got.Before[0].MessageID != "1006" || got.Before[len(got.Before)-1].MessageID != "1025" {
+		t.Fatalf("unexpected Before slice: len=%d first=%q last=%q", len(got.Before), got.Before[0].MessageID, got.Before[len(got.Before)-1].MessageID)
+	}
+	if len(got.After) != modContextAfterMax || got.After[0].MessageID != "1031" || got.After[0].Content != "xd" || got.After[len(got.After)-1].MessageID != "1045" {
+		t.Fatalf("unexpected After slice: len=%d first=%+v last=%q", len(got.After), got.After[0], got.After[len(got.After)-1].MessageID)
+	}
+	if got.RepliedTo == nil || got.RepliedTo.MessageID != "1024" || got.RepliedTo.Content != "no" {
+		t.Fatalf("unexpected in-window RepliedTo: %+v", got.RepliedTo)
+	}
+	if len(reader.channelMsgCalls) != 0 {
+		t.Fatalf("unexpected ChannelMessage calls when reply already in Before: %v", reader.channelMsgCalls)
+	}
+	var sawBot bool
+	for _, m := range append(append([]moderation.Message{}, got.Before...), got.After...) {
+		if m.MessageID == "1030" {
+			t.Fatal("target message was not excluded")
+		}
+		if m.MessageID == "1023" {
+			sawBot = true
+		}
+	}
+	if !sawBot {
+		t.Fatal("expected bot context message 1023 to be preserved")
+	}
+
+	// Out-of-window reply resolves via ChannelMessage.
+	gotOld, err := b.fetchModContext(context.Background(), moderation.Message{
+		Source:           "discord",
+		GuildID:          "g1",
+		RoomID:           "c1",
+		MessageID:        "1030",
+		ReplyToMessageID: "900",
+	})
+	if err != nil || gotOld.RepliedTo == nil || gotOld.RepliedTo.MessageID != "900" || gotOld.RepliedTo.Content != "replied parent" {
+		t.Fatalf("out-of-window reply = %+v err=%v", gotOld.RepliedTo, err)
+	}
+	if len(reader.channelMsgCalls) != 1 || reader.channelMsgCalls[0] != "900" {
+		t.Fatalf("channelMsgCalls = %v", reader.channelMsgCalls)
+	}
+
+	// Cross-channel MessageReference must be ignored without ChannelMessage lookup.
+	reader.channelMsgCalls = nil
+	reader.aroundMsgs = []*discordgo.Message{
+		{ID: "1030", ChannelID: "c1", Author: &discordgo.User{ID: "u1"}, Content: "msg",
+			MessageReference: &discordgo.MessageReference{ChannelID: "other-ch", MessageID: "900"}},
+	}
+	gotCross, err := b.fetchModContext(context.Background(), moderation.Message{
+		Source:    "discord",
+		GuildID:   "g1",
+		RoomID:    "c1",
+		MessageID: "1030",
+	})
+	if err != nil || gotCross.RepliedTo != nil || len(reader.channelMsgCalls) != 0 {
+		t.Fatalf("cross-channel reply leaked: %+v calls=%v err=%v", gotCross.RepliedTo, reader.channelMsgCalls, err)
+	}
+
+	// Error on around falls back to before query.
+	reader.aroundErr = errors.New("around failed")
+	reader.beforeMsgs = []*discordgo.Message{
+		{ID: "1029", ChannelID: "c1", Author: &discordgo.User{ID: "u2"}, Content: "before fallback"},
+	}
+	gotFallback, err := b.fetchModContext(context.Background(), moderation.Message{
+		Source:    "discord",
+		GuildID:   "g1",
+		RoomID:    "c1",
+		MessageID: "1030",
+	})
+	if err != nil || reader.beforeCalls != 1 || len(gotFallback.Before) != 1 || gotFallback.Before[0].MessageID != "1029" {
+		t.Fatalf("before fallback failed: %+v calls=%d err=%v", gotFallback, reader.beforeCalls, err)
+	}
+}
+
+func TestDiscordMessageEventsPropagateReplyToMessageID(t *testing.T) {
+	b := testBot()
+	gotCh := make(chan moderation.Message, 4)
+	svc := moderation.New(moderation.Options{
+		Screener: captureScreener{ch: gotCh, verdict: moderation.Assessment{}},
+		Log:      b.log,
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go svc.Run(ctx)
+	b.SetModeration(svc, "modrev", nil)
+
+	b.onMessage(nil, &discordgo.MessageCreate{
+		Message: &discordgo.Message{
+			ID:               "2002",
+			ChannelID:        "c1",
+			GuildID:          "g1",
+			Timestamp:        time.Now().UTC(),
+			Author:           &discordgo.User{ID: "u1", Username: "player"},
+			Content:          "me voy a dar un tiro",
+			MessageReference: &discordgo.MessageReference{ChannelID: "c1", MessageID: "2001"},
+		},
+	})
+	select {
+	case msg := <-gotCh:
+		if msg.ReplyToMessageID != "2001" {
+			t.Fatalf("onMessage ReplyToMessageID = %q, want 2001", msg.ReplyToMessageID)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for onMessage")
+	}
+
+	b.onMessageUpdate(nil, &discordgo.MessageUpdate{
+		Message: &discordgo.Message{
+			ID:               "2003",
+			ChannelID:        "c1",
+			GuildID:          "g1",
+			Timestamp:        time.Now().UTC(),
+			Author:           &discordgo.User{ID: "u1", Username: "player"},
+			Content:          "edited reply",
+			MessageReference: &discordgo.MessageReference{ChannelID: "c1", MessageID: "2001"},
+		},
+	})
+	select {
+	case msg := <-gotCh:
+		if msg.ReplyToMessageID != "2001" {
+			t.Fatalf("onMessageUpdate ReplyToMessageID = %q, want 2001", msg.ReplyToMessageID)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for onMessageUpdate")
 	}
 }

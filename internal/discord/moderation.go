@@ -3,6 +3,8 @@ package discord
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -10,6 +12,16 @@ import (
 
 	"pakka/internal/moderation"
 )
+
+const (
+	modContextBeforeMax = 20
+	modContextAfterMax  = 15
+)
+
+type modContextReader interface {
+	ChannelMessages(channelID string, limit int, beforeID, afterID, aroundID string, options ...discordgo.RequestOption) ([]*discordgo.Message, error)
+	ChannelMessage(channelID, messageID string, options ...discordgo.RequestOption) (*discordgo.Message, error)
+}
 
 // ModExecutor executes human-approved moderation actions on Discord.
 // Separated from *discordgo.Session so tests run without network access.
@@ -72,9 +84,158 @@ func (b *Bot) SetModeration(svc *moderation.Service, reviewChannel string, chann
 	if b.modExec == nil && b.session != nil {
 		b.modExec = sessionModExecutor{s: b.session, redact: b.redactExtra}
 	}
+	if b.modCtx == nil && b.session != nil {
+		b.modCtx = b.session
+	}
+	if svc != nil {
+		svc.SetContextFetcher(b.fetchModContext)
+	}
 	if svc != nil && reviewChannel != "" {
 		svc.SetOnFlag(b.postModReview)
 	}
+}
+
+func (b *Bot) fetchModContext(ctx context.Context, msg moderation.Message) (moderation.ContextWindow, error) {
+	if msg.Source != "discord" || msg.RoomID == "" || msg.MessageID == "" || b.modCtx == nil {
+		return moderation.ContextWindow{}, nil
+	}
+	raw, err := b.modCtx.ChannelMessages(msg.RoomID, 40, "", "", msg.MessageID, discordgo.WithContext(ctx))
+	if err != nil {
+		raw, err = b.modCtx.ChannelMessages(msg.RoomID, 25, msg.MessageID, "", "", discordgo.WithContext(ctx))
+		if err != nil {
+			return moderation.ContextWindow{}, err
+		}
+	}
+
+	replyID := msg.ReplyToMessageID
+	var refMsg *discordgo.Message
+	var before, after []moderation.Message
+	for _, m := range raw {
+		if m == nil {
+			continue
+		}
+		if m.ID == msg.MessageID {
+			if replyID == "" && m.MessageReference != nil && (m.MessageReference.ChannelID == "" || m.MessageReference.ChannelID == msg.RoomID) {
+				replyID = m.MessageReference.MessageID
+				refMsg = m.ReferencedMessage
+			}
+			continue
+		}
+		converted, ok := discordToModMessage(msg.GuildID, msg.RoomID, m)
+		if !ok {
+			continue
+		}
+		cmp := compareModMessageOrder(converted.MessageID, converted.Timestamp, msg.MessageID, msg.Timestamp)
+		switch {
+		case cmp < 0:
+			before = append(before, converted)
+		case cmp > 0:
+			after = append(after, converted)
+		}
+	}
+
+	sortModMessages(before)
+	sortModMessages(after)
+	if len(before) > modContextBeforeMax {
+		before = before[len(before)-modContextBeforeMax:]
+	}
+	if len(after) > modContextAfterMax {
+		after = after[:modContextAfterMax]
+	}
+
+	var repliedTo *moderation.Message
+	if replyID != "" {
+		for i := range before {
+			if before[i].MessageID == replyID {
+				cp := before[i]
+				repliedTo = &cp
+				break
+			}
+		}
+		if repliedTo == nil && refMsg != nil && (refMsg.ChannelID == "" || refMsg.ChannelID == msg.RoomID) {
+			if rm, ok := discordToModMessage(msg.GuildID, msg.RoomID, refMsg); ok {
+				repliedTo = &rm
+			}
+		}
+		if repliedTo == nil {
+			if fetched, rErr := b.modCtx.ChannelMessage(msg.RoomID, replyID, discordgo.WithContext(ctx)); rErr == nil && fetched != nil {
+				if rm, ok := discordToModMessage(msg.GuildID, msg.RoomID, fetched); ok {
+					repliedTo = &rm
+				}
+			}
+		}
+	}
+
+	return moderation.ContextWindow{
+		Before:    before,
+		After:     after,
+		RepliedTo: repliedTo,
+	}, nil
+}
+
+func discordToModMessage(guildID, roomID string, m *discordgo.Message) (moderation.Message, bool) {
+	if m == nil {
+		return moderation.Message{}, false
+	}
+	content := strings.TrimSpace(m.Content)
+	attNames := attachmentNames(discordAttachments(m.Attachments))
+	if content == "" && len(attNames) == 0 {
+		return moderation.Message{}, false
+	}
+	var authorID, authorName string
+	if m.Author != nil {
+		authorID = m.Author.ID
+		authorName = m.Author.Username
+	}
+	ts := m.Timestamp.UTC()
+	if ts.IsZero() && m.ID != "" {
+		if parsed, err := discordgo.SnowflakeTimestamp(m.ID); err == nil {
+			ts = parsed.UTC()
+		}
+	}
+	var replyID string
+	if m.MessageReference != nil && (m.MessageReference.ChannelID == "" || m.MessageReference.ChannelID == roomID) {
+		replyID = m.MessageReference.MessageID
+	}
+	return moderation.Message{
+		Source:           "discord",
+		GuildID:          guildID,
+		RoomID:           roomID,
+		MessageID:        m.ID,
+		ReplyToMessageID: replyID,
+		AuthorID:         authorID,
+		AuthorName:       authorName,
+		Content:          content,
+		Attachments:      attNames,
+		Timestamp:        ts,
+	}, true
+}
+
+func sortModMessages(msgs []moderation.Message) {
+	sort.Slice(msgs, func(i, j int) bool {
+		return compareModMessageOrder(msgs[i].MessageID, msgs[i].Timestamp, msgs[j].MessageID, msgs[j].Timestamp) < 0
+	})
+}
+
+func compareModMessageOrder(aID string, aTS time.Time, bID string, bTS time.Time) int {
+	if aU, aErr := strconv.ParseUint(aID, 10, 64); aErr == nil {
+		if bU, bErr := strconv.ParseUint(bID, 10, 64); bErr == nil {
+			if aU < bU {
+				return -1
+			}
+			if aU > bU {
+				return 1
+			}
+			return 0
+		}
+	}
+	if !aTS.IsZero() && !bTS.IsZero() && !aTS.Equal(bTS) {
+		if aTS.Before(bTS) {
+			return -1
+		}
+		return 1
+	}
+	return strings.Compare(aID, bID)
 }
 
 // shouldMonitorChannel reports whether messages in channelID should be
