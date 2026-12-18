@@ -30,6 +30,7 @@ import (
 	"pakka/internal/liveevents"
 	"pakka/internal/moderation"
 	"pakka/internal/news"
+	"pakka/internal/officialevents"
 	"pakka/internal/ops"
 	"pakka/internal/publisher"
 	"pakka/internal/releases"
@@ -142,6 +143,7 @@ func run() error {
 	pub, writer := startPublisher(ctx, cfg, health, bot, decisionClient, st, log)
 	sf := startSplatfest(ctx, cfg, bot, pub, st, log)
 	le := startLiveEvents(ctx, cfg, bot, pub, st, log)
+	oe := startOfficialEvents(ctx, cfg, pub, st, log)
 	chatSvc := startChat(ctx, cfg, health, investigator, decisionClient, model, st, log)
 	modSvc := startModeration(ctx, cfg, bot, chatSvc, monitorClient, decisionClient, st, log)
 	ticketBridge := startTickets(cfg, bot, log)
@@ -176,6 +178,7 @@ func run() error {
 			Publisher:        pub,
 			Splatfest:        sf,
 			LiveEvents:       le,
+			OfficialEvents:   oe,
 			Writer:           writer,
 			Chat:             chatSvc,
 			Moderation:       modSvc,
@@ -888,4 +891,32 @@ func startLiveEvents(ctx context.Context, cfg config.Config, b *discord.Bot, pub
 		"rewards", cfg.RewardsURL != "" && cfg.RewardsAdminKey != "",
 		"interval", cfg.EventsInterval.String())
 	return le
+}
+
+func startOfficialEvents(ctx context.Context, cfg config.Config, pub *publisher.Service, st *store.Store, log *slog.Logger) *officialevents.Service {
+	acnh := officialevents.NewACNHAdapter(cfg.NXBaasURL, cfg.NXBaasInternalKey)
+	if !acnh.Configured() {
+		log.Info("official-events orchestrator disabled: needs PAKKA_NXBAAS_URL/PAKKA_ESHOP_API_BASE and internal key")
+		return nil
+	}
+	svc, err := officialevents.New(officialevents.Options{
+		Adapters:  []officialevents.GiftDropAdapter{acnh},
+		Publisher: pub,
+		Store:     st,
+		Log:       log,
+	})
+	if err != nil {
+		log.Error("official-events orchestrator disabled", "err", err)
+		return nil
+	}
+	if pub != nil {
+		pub.SetOfficialEvents(svc)
+	}
+	if svc.Enabled() {
+		go svc.Run(ctx, cfg.OfficialEventsInterval)
+	}
+	log.Info("official-events orchestrator started",
+		"acnh", acnh.Configured(),
+		"interval", cfg.OfficialEventsInterval.String())
+	return svc
 }

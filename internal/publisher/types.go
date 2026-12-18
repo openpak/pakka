@@ -82,6 +82,7 @@ const (
 	ToolSplatfestReward = "splatfest.reward"
 	ToolEventPublish    = "events.publish"
 	ToolEventReward     = "events.reward"
+	ToolOfficialGift    = "official.gift_drop"
 )
 
 // Categories. The auto-eligible ones may auto-publish when templated; the rest
@@ -391,6 +392,9 @@ type Action struct {
 	// events.publish & events.reward
 	LiveEvent       *EventPlan       `json:"live_event,omitempty"`
 	LiveEventReward *EventRewardPlan `json:"live_event_reward,omitempty"`
+
+	// official.gift_drop
+	OfficialGift *OfficialGiftPlan `json:"official_gift,omitempty"`
 }
 
 // Known live-event kinds managed across owner services.
@@ -540,6 +544,90 @@ func (p *EventRewardPlan) Validate() error {
 	p.Team = strings.TrimSpace(p.Team)
 	if p.WinnerOnly && p.Team != "" {
 		return fmt.Errorf("%w: winner_only and team filter are mutually exclusive", ErrBadAction)
+	}
+	return nil
+}
+
+// OfficialGiftPlan defines a staff-approved PakkaOfficial in-game gift drop
+// (e.g. ACNH message_cards postcard with attached item or /api/v1/rewards drop).
+type OfficialGiftPlan struct {
+	Game          string     `json:"game"`
+	EventID       string     `json:"event_id"`
+	SeriesID      string     `json:"series_id,omitempty"`
+	Title         string     `json:"title,omitempty"`
+	Channel       string     `json:"channel,omitempty"`
+	SenderName    string     `json:"sender_name,omitempty"`
+	IslandName    string     `json:"island_name,omitempty"`
+	Lang          string     `json:"lang,omitempty"`
+	Header        string     `json:"header,omitempty"`
+	Body          string     `json:"body,omitempty"`
+	Footer        string     `json:"footer,omitempty"`
+	StationeryID  uint16     `json:"stationery_id,omitempty"`
+	ItemID        uint16     `json:"item_id,omitempty"`
+	RemakeID      *int16     `json:"remake_id,omitempty"`
+	ItemFreeParam uint32     `json:"item_free_param,omitempty"`
+	MessageLabel  string     `json:"message_label,omitempty"`
+	Targets       []uint64   `json:"targets,omitempty"`
+	TargetMode    string     `json:"target_mode,omitempty"`
+	StartAt       *time.Time `json:"start_at,omitempty"`
+	EndAt         *time.Time `json:"end_at,omitempty"`
+	Announce      bool       `json:"announce,omitempty"`
+}
+
+// Validate normalizes and checks an OfficialGiftPlan.
+func (p *OfficialGiftPlan) Validate() error {
+	if p == nil {
+		return fmt.Errorf("%w: official gift plan is required", ErrBadAction)
+	}
+	p.Game = strings.ToLower(strings.TrimSpace(p.Game))
+	if p.Game == "" {
+		p.Game = "acnh"
+	}
+	if p.Game != "acnh" {
+		return fmt.Errorf("%w: unsupported official gift game %q (want acnh)", ErrBadAction, p.Game)
+	}
+	p.EventID = strings.TrimSpace(p.EventID)
+	if p.EventID == "" || strings.Contains(p.EventID, "/") {
+		return fmt.Errorf("%w: event_id is required and cannot contain '/'", ErrBadAction)
+	}
+	p.SeriesID = strings.TrimSpace(p.SeriesID)
+	p.Title = strings.TrimSpace(p.Title)
+	p.Channel = strings.ToLower(strings.TrimSpace(p.Channel))
+	if p.Channel == "" {
+		p.Channel = "message_cards"
+	}
+	if p.Channel != "message_cards" && p.Channel != "rewards" {
+		return fmt.Errorf("%w: channel must be message_cards or rewards", ErrBadAction)
+	}
+	p.SenderName = strings.TrimSpace(p.SenderName)
+	p.IslandName = strings.TrimSpace(p.IslandName)
+	p.Lang = strings.TrimSpace(p.Lang)
+	p.Header = strings.TrimSpace(p.Header)
+	p.Body = strings.TrimSpace(p.Body)
+	p.Footer = strings.TrimSpace(p.Footer)
+	p.MessageLabel = strings.TrimSpace(p.MessageLabel)
+	if p.Channel == "message_cards" && p.Body == "" {
+		return fmt.Errorf("%w: message_cards channel requires body text", ErrBadAction)
+	}
+	if p.Channel == "rewards" && (p.ItemID == 0 || p.ItemID == 0xfffe) {
+		return fmt.Errorf("%w: rewards channel requires a non-empty item_id", ErrBadAction)
+	}
+	p.TargetMode = strings.ToLower(strings.TrimSpace(p.TargetMode))
+	if p.TargetMode == "" {
+		if len(p.Targets) > 0 {
+			p.TargetMode = "explicit"
+		} else {
+			p.TargetMode = "all_active"
+		}
+	}
+	if p.TargetMode != "explicit" && p.TargetMode != "all_active" {
+		return fmt.Errorf("%w: target_mode must be explicit or all_active", ErrBadAction)
+	}
+	if p.TargetMode == "explicit" && len(p.Targets) == 0 {
+		return fmt.Errorf("%w: explicit target_mode requires targets", ErrBadAction)
+	}
+	if p.StartAt != nil && p.EndAt != nil && !p.EndAt.After(*p.StartAt) {
+		return fmt.Errorf("%w: end_at must be after start_at", ErrBadAction)
 	}
 	return nil
 }

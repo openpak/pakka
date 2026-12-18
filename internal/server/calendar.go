@@ -50,6 +50,23 @@ func (s *Server) communityCalendar(w http.ResponseWriter, r *http.Request) {
 	}
 	wg.Wait()
 	feed := projectCalendar(time.Now().UTC(), fests.Games, kinds)
+	if s.officialEvents != nil {
+		now := time.Now().UTC()
+		for _, ev := range s.officialEvents.CalendarEntries(now) {
+			if ev.ID == "" || !ev.End.After(now) || !ev.End.After(ev.Start) || len(ev.Title) > 240 {
+				continue
+			}
+			feed.Events = append(feed.Events, calendarEntry{
+				ID:     calendarKey("official", ev.ID),
+				Game:   ev.Game,
+				Title:  ev.Title,
+				Detail: ev.Detail,
+				Start:  ev.Start,
+				End:    ev.End,
+			})
+		}
+		slices.SortFunc(feed.Events, func(a, b calendarEntry) int { return strings.Compare(a.ID, b.ID) })
+	}
 	if s.splatfest == nil {
 		feed.Offline = append(feed.Offline, "Splatfests")
 	}

@@ -17,6 +17,7 @@ import (
 	"pakka/internal/liveevents"
 	"pakka/internal/moderation"
 	"pakka/internal/news"
+	"pakka/internal/officialevents"
 	"pakka/internal/publisher"
 	"pakka/internal/splatfest"
 )
@@ -35,10 +36,11 @@ type Options struct {
 	Investigator     *investigate.Investigator
 	Model            investigate.Model
 	LogWatcher       *discord.LogWatcher
-	Publisher        *publisher.Service  // nil = publisher API off
-	Splatfest        *splatfest.Service  // nil = splatfest endpoints return 503
-	LiveEvents       *liveevents.Service // nil = live-event endpoints return 503
-	Writer           publisher.Writer    // drafts the weekly highlights; nil = plain list
+	Publisher        *publisher.Service      // nil = publisher API off
+	Splatfest        *splatfest.Service      // nil = splatfest endpoints return 503
+	LiveEvents       *liveevents.Service     // nil = live-event endpoints return 503
+	OfficialEvents   *officialevents.Service // nil = official-event endpoints return 503
+	Writer           publisher.Writer        // drafts the weekly highlights; nil = plain list
 	Chat             *chat.Service
 	Moderation       *moderation.Service // nil = moderation message ingest off
 	ModIngestKey     string
@@ -63,6 +65,7 @@ type Server struct {
 	publisher        *publisher.Service
 	splatfest        *splatfest.Service
 	events           *liveevents.Service
+	officialEvents   *officialevents.Service
 	writer           publisher.Writer
 	chat             *chat.Service
 	moderation       *moderation.Service
@@ -93,6 +96,7 @@ func New(opts Options) *Server {
 		publisher:        opts.Publisher,
 		splatfest:        opts.Splatfest,
 		events:           opts.LiveEvents,
+		officialEvents:   opts.OfficialEvents,
 		writer:           opts.Writer,
 		chat:             opts.Chat,
 		moderation:       opts.Moderation,
@@ -130,6 +134,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerPublisher(mux)
 	s.registerSplatfest(mux)
 	s.registerEvents(mux)
+	s.registerOfficialEvents(mux)
 	if s.chat != nil && s.chat.Enabled() {
 		s.chat.Mount(mux)
 	}

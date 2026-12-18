@@ -235,6 +235,10 @@ type Config struct {
 	BCATAdminKey   string
 	T99URL         string
 	T99InternalKey string
+	// PakkaOfficial recurring weekend gift & visit events (nx-baas internal API).
+	NXBaasURL              string
+	NXBaasInternalKey      string
+	OfficialEventsInterval time.Duration
 	// StateDir persists watcher state across restarts (broken first-seen).
 	// Empty keeps memory only.
 	StateDir string
@@ -404,6 +408,9 @@ func Load() Config {
 		BCATAdminKey:              bcatKey,
 		T99URL:                    t99URL,
 		T99InternalKey:            strings.TrimSpace(os.Getenv("PAKKA_T99_INTERNAL_KEY")),
+		NXBaasURL:                 strings.TrimRight(strings.TrimSpace(getenvFirst("", "PAKKA_NXBAAS_URL", "PAKKA_ESHOP_API_BASE")), "/"),
+		NXBaasInternalKey:         strings.TrimSpace(getenvFirst("", "PAKKA_NXBAAS_INTERNAL_KEY", "PAKKA_ESHOP_INTERNAL_KEY")),
+		OfficialEventsInterval:    getenvDuration("PAKKA_OFFICIAL_EVENTS_INTERVAL", 5*time.Minute),
 		StateDir:                  os.Getenv("PAKKA_STATE_DIR"),
 		MatchmakingChannel:        os.Getenv("PAKKA_DISCORD_MATCHMAKING_CHANNEL"),
 		MatchmakingMaxAge:         getenvDuration("PAKKA_MATCHMAKING_MAX_AGE", 24*time.Hour),

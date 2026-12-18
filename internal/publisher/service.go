@@ -27,6 +27,11 @@ type LiveEventsBackend interface {
 	GrantRewards(ctx context.Context, actor string, plan EventRewardPlan) (Result, error)
 }
 
+// OfficialGiftBackend executes staff-approved PakkaOfficial gift drops.
+type OfficialGiftBackend interface {
+	ExecuteOfficialGift(ctx context.Context, actor string, plan OfficialGiftPlan) (Result, error)
+}
+
 // Service is the publisher: it checks scopes, categories and the kill
 // switch, queues what needs a reviewer, runs what may go out, and audits
 // all of it.
@@ -37,6 +42,7 @@ type Service struct {
 	news            NewsAdmin
 	sf              SplatfestBackend
 	le              LiveEventsBackend
+	og              OfficialGiftBackend
 	queue           *Queue
 	audit           *Audit
 	done            *doneStore
@@ -97,6 +103,9 @@ func (s *Service) SetSplatfest(b SplatfestBackend) { s.sf = b }
 // SetLiveEvents attaches the live-events backend.
 func (s *Service) SetLiveEvents(b LiveEventsBackend) { s.le = b }
 
+// SetOfficialEvents attaches the PakkaOfficial gift-drop backend.
+func (s *Service) SetOfficialEvents(b OfficialGiftBackend) { s.og = b }
+
 // ResolveCommunity returns the matching OpenVerse community when found, else fallbackName.
 func (s *Service) ResolveCommunity(ctx context.Context, preferred CommunityRef, fallbackName string) CommunityRef {
 	if s != nil && s.ov != nil && (preferred != CommunityRef{}) {
@@ -127,6 +136,7 @@ var toolScope = map[string]Scope{
 	ToolSplatfestReward: ScopeRewardsGrant,
 	ToolEventPublish:    ScopeEventsPublish,
 	ToolEventReward:     ScopeRewardsGrant,
+	ToolOfficialGift:    ScopeEventsPublish,
 }
 
 // validate normalises and checks an action's shape (not its permissions).
@@ -197,6 +207,16 @@ func (s *Service) validate(a *Action) error {
 		}
 		if wantCat := EventKindCategory(a.LiveEventReward.Kind); a.Category != wantCat {
 			return fmt.Errorf("%w: events.reward (%s) requires category %q", ErrBadAction, a.LiveEventReward.Kind, wantCat)
+		}
+	case ToolOfficialGift:
+		if a.Category != CatLiveEvent {
+			return fmt.Errorf("%w: official.gift_drop requires category %q", ErrBadAction, CatLiveEvent)
+		}
+		if err := a.OfficialGift.Validate(); err != nil {
+			return err
+		}
+		if a.EventID == "" {
+			a.EventID = a.OfficialGift.EventID
 		}
 	}
 	if a.ImageURL != "" && a.Tool != ToolPost && a.Tool != ToolNews {
@@ -395,7 +415,7 @@ func (s *Service) run(ctx context.Context, by string, a Action) (Result, error) 
 
 func refsString(m map[string]string) string {
 	var parts []string
-	for _, k := range []string{"post", "url", "community", "articles", "build", "game", "fest", "kind", "event", "data_ids", "item", "granted", "already_owned", "unknown"} {
+	for _, k := range []string{"post", "url", "community", "articles", "build", "game", "fest", "kind", "event", "data_ids", "item", "granted", "delivered", "skipped_opt_out", "start_at", "already_owned", "unknown"} {
 		if v := m[k]; v != "" {
 			parts = append(parts, k+"="+v)
 		}
@@ -425,6 +445,8 @@ func (s *Service) execute(ctx context.Context, actor string, a Action) (Result, 
 		return s.execLiveEvent(ctx, a)
 	case ToolEventReward:
 		return s.execLiveEventReward(ctx, actor, a)
+	case ToolOfficialGift:
+		return s.execOfficialGift(ctx, actor, a)
 	}
 	return Result{}, fmt.Errorf("%w: %s", ErrBadAction, a.Tool)
 }
@@ -447,7 +469,7 @@ func (s *Service) execLiveEvent(ctx context.Context, a Action) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if a.EventID != "" && res.Status == "published" {
+	if a.EventID != "" && (res.Status == "published" || res.Status == "granted") {
 		_ = s.done.put("event:"+a.EventID, res)
 	}
 	return res, nil
@@ -471,8 +493,32 @@ func (s *Service) execLiveEventReward(ctx context.Context, actor string, a Actio
 	if err != nil {
 		return Result{}, err
 	}
-	if a.EventID != "" && res.Status == "published" {
+	if a.EventID != "" && (res.Status == "published" || res.Status == "granted") {
 		_ = s.done.put("event:"+a.EventID, res)
+	}
+	return res, nil
+}
+
+func (s *Service) execOfficialGift(ctx context.Context, actor string, a Action) (Result, error) {
+	if s.og == nil {
+		return Result{}, ErrNotConfigured
+	}
+	if a.OfficialGift == nil {
+		return Result{}, fmt.Errorf("%w: official gift plan is required", ErrBadAction)
+	}
+	if a.EventID != "" {
+		key := "official-gift:" + a.EventID
+		if r, ok := s.done.get(key); ok {
+			r.Status = "exists"
+			return r, nil
+		}
+	}
+	res, err := s.og.ExecuteOfficialGift(ctx, actor, *a.OfficialGift)
+	if err != nil {
+		return Result{}, err
+	}
+	if a.EventID != "" && (res.Status == "published" || res.Status == "scheduled") {
+		_ = s.done.put("official-gift:"+a.EventID, res)
 	}
 	return res, nil
 }
@@ -495,7 +541,7 @@ func (s *Service) execSplatfestReward(ctx context.Context, actor string, a Actio
 	if err != nil {
 		return Result{}, err
 	}
-	if a.EventID != "" && res.Status == "published" {
+	if a.EventID != "" && (res.Status == "published" || res.Status == "granted") {
 		_ = s.done.put("splatfest:"+a.EventID, res)
 	}
 	return res, nil
@@ -519,7 +565,7 @@ func (s *Service) execSplatfest(ctx context.Context, a Action) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if a.EventID != "" && res.Status == "published" {
+	if a.EventID != "" && (res.Status == "published" || res.Status == "granted") {
 		_ = s.done.put("splatfest:"+a.EventID, res)
 	}
 	return res, nil
@@ -685,6 +731,23 @@ func (s *Service) preview(a Action) string {
 			filter += ", team " + r.Team
 		}
 		return fmt.Sprintf("grant %s reward %s for %s %s (%s)", r.RewardKind, r.ItemID, r.Kind, r.EventID, filter)
+	case ToolOfficialGift:
+		if a.OfficialGift == nil {
+			return "deliver official gift drop (missing plan)"
+		}
+		p := a.OfficialGift
+		title := p.Title
+		if title == "" {
+			title = p.EventID
+		}
+		extra := fmt.Sprintf("channel=%s", p.Channel)
+		if p.ItemID != 0 {
+			extra += fmt.Sprintf(", item=0x%04x", p.ItemID)
+		}
+		if p.StartAt != nil && !p.StartAt.IsZero() {
+			extra += ", start=" + p.StartAt.UTC().Format(time.RFC3339)
+		}
+		return fmt.Sprintf("official gift drop [%s] %s (%s)", p.Game, title, extra)
 	}
 	return a.Tool
 }

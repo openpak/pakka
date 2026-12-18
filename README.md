@@ -294,6 +294,15 @@ and supports dry-run validation, staff-approved scheduling (`events.publish`), c
 participant reward grants (`events.reward`) via `!pakka events`, `/v1/events/*`, and website
 `/admin/pakka/events`.
 
+PakkaOfficial weekend gift & visit events: with `PAKKA_NXBAAS_URL` / `PAKKA_NXBAAS_INTERNAL_KEY`
+(defaulting to `PAKKA_ESHOP_API_BASE` / `PAKKA_ESHOP_INTERNAL_KEY`), Pakka runs recurring
+`PakkaOfficial` weekend gift series (`official.gift_drop`), auto-drafting each weekend's drop
+48 hours ahead with a dry-run preview into `publisher-queue` for single-staff approval before
+delivering ACNH postcards (`message_cards`) or reward letters (`/api/v1/rewards`) through
+`nx-baas` `/internal/acbaa/gift-drops` (honoring per-account `opt_out_official_gifts`
+preferences). Managed over `/v1/official-events/*` (`status`, `series`, `dry-run`, `propose`,
+`tick`, `visit`) and reflected in `/v1/community/calendar`.
+
 ## Community
 
 - [OpenPak](https://openpak.org)

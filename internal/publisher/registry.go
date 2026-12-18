@@ -29,6 +29,7 @@ func Registry() []ToolSpec {
 		{ToolSplatfestReward, ScopeRewardsGrant, "Grant an OpenPak Rewards event or supporter item to verified Splatfest participants.", "approval"},
 		{ToolEventPublish, ScopeEventsPublish, "Publish a scheduled live event to the game's backend (Splatoon 3 NPLN, Mario Kart 8 / 8 Deluxe cups, ARMS Party Crash, or Switch BCAT for Pokémon SV / Tetris 99).", "approval"},
 		{ToolEventReward, ScopeRewardsGrant, "Grant an OpenPak Rewards event or supporter item to verified live-event participants.", "approval"},
+		{ToolOfficialGift, ScopeEventsPublish, "Deliver a PakkaOfficial weekend gift drop to eligible players via the game backend (e.g. ACNH message_cards postcard or /api/v1/rewards).", "approval"},
 	}
 }
 
