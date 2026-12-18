@@ -151,7 +151,9 @@ func cleanFeedTitle(raw string) string {
 		case strings.HasPrefix(lower, "@here"):
 			t = strings.TrimLeft(t[len("@here"):], " \t:-–—·")
 		default:
-			return strings.Trim(t, " *#\r")
+			t = strings.TrimLeft(t, "# \t")
+			t = strings.ReplaceAll(t, "**", "")
+			return strings.Trim(t, " *#\r\t")
 		}
 	}
 }

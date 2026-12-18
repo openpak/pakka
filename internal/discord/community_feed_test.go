@@ -80,6 +80,9 @@ func TestCommunityFeed(t *testing.T) {
 	if got.Title != "Big Update" || got.Body != "Full body details." || got.Image != "123456789012345601.png" || len(got.Images) != 2 || got.Images[1] != "123456789012345602.png" {
 		t.Fatalf("unexpected multi-image item: %+v", got)
 	}
+	if cleaned := cleanFeedTitle("@everyone **Animal Crossing (10/10)** — and **OpenCrossing** is live!"); cleaned != "Animal Crossing (10/10) — and OpenCrossing is live!" {
+		t.Fatalf("unexpected cleaned title: %q", cleaned)
+	}
 }
 
 func TestAnnouncementArt(t *testing.T) {
