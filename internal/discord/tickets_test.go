@@ -658,9 +658,11 @@ func TestAssistPrivateDraft(t *testing.T) {
 }
 
 type fakeAssistT3Trigger struct {
-	opens     int
-	followups int
-	lastNote  string
+	opens         int
+	followups     int
+	lastNote      string
+	lastOpenRep   TriageBugReport
+	lastFollowup  T3Followup
 }
 
 func (f *fakeAssistT3Trigger) OpenThread(context.Context, TriageBugReport, string) error {
@@ -670,6 +672,7 @@ func (f *fakeAssistT3Trigger) OpenThread(context.Context, TriageBugReport, strin
 func (f *fakeAssistT3Trigger) OpenThreadWithResult(_ context.Context, rep TriageBugReport, _ string) (T3OpenResult, error) {
 	f.opens++
 	f.lastNote = rep.Analysis
+	f.lastOpenRep = rep
 	return T3OpenResult{
 		DeliveryID: "del-42",
 		ThreadID:   "thr-42",
@@ -680,6 +683,7 @@ func (f *fakeAssistT3Trigger) OpenThreadWithResult(_ context.Context, rep Triage
 func (f *fakeAssistT3Trigger) SendFollowup(_ context.Context, fl T3Followup) (T3OpenResult, error) {
 	f.followups++
 	f.lastNote = fl.Message
+	f.lastFollowup = fl
 	return T3OpenResult{
 		DeliveryID: "del-42",
 		ThreadID:   "thr-42",
@@ -690,7 +694,11 @@ func (f *fakeAssistT3Trigger) SendFollowup(_ context.Context, fl T3Followup) (T3
 func TestAssistT3OpenStatusAndFollowup(t *testing.T) {
 	store := newFakeTicketStore()
 	store.items[99] = tickets.Ticket{ID: 99, Subject: "Matchmaking hang", Category: "bug"}
-	store.msgs[99] = []*tickets.Message{{Body: "Hangs searching for room"}, {Internal: true, Body: "secret internal note"}}
+	store.msgs[99] = []*tickets.Message{
+		{ID: 101, TicketID: 99, Body: "Hangs searching for room", AttachmentName: "image.png", AttachmentType: "image/png", AttachmentSize: 1234},
+		{ID: 102, TicketID: 99, Body: "Second screenshot", AttachmentName: "image.png", AttachmentType: "image/png", AttachmentSize: 2345},
+		{ID: 103, TicketID: 99, Internal: true, Body: "secret internal note", AttachmentName: "internal.log", AttachmentType: "text/plain", AttachmentSize: 99},
+	}
 	trig := &fakeAssistT3Trigger{}
 	rep := &fakeTriageReplier{}
 	tb := &TicketBridge{store: store, triage: NewTriageMonitor(TriageOptions{Model: &fakeTriageModel{}, T3: trig, Replier: rep, TicketsEnabled: true})}
@@ -701,6 +709,13 @@ func TestAssistT3OpenStatusAndFollowup(t *testing.T) {
 	}
 	if trig.opens != 1 || trig.lastNote != "Reproduced on Switch" {
 		t.Fatalf("unexpected trigger state: %+v", trig)
+	}
+	if len(trig.lastOpenRep.AttachmentDetails) != 2 {
+		t.Fatalf("expected 2 public attachments (distinct message IDs, internal excluded), got %+v", trig.lastOpenRep.AttachmentDetails)
+	}
+	d0, d1 := trig.lastOpenRep.AttachmentDetails[0], trig.lastOpenRep.AttachmentDetails[1]
+	if d0.TicketID != 99 || d0.MessageID != 101 || !d0.IsImage || d0.Size != 1234 || d1.TicketID != 99 || d1.MessageID != 102 || d1.Size != 2345 {
+		t.Fatalf("unexpected attachment details: %+v", trig.lastOpenRep.AttachmentDetails)
 	}
 
 	status, ok := tb.AssistTicketDetail(t.Context(), 99, "staff", "t3_status", "")
@@ -716,5 +731,24 @@ func TestAssistT3OpenStatusAndFollowup(t *testing.T) {
 	fl, ok := tb.AssistTicketDetail(t.Context(), 99, "staff", "t3", "Also happens on Harbor")
 	if !ok || fl.Status != "followup" || trig.followups != 1 || trig.lastNote != "Also happens on Harbor" {
 		t.Fatalf("unexpected followup result: %+v ok=%v trig=%+v", fl, ok, trig)
+	}
+	if len(trig.lastFollowup.AttachmentDetails) != 0 {
+		t.Fatalf("expected no re-sent attachments on note-only followup, got %+v", trig.lastFollowup.AttachmentDetails)
+	}
+
+	// Adding a new public attachment sends ONLY that new attachment in follow-up, and not again after.
+	store.msgs[99] = append(store.msgs[99], &tickets.Message{
+		ID: 104, TicketID: 99, Body: "Added log", AttachmentName: "crash.log", AttachmentType: "text/plain", AttachmentSize: 555,
+	})
+	fl2, ok := tb.AssistTicketDetail(t.Context(), 99, "staff", "t3", "")
+	if !ok || fl2.Status != "followup" || trig.followups != 2 {
+		t.Fatalf("unexpected attachment-only followup result: %+v ok=%v trig=%+v", fl2, ok, trig)
+	}
+	if len(trig.lastFollowup.AttachmentDetails) != 1 || trig.lastFollowup.AttachmentDetails[0].MessageID != 104 || trig.lastFollowup.AttachmentDetails[0].Filename != "crash.log" {
+		t.Fatalf("expected only new message 104 attachment, got %+v", trig.lastFollowup.AttachmentDetails)
+	}
+	dup2, ok := tb.AssistTicketDetail(t.Context(), 99, "staff", "t3", "")
+	if !ok || dup2.Status != "already_open" || trig.followups != 2 {
+		t.Fatalf("expected already_open after persisting followup attachment, got %+v ok=%v trig=%+v", dup2, ok, trig)
 	}
 }

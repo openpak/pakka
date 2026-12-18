@@ -73,9 +73,10 @@ type T3Followup struct {
 	Subject      string
 	ActorID      string
 	Message      string
-	Attachments  []string
-	Images       []TriageAttachment
-	CreatedAt    time.Time
+	Attachments       []string
+	AttachmentDetails []TriageAttachment
+	Images            []TriageAttachment
+	CreatedAt         time.Time
 }
 
 type t3ResultTrigger interface {
@@ -94,6 +95,8 @@ type TriageAttachment struct {
 	ContentType string `json:"content_type,omitempty"`
 	Size        int    `json:"size,omitempty"`
 	IsImage     bool   `json:"is_image,omitempty"`
+	TicketID    int64  `json:"ticket_id,omitempty"`
+	MessageID   int64  `json:"message_id,omitempty"`
 }
 
 // WebhookT3Trigger POSTs a signed JSON payload to a T3 Code webhook trigger URL.
@@ -199,9 +202,10 @@ func (w *WebhookT3Trigger) SendFollowup(ctx context.Context, f T3Followup) (T3Op
 		"subject":        f.Subject,
 		"actor_id":       f.ActorID,
 		"message":        f.Message,
-		"attachments":    f.Attachments,
-		"images":         filterImageAttachments(f.Images),
-		"created_at":     f.CreatedAt.UTC().Format(time.RFC3339),
+		"attachments":        f.Attachments,
+		"attachment_details": f.AttachmentDetails,
+		"images":             filterImageAttachments(f.Images),
+		"created_at":         f.CreatedAt.UTC().Format(time.RFC3339),
 	}
 	return w.postSigned(ctx, target, payload)
 }
@@ -290,10 +294,13 @@ func toTriageAttachments(atts []AttachmentInfo) []TriageAttachment {
 		if !isAllowedDiscordAttachmentURL(u) {
 			u = ""
 		}
-		if name == "" && u == "" {
+		if name == "" && u == "" && a.MessageID <= 0 {
 			continue
 		}
 		key := name + "\x00" + u
+		if a.MessageID > 0 {
+			key = fmt.Sprintf("ticket:%d:%d", a.TicketID, a.MessageID)
+		}
 		if seen[key] {
 			continue
 		}
@@ -305,6 +312,8 @@ func toTriageAttachments(atts []AttachmentInfo) []TriageAttachment {
 			ContentType: ct,
 			Size:        a.Size,
 			IsImage:     isImageAttachment(name, ct),
+			TicketID:    a.TicketID,
+			MessageID:   a.MessageID,
 		})
 	}
 	return out
@@ -314,29 +323,110 @@ func mergeTriageAttachments(existing, fresh []TriageAttachment) []TriageAttachme
 	if len(fresh) == 0 {
 		return existing
 	}
-	out := make([]TriageAttachment, 0, len(existing)+len(fresh))
-	byName := map[string]int{}
-	add := func(a TriageAttachment) {
-		if a.Filename == "" && a.URL == "" {
-			return
-		}
-		if a.Filename != "" {
-			if idx, ok := byName[a.Filename]; ok {
-				if out[idx].URL == "" && a.URL != "" {
-					out[idx] = a
-				}
-				return
-			}
-			byName[a.Filename] = len(out)
-		}
-		out = append(out, a)
-	}
-	// Prefer fresh URLs first when filenames match.
+	out := append([]TriageAttachment(nil), existing...)
 	for _, a := range fresh {
-		add(a)
+		if a.Filename == "" && a.URL == "" && a.MessageID <= 0 {
+			continue
+		}
+		if a.MessageID > 0 {
+			matched := false
+			for i := range out {
+				if out[i].MessageID == a.MessageID && out[i].TicketID == a.TicketID {
+					if out[i].Filename == "" {
+						out[i].Filename = a.Filename
+					}
+					if out[i].URL == "" && a.URL != "" {
+						out[i].URL = a.URL
+					}
+					if out[i].ContentType == "" && a.ContentType != "" {
+						out[i].ContentType = a.ContentType
+					}
+					if out[i].Size == 0 && a.Size > 0 {
+						out[i].Size = a.Size
+					}
+					out[i].IsImage = out[i].IsImage || a.IsImage
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				out = append(out, a)
+			}
+			continue
+		}
+		// Fresh Discord CDN attachment (MessageID == 0): enrich a matching
+		// URL-less entry (preferring a website ticket attachment) without
+		// collapsing distinct ticket message IDs.
+		enriched := false
+		if a.Filename != "" && a.URL != "" {
+			for i := range out {
+				if out[i].Filename == a.Filename && out[i].URL == "" && out[i].MessageID > 0 {
+					out[i].URL = a.URL
+					if out[i].ContentType == "" && a.ContentType != "" {
+						out[i].ContentType = a.ContentType
+					}
+					if out[i].Size == 0 && a.Size > 0 {
+						out[i].Size = a.Size
+					}
+					out[i].IsImage = out[i].IsImage || a.IsImage
+					enriched = true
+					break
+				}
+			}
+			if !enriched {
+				for i := range out {
+					if out[i].Filename == a.Filename && out[i].MessageID == 0 {
+						out[i].URL = a.URL
+						if a.ContentType != "" {
+							out[i].ContentType = a.ContentType
+						}
+						if a.Size > 0 {
+							out[i].Size = a.Size
+						}
+						out[i].IsImage = out[i].IsImage || a.IsImage
+						enriched = true
+						break
+					}
+				}
+			}
+		}
+		if enriched {
+			continue
+		}
+		dup := false
+		for i := range out {
+			if out[i].MessageID == 0 && out[i].Filename == a.Filename && out[i].URL == a.URL {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			out = append(out, a)
+		}
 	}
-	for _, a := range existing {
-		add(a)
+	return out
+}
+
+func diffNewTriageAttachments(candidate, existing []TriageAttachment) []TriageAttachment {
+	var out []TriageAttachment
+	for _, c := range candidate {
+		found := false
+		for _, e := range existing {
+			if c.MessageID > 0 {
+				if e.MessageID == c.MessageID && e.TicketID == c.TicketID {
+					found = true
+					break
+				}
+				continue
+			}
+			if e.MessageID == 0 && e.Filename == c.Filename && e.URL == c.URL {
+				found = true
+				break
+			}
+		}
+		if !found {
+			out = append(out, c)
+		}
 	}
 	return out
 }
@@ -1525,10 +1615,11 @@ func (t *TriageMonitor) TriggerManualTicketT3Result(ctx context.Context, in Tick
 	}
 	note = strings.TrimSpace(note)
 	if existing, ok := t.findLatestTicketReport(in.TicketID, "opened"); ok {
-		if note == "" && len(toTriageAttachments(in.Attachments)) == 0 {
+		newAtts := diffNewTriageAttachments(toTriageAttachments(in.Attachments), existing.AttachmentDetails)
+		if note == "" && len(newAtts) == 0 {
 			return fmt.Sprintf("A T3 Code thread is already open for **ticket #%d** (`%s`). Run `!t3 <note>` (with an optional image) to send a follow-up.", in.TicketID, existing.ID), "already_open", existing, true
 		}
-		msg, sent := t.sendTicketFollowup(ctx, existing, in, actorID, note)
+		msg, sent := t.sendTicketFollowup(ctx, existing, in, actorID, note, newAtts)
 		if updated, found := t.findLatestTicketReport(in.TicketID, "opened"); found {
 			existing = updated
 		}
@@ -1577,8 +1668,7 @@ func (t *TriageMonitor) TriggerManualTicketT3Result(ctx context.Context, in Tick
 	return fmt.Sprintf("Opened a new T3 Code thread for **ticket #%d** (`%s`).", in.TicketID, rep.ID), "opened", rep, true
 }
 
-func (t *TriageMonitor) sendTicketFollowup(ctx context.Context, existing TriageBugReport, in TicketTriageInput, actorID, note string) (string, bool) {
-	atts := toTriageAttachments(in.Attachments)
+func (t *TriageMonitor) sendTicketFollowup(ctx context.Context, existing TriageBugReport, in TicketTriageInput, actorID, note string, atts []TriageAttachment) (string, bool) {
 	if note == "" && len(atts) == 0 {
 		return fmt.Sprintf("A T3 Code thread is already open for **ticket #%d** (`%s`). Run `!t3 <note>` (with an optional image) to send a follow-up.", in.TicketID, existing.ID), true
 	}
@@ -1593,26 +1683,46 @@ func (t *TriageMonitor) sendTicketFollowup(ctx context.Context, existing TriageB
 		}
 	}
 	f := T3Followup{
-		FollowupID:   newFollowupID(),
-		ReportID:     existing.ID,
-		T3ThreadID:   existing.T3ThreadID,
-		T3DeliveryID: existing.T3DeliveryID,
-		Source:       existing.Source,
-		ChannelID:    firstNonEmpty(in.ThreadID, existing.ChannelID),
-		GuildID:      existing.GuildID,
-		JumpURL:      existing.JumpURL,
-		TicketID:     in.TicketID,
-		Subject:      reportSubject(existing),
-		ActorID:      actorID,
-		Message:      clipTriage(privacy.Sanitize(note), 1500),
-		Attachments:  names,
-		Images:       filterImageAttachments(atts),
-		CreatedAt:    time.Now().UTC(),
+		FollowupID:        newFollowupID(),
+		ReportID:          existing.ID,
+		T3ThreadID:        existing.T3ThreadID,
+		T3DeliveryID:      existing.T3DeliveryID,
+		Source:            existing.Source,
+		ChannelID:         firstNonEmpty(in.ThreadID, existing.ChannelID),
+		GuildID:           existing.GuildID,
+		JumpURL:           existing.JumpURL,
+		TicketID:          in.TicketID,
+		Subject:           reportSubject(existing),
+		ActorID:           actorID,
+		Message:           clipTriage(privacy.Sanitize(note), 1500),
+		Attachments:       names,
+		AttachmentDetails: atts,
+		Images:            filterImageAttachments(atts),
+		CreatedAt:         time.Now().UTC(),
 	}
 	res, err := ft.SendFollowup(ctx, f)
 	if err != nil {
 		t.log.Warn("ticket T3 follow-up failed", "ticket", in.TicketID, "report_id", existing.ID, "actor", actorID, "err", err)
 		return fmt.Sprintf("Failed to send T3 follow-up for ticket #%d (`%s`): %v", in.TicketID, existing.ID, err), false
+	}
+	if len(atts) > 0 {
+		t.mu.Lock()
+		if cur, ok := t.bugs[existing.ID]; ok {
+			cur.AttachmentDetails = mergeTriageAttachments(cur.AttachmentDetails, atts)
+			seen := map[string]bool{}
+			for _, n := range cur.Attachments {
+				seen[n] = true
+			}
+			for _, a := range atts {
+				if a.Filename != "" && !seen[a.Filename] {
+					seen[a.Filename] = true
+					cur.Attachments = append(cur.Attachments, a.Filename)
+				}
+			}
+			t.bugs[existing.ID] = cur
+			t.persistBugsLocked()
+		}
+		t.mu.Unlock()
 	}
 	if res.ThreadID != "" || res.ThreadURL != "" {
 		t.RecordT3Thread(existing.ID, res.ThreadID, res.ThreadURL, res.DeliveryID)
@@ -1848,14 +1958,14 @@ func (t *TriageMonitor) newTicketBugReport(in TicketTriageInput, outcome TicketT
 			atts = append(atts, n)
 		}
 	}
-	for _, n := range in.AttachmentNames {
-		addName(n)
-	}
-	addName(in.AttachmentName)
 	details := toTriageAttachments(in.Attachments)
 	for _, a := range details {
 		addName(a.Filename)
 	}
+	for _, n := range in.AttachmentNames {
+		addName(n)
+	}
+	addName(in.AttachmentName)
 	for _, n := range atts {
 		found := false
 		for _, d := range details {

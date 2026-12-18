@@ -243,6 +243,9 @@ func TestTriageTicketT3FollowupAndReuse(t *testing.T) {
 	if imgs, _ := fp["images"].([]any); len(imgs) != 1 {
 		t.Fatalf("expected 1 follow-up image, got %+v", fp["images"])
 	}
+	if dets, _ := fp["attachment_details"].([]any); len(dets) != 1 {
+		t.Fatalf("expected 1 follow-up attachment_details item, got %+v", fp["attachment_details"])
+	}
 
 	// Staff follow-up callback posts to private ticket-thread-1.
 	staffBefore := len(rep.staff)

@@ -27,6 +27,31 @@ type AttachmentInfo struct {
 	URL         string
 	ContentType string
 	Size        int
+	TicketID    int64
+	MessageID   int64
+}
+
+func collectTicketPublicAttachments(ticketID int64, msgs []*tickets.Message) ([]string, []AttachmentInfo) {
+	var names []string
+	var infos []AttachmentInfo
+	for _, m := range msgs {
+		if m == nil || m.Internal {
+			continue
+		}
+		name := strings.TrimSpace(m.AttachmentName)
+		if name == "" {
+			continue
+		}
+		names = append(names, name)
+		infos = append(infos, AttachmentInfo{
+			Filename:    name,
+			ContentType: strings.TrimSpace(m.AttachmentType),
+			Size:        int(m.AttachmentSize),
+			TicketID:    ticketID,
+			MessageID:   m.ID,
+		})
+	}
+	return names, infos
 }
 
 // TicketDiscord abstracts Discord forum, thread, DM, and message calls so
@@ -1089,7 +1114,6 @@ func (tb *TicketBridge) handleThreadCommand(ctx context.Context, b *Bot, sender 
 			return true
 		}
 		var bodyParts []string
-		var attNames []string
 		for _, m := range ticketRes.Messages {
 			if m == nil || m.Internal {
 				continue
@@ -1097,10 +1121,9 @@ func (tb *TicketBridge) handleThreadCommand(ctx context.Context, b *Bot, sender 
 			if m.Body != "" {
 				bodyParts = append(bodyParts, m.Body)
 			}
-			if m.AttachmentName != "" {
-				attNames = append(attNames, m.AttachmentName)
-			}
 		}
+		attNames, attInfos := collectTicketPublicAttachments(t.ID, ticketRes.Messages)
+		attInfos = append(attInfos, in.Attachments...)
 		var firstAtt string
 		if len(attNames) > 0 {
 			firstAtt = attNames[0]
@@ -1119,7 +1142,7 @@ func (tb *TicketBridge) handleThreadCommand(ctx context.Context, b *Bot, sender 
 			Body:            strings.Join(bodyParts, "\n---\n"),
 			AttachmentName:  firstAtt,
 			AttachmentNames: attNames,
-			Attachments:     in.Attachments,
+			Attachments:     attInfos,
 			ThreadID:        in.ChannelID,
 			AdminURL:        fmt.Sprintf("%s/admin/tickets/%d", tb.publicURL, t.ID),
 		}, in.AuthorID, rest)
@@ -1547,7 +1570,6 @@ func (tb *TicketBridge) AssistTicketDetail(ctx context.Context, id int64, actor,
 		return TicketAssistResult{}, false
 	}
 	var parts []string
-	var attNames []string
 	for _, m := range res.Messages {
 		if m == nil || m.Internal {
 			continue
@@ -1555,10 +1577,8 @@ func (tb *TicketBridge) AssistTicketDetail(ctx context.Context, id int64, actor,
 		if m.Body != "" {
 			parts = append(parts, m.Body)
 		}
-		if m.AttachmentName != "" {
-			attNames = append(attNames, m.AttachmentName)
-		}
 	}
+	attNames, attInfos := collectTicketPublicAttachments(id, res.Messages)
 	var firstAtt string
 	if len(attNames) > 0 {
 		firstAtt = attNames[0]
@@ -1577,6 +1597,7 @@ func (tb *TicketBridge) AssistTicketDetail(ctx context.Context, id int64, actor,
 		Body:            strings.Join(parts, "\n---\n"),
 		AttachmentName:  firstAtt,
 		AttachmentNames: attNames,
+		Attachments:     attInfos,
 		ThreadID:        t.DiscordThreadID,
 		AdminURL:        fmt.Sprintf("%s/admin/tickets/%d", tb.publicURL, id),
 	}
