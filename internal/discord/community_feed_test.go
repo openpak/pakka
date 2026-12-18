@@ -52,6 +52,34 @@ func TestCommunityFeed(t *testing.T) {
 			t.Fatal(string(raw))
 		}
 	}
+	// Strip leading @everyone / @here tokens, normalize parameterized MIME, and archive multiple attachments.
+	var imgBuf bytes.Buffer
+	if err := png.Encode(&imgBuf, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	origTransport := http.DefaultTransport
+	http.DefaultTransport = coverTransport(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(imgBuf.Bytes())), Header: make(http.Header)}, nil
+	})
+	defer func() { http.DefaultTransport = origTransport }()
+
+	m.Content = "@everyone **Big Update**\nFull body details."
+	m.Attachments = []*discordgo.MessageAttachment{
+		{ID: "123456789012345601", Size: imgBuf.Len(), ContentType: "image/png; charset=utf-8", URL: "https://cdn.discordapp.com/attachments/1/123456789012345601/one.png"},
+		{ID: "123456789012345602", Size: imgBuf.Len(), ContentType: "image/png", URL: "https://cdn.discordapp.com/attachments/1/123456789012345602/two.png"},
+	}
+	if err := writeCommunityFeed(context.Background(), dir, "news", "bot", records); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "news.json"))
+	var multi feed
+	if err != nil || json.Unmarshal(raw, &multi) != nil {
+		t.Fatal(err, string(raw))
+	}
+	got := multi.Items[0]
+	if got.Title != "Big Update" || got.Body != "Full body details." || got.Image != "123456789012345601.png" || len(got.Images) != 2 || got.Images[1] != "123456789012345602.png" {
+		t.Fatalf("unexpected multi-image item: %+v", got)
+	}
 }
 
 func TestAnnouncementArt(t *testing.T) {

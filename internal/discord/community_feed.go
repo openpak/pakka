@@ -130,14 +130,30 @@ func publicAnnouncements(channel, self string, messages []*discordgo.Message) []
 }
 
 type feedItem struct {
-	Title string    `json:"title"`
-	Body  string    `json:"body"`
-	Date  time.Time `json:"date"`
-	Image string    `json:"image,omitempty"`
+	Title  string    `json:"title"`
+	Body   string    `json:"body"`
+	Date   time.Time `json:"date"`
+	Image  string    `json:"image,omitempty"`
+	Images []string  `json:"images,omitempty"`
 }
 type feed struct {
 	Items []feedItem      `json:"items"`
 	Rules json.RawMessage `json:"rules,omitempty"`
+}
+
+func cleanFeedTitle(raw string) string {
+	t := strings.TrimSpace(raw)
+	for {
+		lower := strings.ToLower(t)
+		switch {
+		case strings.HasPrefix(lower, "@everyone"):
+			t = strings.TrimLeft(t[len("@everyone"):], " \t:-–—·")
+		case strings.HasPrefix(lower, "@here"):
+			t = strings.TrimLeft(t[len("@here"):], " \t:-–—·")
+		default:
+			return strings.Trim(t, " *#\r")
+		}
+	}
 }
 
 func writeCommunityFeed(ctx context.Context, dir, channel, self string, messages []*discordgo.Message) error {
@@ -165,12 +181,17 @@ func writeCommunityFeed(ctx context.Context, dir, channel, self string, messages
 		}
 		seen[m.ID] = true
 		title, body, _ := strings.Cut(text, "\n")
-		item := feedItem{Title: strings.Trim(title, " *#\r"), Body: strings.TrimSpace(body), Date: m.Timestamp.UTC()}
+		item := feedItem{Title: cleanFeedTitle(title), Body: strings.TrimSpace(body), Date: m.Timestamp.UTC()}
 		for _, a := range m.Attachments {
-			if image := archiveArt(ctx, dir, a); image != "" {
-				item.Image = image
+			if len(item.Images) >= 8 {
 				break
 			}
+			if image := archiveArt(ctx, dir, a); image != "" {
+				item.Images = append(item.Images, image)
+			}
+		}
+		if len(item.Images) > 0 {
+			item.Image = item.Images[0]
 		}
 		fresh = append(fresh, item)
 	}
@@ -206,11 +227,21 @@ func replaceFeedFile(path string, data []byte) error {
 	return os.Rename(f.Name(), path)
 }
 
+func normalizeArchiveMIME(raw string) string {
+	mime, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(raw)), ";")
+	mime = strings.TrimSpace(mime)
+	if mime == "image/jpg" {
+		return "image/jpeg"
+	}
+	return mime
+}
+
 func archiveArt(ctx context.Context, dir string, a *discordgo.MessageAttachment) string {
 	if a == nil || len(a.ID) < 15 || len(a.ID) > 22 || strings.Trim(a.ID, "0123456789") != "" || a.Size <= 0 || a.Size > 4<<20 {
 		return ""
 	}
-	ext := map[string]string{"image/jpeg": ".jpg", "image/png": ".png"}[a.ContentType]
+	mime := normalizeArchiveMIME(a.ContentType)
+	ext := map[string]string{"image/jpeg": ".jpg", "image/png": ".png"}[mime]
 	u, err := url.Parse(a.URL)
 	if ext == "" || err != nil || u.Scheme != "https" || u.Host != "cdn.discordapp.com" || u.User != nil || !strings.HasPrefix(u.Path, "/attachments/") {
 		return ""
@@ -234,7 +265,7 @@ func archiveArt(ctx context.Context, dir string, a *discordgo.MessageAttachment)
 		return ""
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, int64(a.Size)+1))
-	if err != nil || len(data) != a.Size || http.DetectContentType(data) != a.ContentType || replaceFeedFile(path, data) != nil {
+	if err != nil || len(data) != a.Size || normalizeArchiveMIME(http.DetectContentType(data)) != mime || replaceFeedFile(path, data) != nil {
 		return ""
 	}
 	return name
