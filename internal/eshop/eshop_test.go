@@ -15,9 +15,13 @@ import (
 type fakeCatalog struct {
 	titles []Title
 	err    error
+	calls  int
 }
 
-func (f *fakeCatalog) Titles(context.Context) ([]Title, error) { return f.titles, f.err }
+func (f *fakeCatalog) Titles(context.Context) ([]Title, error) {
+	f.calls++
+	return f.titles, f.err
+}
 
 type fakeReleases struct {
 	latest map[string]Release
@@ -62,6 +66,7 @@ func testWatcher(cat *fakeCatalog, rel *fakeReleases, trig Trigger) (*Watcher, *
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	w := New(cat, rel, trig, staff, public, "staff1", "public1",
 		map[string]string{"ftpd": "mtheall/ftpd"}, log)
+	w.retryBackoff = nil
 	return w, staff, public
 }
 
@@ -310,6 +315,84 @@ func TestCatalogOutageAlertsOnce(t *testing.T) {
 		t.Fatalf("recovery posts = %v", staff.posts)
 	}
 }
+
+func TestCatalogTransientRetryRecovers(t *testing.T) {
+	var calls int
+	flaky := catalogFunc(func(context.Context) ([]Title, error) {
+		calls++
+		if calls <= 2 {
+			return nil, errors.New("connection refused")
+		}
+		return []Title{ftpdBase}, nil
+	})
+	staff, public := &fakeAnnouncer{}, &fakeAnnouncer{}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	w := New(flaky, &fakeReleases{}, &fakeTrigger{}, staff, public, "staff1", "public1",
+		map[string]string{"ftpd": "mtheall/ftpd"}, log)
+	w.retryBackoff = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
+	w.RunOnce(context.Background())
+	if calls != 3 {
+		t.Fatalf("calls = %d, want 3", calls)
+	}
+	if len(staff.posts) != 0 {
+		t.Fatalf("transient outage posted staff alert: %v", staff.posts)
+	}
+	snap := w.Snapshot()
+	if snap.CatalogDown || snap.Watched != 1 {
+		t.Fatalf("snapshot = %+v, want CatalogDown=false Watched=1", snap)
+	}
+}
+
+func TestCatalogRetryExhaustedAlertsOnce(t *testing.T) {
+	cat := &fakeCatalog{err: errors.New("connection refused")}
+	w, staff, _ := testWatcher(cat, &fakeReleases{}, &fakeTrigger{})
+	w.retryBackoff = []time.Duration{time.Millisecond, time.Millisecond}
+	ctx := context.Background()
+	w.RunOnce(ctx)
+	if cat.calls != 3 {
+		t.Fatalf("calls = %d, want 3 (initial + 2 retries)", cat.calls)
+	}
+	if len(staff.posts) != 1 || !strings.Contains(staff.posts[0], "unreachable") {
+		t.Fatalf("outage posts = %v", staff.posts)
+	}
+	cat.err = nil
+	cat.titles = []Title{ftpdBase}
+	w.RunOnce(ctx)
+	if len(staff.posts) != 2 || !strings.Contains(staff.posts[1], "reachable again") {
+		t.Fatalf("recovery posts = %v", staff.posts)
+	}
+}
+
+func TestCatalogCanceledDuringRetryDoesNotAlert(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var calls int
+	cat := catalogFunc(func(context.Context) ([]Title, error) {
+		calls++
+		go func() {
+			time.Sleep(5 * time.Millisecond)
+			cancel()
+		}()
+		return nil, errors.New("connection refused")
+	})
+	staff, public := &fakeAnnouncer{}, &fakeAnnouncer{}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	w := New(cat, &fakeReleases{}, &fakeTrigger{}, staff, public, "staff1", "public1", nil, log)
+	w.retryBackoff = []time.Duration{time.Minute}
+	w.RunOnce(ctx)
+	if calls != 1 {
+		t.Fatalf("calls = %d, want 1", calls)
+	}
+	if len(staff.posts) != 0 {
+		t.Fatalf("canceled poll alerted staff: %v", staff.posts)
+	}
+	if w.Snapshot().CatalogDown {
+		t.Fatalf("canceled poll marked catalog down")
+	}
+}
+
+type catalogFunc func(context.Context) ([]Title, error)
+
+func (f catalogFunc) Titles(ctx context.Context) ([]Title, error) { return f(ctx) }
 
 func TestTitleIDMatchesHbstore(t *testing.T) {
 	// Vectors from hbstore-tools hb2nsp.py title_id().

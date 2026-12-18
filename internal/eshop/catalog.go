@@ -10,7 +10,7 @@ import (
 )
 
 // StoreClient reads the eShop catalog through the store admin API
-// (GET /internal/store/titles) on nx-baas's game-API listener.
+// (GET /internal/store/titles) on nx-shop's internal listener.
 type StoreClient struct {
 	base    string
 	key     string

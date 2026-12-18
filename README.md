@@ -195,11 +195,13 @@ local shipper posting to their own localhost ingest. Each instance announces
 with its own hostname; run the status monitor, welcomer, and eShop watcher
 on one host only to avoid duplicates.
 
-eShop watch: with `PAKKA_ESHOP_API_BASE` (the store admin API root),
-`PAKKA_DISCORD_ALERTS_CHANNEL` (staff-only) and
+eShop watch: with `PAKKA_ESHOP_API_BASE` (the `nx-shop` store admin API root, e.g.
+`http://openpak-nx-shop:20070`), `PAKKA_DISCORD_ALERTS_CHANNEL` (staff-only) and
 `PAKKA_DISCORD_ANNOUNCE_CHANNEL` (#announcements) set, Pakka polls the
 eShop catalog every `PAKKA_ESHOP_INTERVAL` (default 1h) plus each tracked
-title's upstream GitHub releases. Titles whose catalog source is a GitHub
+title's upstream GitHub releases. Transient catalog fetch errors retry with
+short backoff before posting `[Switch - eshop] catalog unreachable`, so brief
+container restarts do not fire false alerts. Titles whose catalog source is a GitHub
 release URL track that repo directly; `PAKKA_ESHOP_SOURCES` (sources.json
 format, inline or `@path`) covers the rest. `PAKKA_GITHUB_TOKEN` lifts the
 releases rate limit. A new upstream release posts `[Switch - eshop] ...`
@@ -295,7 +297,8 @@ participant reward grants (`events.reward`) via `!pakka events`, `/v1/events/*`,
 `/admin/pakka/events`.
 
 PakkaOfficial weekend gift & visit events: with `PAKKA_NXBAAS_URL` / `PAKKA_NXBAAS_INTERNAL_KEY`
-(defaulting to `PAKKA_ESHOP_API_BASE` / `PAKKA_ESHOP_INTERNAL_KEY`), Pakka runs recurring
+(set explicitly to `http://openpak-nx-baas:20070` when `PAKKA_ESHOP_API_BASE` points directly at `nx-shop`;
+otherwise defaults to `PAKKA_ESHOP_API_BASE` / `PAKKA_ESHOP_INTERNAL_KEY`), Pakka runs recurring
 `PakkaOfficial` weekend gift series (`official.gift_drop`), auto-drafting each weekend's drop
 48 hours ahead with a dry-run preview into `publisher-queue` for single-staff approval before
 delivering ACNH postcards (`message_cards`) or reward letters (`/api/v1/rewards`) through

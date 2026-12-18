@@ -127,6 +127,8 @@ For [player chat](chat.md), share `PAKKA_CHAT_KEY` with the website, set `PAKKA_
 | `PAKKA_ARMS_URL`, `PAKKA_ARMS_ADMIN_KEY` | `switch-nex` ARMS Party Crash URL and `X-Internal-Key` (`ARMS_FESTA_ADMIN_KEY`) |
 | `PAKKA_BCAT_URL`, `PAKKA_BCAT_ADMIN_KEY` | `bcatserve` Switch BCAT admin URL and `X-Internal-Key` (falls back to `PAKKA_SPLATFEST_S2_PUBLISH_URL`/`_KEY`) |
 | `PAKKA_T99_URL`, `PAKKA_T99_INTERNAL_KEY` | `switch-nex` Tetris 99 participant tracker URL and `X-Internal-Key` (`NX_INTERNAL_KEY`) |
+| `PAKKA_ESHOP_API_BASE`, `PAKKA_ESHOP_INTERNAL_KEY` | `nx-shop` store admin API base URL (`http://openpak-nx-shop:20070`) and `X-Internal-Key` for the eShop catalog watcher |
+| `PAKKA_NXBAAS_URL`, `PAKKA_NXBAAS_INTERNAL_KEY` | `nx-baas` internal API base URL (`http://openpak-nx-baas:20070`) and `X-Internal-Key` for PakkaOfficial weekend gift drops (falls back to `PAKKA_ESHOP_API_BASE`/`_INTERNAL_KEY` if unset) |
 
 Never commit credentials, player logs or account data.
 

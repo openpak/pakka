@@ -160,6 +160,9 @@ type Watcher struct {
 	// stuckAfter is how long a drift may go unlanded before it counts
 	// as failed (six hourly sync chances by default).
 	stuckAfter time.Duration
+	// retryBackoff sleeps between transient catalog-fetch failures within a
+	// single poll so brief container restarts do not trigger false outages.
+	retryBackoff []time.Duration
 }
 
 // New builds the watcher; sources maps 4TU package names to repo slugs and
@@ -173,7 +176,8 @@ func New(catalog Catalog, releases Releases, trigger Trigger, staff, public Anno
 		catalog: catalog, releases: releases, trigger: trigger,
 		staff: staff, public: public, staffID: staffID, publicID: publicID,
 		byTitle: byTitle, log: log, states: map[string]*titleState{},
-		stuckAfter: 6 * time.Hour,
+		stuckAfter:   6 * time.Hour,
+		retryBackoff: []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second, 15 * time.Second},
 	}
 }
 
@@ -195,13 +199,41 @@ func (w *Watcher) Run(ctx context.Context, interval time.Duration) {
 	}
 }
 
+// fetchTitles reads the catalog, retrying transient failures according to
+// retryBackoff so brief upstream restarts do not fire false outage alerts.
+func (w *Watcher) fetchTitles(ctx context.Context) ([]Title, error) {
+	var lastErr error
+	for attempt := 0; ; attempt++ {
+		titles, err := w.catalog.Titles(ctx)
+		if err == nil {
+			return titles, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil || attempt >= len(w.retryBackoff) {
+			return nil, lastErr
+		}
+		w.log.Warn("eshop watch: catalog fetch failed, retrying",
+			"attempt", attempt+1, "delay", w.retryBackoff[attempt], "err", err)
+		timer := time.NewTimer(w.retryBackoff[attempt])
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
 // RunOnce performs a single poll (used by tests and the run loop).
 func (w *Watcher) RunOnce(ctx context.Context) {
-	titles, err := w.catalog.Titles(ctx)
+	titles, err := w.fetchTitles(ctx)
 	w.mu.Lock()
 	baselined := w.baselined
 	w.mu.Unlock()
 	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
 		w.mu.Lock()
 		w.lastErr = err.Error()
 		wasDown := w.down

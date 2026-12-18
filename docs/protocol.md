@@ -57,8 +57,9 @@ welcomer). Without Message Content the gateway closes with 4014.
 - Log watching: filters shipped units by `PAKKA_LOG_WATCH_UNITS` (glob list),
   warning+ to the ops alerts channel, moderation signals to the modlog channel,
   30-minute cooldown per distinct message.
-- eShop watch: polls the store catalog (`PAKKA_ESHOP_API_BASE`) and upstream
-  GitHub releases every `PAKKA_ESHOP_INTERVAL` (1h); alerts as
+- eShop watch: polls the store catalog (`PAKKA_ESHOP_API_BASE`, `nx-shop`) and upstream
+  GitHub releases every `PAKKA_ESHOP_INTERVAL` (1h), retrying transient catalog
+  fetch errors with short backoff before alerting; alerts as
   `[Switch - eshop] ...`; announcements to the announce channel (several
   updates in one poll share a digest); a title still not landed six hours after
   release gets one staff "failed to update" alert. `PAKKA_ESHOP_SYNC_COMMAND`
