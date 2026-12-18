@@ -92,14 +92,19 @@ func decodePayloadMap(raw json.RawMessage, idKey, idVal string, numericID bool, 
 			return nil, "", "", fmt.Errorf("payload must be a JSON object: %w", err)
 		}
 	}
-	if idKey != "" && strings.TrimSpace(idVal) != "" {
-		if _, has := m[idKey]; !has {
-			if numericID {
-				if n, err := strconv.ParseUint(strings.TrimSpace(idVal), 10, 32); err == nil && n > 0 {
-					m[idKey] = n
+	if idKey != "" {
+		if trimmedID := strings.TrimSpace(idVal); trimmedID != "" {
+			if _, has := m[idKey]; !has {
+				if numericID {
+					isCommunityCode := isTwelveDigits(trimmedID) || (m["community_code"] != nil && extractID(m["community_code"], "") == trimmedID)
+					if !isCommunityCode {
+						if n, err := strconv.ParseUint(trimmedID, 10, 32); err == nil && n > 0 {
+							m[idKey] = n
+						}
+					}
+				} else {
+					m[idKey] = trimmedID
 				}
-			} else {
-				m[idKey] = strings.TrimSpace(idVal)
 			}
 		}
 	}
@@ -114,6 +119,18 @@ func decodePayloadMap(raw json.RawMessage, idKey, idVal string, numericID bool, 
 		outTitle = strings.TrimSpace(s)
 	}
 	return m, outID, outTitle, nil
+}
+
+func isTwelveDigits(s string) bool {
+	if len(s) != 12 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func extractID(v any, fallback string) string {
@@ -436,6 +453,16 @@ func mkPhase(t mkTournament, now time.Time) string {
 	}
 }
 
+func mkWinnerTeam(t mkTournament) string {
+	if len(t.TeamScores) < 2 || t.TeamScores[0] == t.TeamScores[1] {
+		return ""
+	}
+	if t.TeamScores[0] > t.TeamScores[1] {
+		return "red"
+	}
+	return "blue"
+}
+
 func mkLeader(t mkTournament) string {
 	if len(t.TeamScores) < 2 || t.TeamScores[0] == t.TeamScores[1] {
 		return ""
@@ -487,15 +514,18 @@ func (c *MKClient) Status(ctx context.Context, now time.Time) (KindStatus, error
 		if t.BlueTeam != "" {
 			extra["blue_team"] = t.BlueTeam
 		}
-		if len(t.TeamScores) >= 2 && t.TeamScores[0] != t.TeamScores[1] {
-			if t.TeamScores[0] > t.TeamScores[1] {
-				extra["winner_team"] = "red"
-			} else {
-				extra["winner_team"] = "blue"
+		if len(t.TeamScores) >= 2 && (t.TeamScores[0] > 0 || t.TeamScores[1] > 0) {
+			red, blue := t.RedTeam, t.BlueTeam
+			if red == "" {
+				red = "Red"
 			}
-			if t.RedTeam != "" || t.BlueTeam != "" {
-				extra["score"] = fmt.Sprintf("%d - %d", t.TeamScores[0], t.TeamScores[1])
+			if blue == "" {
+				blue = "Blue"
 			}
+			if w := mkWinnerTeam(t); w != "" {
+				extra["winner_team"] = w
+			}
+			extra["score"] = fmt.Sprintf("%s %d - %d %s", red, t.TeamScores[0], t.TeamScores[1], blue)
 		}
 		events = append(events, EventSummary{
 			Kind:         c.kind,
@@ -511,6 +541,23 @@ func (c *MKClient) Status(ctx context.Context, now time.Time) (KindStatus, error
 	}
 	assignCurrentAndUpcoming(&ks, events)
 	return ks, nil
+}
+
+// Tournament fetches a single tournament's metadata and team scores for the given season
+// (or the active season when season <= 0).
+func (c *MKClient) Tournament(ctx context.Context, id string, season int) (mkTournament, error) {
+	if !c.Configured() {
+		return mkTournament{}, fmt.Errorf("%s client is not configured", c.kind)
+	}
+	endpoint := c.baseURL + "/api/v1/tournaments/" + url.PathEscape(id)
+	if season > 0 {
+		endpoint += "?season=" + strconv.Itoa(season)
+	}
+	var t mkTournament
+	if err := doJSON(ctx, c.hc, http.MethodGet, endpoint, "", nil, &t); err != nil {
+		return mkTournament{}, err
+	}
+	return t, nil
 }
 
 func (c *MKClient) DryRun(ctx context.Context, plan publisher.EventPlan) (DryRunResult, error) {

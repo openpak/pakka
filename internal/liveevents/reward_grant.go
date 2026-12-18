@@ -191,7 +191,11 @@ func (s *Service) fetchParticipantsAndWinner(ctx context.Context, plan publisher
 		if err != nil {
 			return nil, 0, "", "", teamNames, err
 		}
-		if ks, sErr := mk.Status(ctx, s.now()); sErr == nil {
+		if t, tErr := mk.Tournament(ctx, plan.EventID, plan.Season); tErr == nil && (t.ID > 0 || t.Name != "" || len(t.TeamScores) > 0) {
+			title = t.Name
+			teamNames = [2]string{t.RedTeam, t.BlueTeam}
+			winningTeam = mkWinnerTeam(t)
+		} else if ks, sErr := mk.Status(ctx, s.now()); sErr == nil {
 			for _, ev := range ks.Events {
 				if ev.ID == plan.EventID {
 					title = ev.Title

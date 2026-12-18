@@ -81,13 +81,13 @@ type liveEventsHarness struct {
 func newHarness(t *testing.T, baseTime time.Time) (*Service, *publisher.Service, *fakeOpenVerse, *liveEventsHarness) {
 	t.Helper()
 	h := &liveEventsHarness{
-		s3Phase:    "scheduled",
-		mk8Start:   baseTime.Add(time.Hour),
-		mk8End:     baseTime.Add(3 * time.Hour),
-		armsPhase:  "live",
-		validated:  map[string]int{},
-		published:  map[string]int{},
-		cancelled:  map[string]int{},
+		s3Phase:   "scheduled",
+		mk8Start:  baseTime.Add(time.Hour),
+		mk8End:    baseTime.Add(3 * time.Hour),
+		armsPhase: "live",
+		validated: map[string]int{},
+		published: map[string]int{},
+		cancelled: map[string]int{},
 	}
 
 	requireKey := func(w http.ResponseWriter, r *http.Request, want string) bool {
@@ -166,10 +166,16 @@ func newHarness(t *testing.T, baseTime time.Time) (*Service, *publisher.Service,
 			case r.URL.Path == "/api/v1/tournaments":
 				_ = json.NewEncoder(w).Encode(map[string]any{
 					"items": []map[string]any{{
-						"id": 9001, "name": tag + " Weekend Cup", "community_code": "1234-5678-9012",
-						"red_team": "Mario", "blue_team": "Luigi", "team_scores": []int64{420, 380},
+						"id": 9001, "name": tag + " Weekend Cup", "community_code": "123456789012",
+						"red_team": "Mario", "blue_team": "Luigi", "team_scores": []int64{420, 380, 0, 0},
 						"start": h.mk8Start, "end": h.mk8End, "participants": 24, "season": 3,
 					}},
+				})
+			case r.Method == http.MethodGet && r.URL.Path == "/api/v1/tournaments/9001":
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"id": 9001, "name": tag + " Weekend Cup", "community_code": "123456789012",
+					"red_team": "Mario", "blue_team": "Luigi", "team_scores": []int64{420, 380, 0, 0},
+					"start": h.mk8Start, "end": h.mk8End, "participants": 24, "season": 3,
 				})
 			case r.Method == http.MethodPost && r.URL.Path == "/internal/v1/tournaments/validate":
 				if !requireKey(w, r, key) {
@@ -598,5 +604,267 @@ func TestPollOnceFallbackToAnnouncementsAndRetryOnFailure(t *testing.T) {
 	}
 	if !foundAnnouncements {
 		t.Fatalf("expected fallback to Announcements community, got posts: %+v", ov.posts)
+	}
+}
+
+func TestMKStatusTeamScoreFormatting(t *testing.T) {
+	now := time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/tournaments" {
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"items": []map[string]any{
+				{
+					"id": 1, "name": "Default Team Cup", "community_code": "111122223333",
+					"team_scores": []int64{420, 380, 0, 0}, "season": 1,
+				},
+				{
+					"id": 2, "name": "Named Team Cup", "community_code": "222233334444",
+					"red_team": "Mario", "blue_team": "Luigi", "team_scores": []int64{150, 210, 0, 0}, "season": 1,
+				},
+				{
+					"id": 3, "name": "Tied Team Cup", "community_code": "333344445555",
+					"team_scores": []int64{300, 300, 0, 0}, "season": 1,
+				},
+				{
+					"id": 4, "name": "Zero Team Cup", "community_code": "444455556666",
+					"team_scores": []int64{0, 0, 0, 0}, "season": 1,
+				},
+				{
+					"id": 5, "name": "Solo Cup", "community_code": "555566667777",
+					"season": 1,
+				},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	ks, err := NewMKClient(KindMK8DCup, srv.URL, "").Status(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ks.Events) != 5 {
+		t.Fatalf("expected 5 events, got %d", len(ks.Events))
+	}
+
+	cases := []struct {
+		idx    int
+		leader string
+		winner string
+		score  string
+	}{
+		{0, "Red", "red", "Red 420 - 380 Blue"},
+		{1, "Luigi", "blue", "Mario 150 - 210 Luigi"},
+		{2, "", "", "Red 300 - 300 Blue"},
+		{3, "", "", ""},
+		{4, "", "", ""},
+	}
+	for _, tc := range cases {
+		ev := ks.Events[tc.idx]
+		if ev.Leader != tc.leader || ev.Extra["winner_team"] != tc.winner || ev.Extra["score"] != tc.score {
+			t.Errorf("event %s (%s): leader=%q winner=%q score=%q, want leader=%q winner=%q score=%q",
+				ev.ID, ev.Title, ev.Leader, ev.Extra["winner_team"], ev.Extra["score"], tc.leader, tc.winner, tc.score)
+		}
+	}
+}
+
+func TestDecodePayloadMapCommunityCodeNotInjectedAsID(t *testing.T) {
+	// EventPlan.Validate copies community_code into plan.ID when id is absent.
+	plan := publisher.EventPlan{
+		Kind:    KindMK8DCup,
+		Title:   "Low Code Cup",
+		Payload: json.RawMessage(`{"name":"Low Code Cup","community_code":"000000000001"}`),
+	}
+	if err := plan.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if plan.ID != "000000000001" {
+		t.Fatalf("expected Validate to copy community_code into plan.ID, got %q", plan.ID)
+	}
+
+	noInject := []struct {
+		name  string
+		raw   string
+		idVal string
+	}{
+		{"min_uint32_code", `{"community_code":"000000000001"}`, "000000000001"},
+		{"max_uint32_code", `{"community_code":"004294967295"}`, "004294967295"},
+		{"large_12_digit_code", `{"community_code":"123456789012"}`, "123456789012"},
+		{"bare_12_digit_id", `{}`, "000000000001"},
+		{"short_matching_code", `{"community_code":"123456"}`, "123456"},
+		{"numeric_matching_code", `{"community_code":123456}`, "123456"},
+	}
+	for _, tc := range noInject {
+		m, outID, _, err := decodePayloadMap(json.RawMessage(tc.raw), "id", tc.idVal, true, "name", "Cup")
+		if err != nil {
+			t.Fatalf("%s: unexpected err: %v", tc.name, err)
+		}
+		if _, has := m["id"]; has {
+			t.Errorf("%s: expected id not to be injected, got %#v", tc.name, m["id"])
+		}
+		if outID != tc.idVal {
+			t.Errorf("%s: outID=%q, want %q", tc.name, outID, tc.idVal)
+		}
+	}
+
+	// Explicit numeric id continues to be injected even alongside a community_code.
+	m, outID, _, err := decodePayloadMap(json.RawMessage(`{"community_code":"000000000001"}`), "id", "900001", true, "name", "Cup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := m["id"].(uint64); !ok || got != 900001 || outID != "900001" {
+		t.Fatalf("explicit id: m[id]=%#v outID=%q, want uint64(900001) / 900001", m["id"], outID)
+	}
+
+	// Existing numeric id inside payload is preserved untouched.
+	m, outID, _, err = decodePayloadMap(json.RawMessage(`{"id":42,"community_code":"000000000001"}`), "id", "000000000001", true, "name", "Cup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := m["id"].(float64); !ok || got != 42 || outID != "42" {
+		t.Fatalf("existing payload id: m[id]=%#v outID=%q, want float64(42) / 42", m["id"], outID)
+	}
+}
+
+func TestMKRewardGrantUsesTournamentEndpointAndSeason(t *testing.T) {
+	var seenQueries []string
+	var mu sync.Mutex
+	var return404For9001 bool
+
+	mkSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		notFound9001 := return404For9001
+		if strings.HasPrefix(r.URL.Path, "/api/v1/tournaments/") {
+			seenQueries = append(seenQueries, r.URL.RequestURI())
+		}
+		mu.Unlock()
+
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/tournaments":
+			// Only cup 9001 (current season 3, Red winning) appears in the top-20 list.
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"items": []map[string]any{{
+					"id": 9001, "name": "Weekend Cup", "community_code": "123456789012",
+					"red_team": "Mario", "blue_team": "Luigi", "team_scores": []int64{420, 380, 0, 0}, "season": 3,
+				}},
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/tournaments/9001":
+			if notFound9001 {
+				http.NotFound(w, r)
+				return
+			}
+			switch r.URL.Query().Get("season") {
+			case "2":
+				// Past season 2: Blue won.
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"id": 9001, "name": "Weekend Cup", "red_team": "Mario", "blue_team": "Luigi",
+					"team_scores": []int64{100, 250, 0, 0}, "season": 2,
+				})
+			case "1":
+				// Past season 1: tied (must NOT fall back to season 3 winner).
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"id": 9001, "name": "Weekend Cup", "red_team": "Mario", "blue_team": "Luigi",
+					"team_scores": []int64{200, 200, 0, 0}, "season": 1,
+				})
+			default:
+				http.NotFound(w, r)
+			}
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/tournaments/9999":
+			// Beyond top 20 official entries; no season query when Season == 0.
+			if r.URL.RawQuery != "" {
+				http.Error(w, "unexpected query: "+r.URL.RawQuery, http.StatusBadRequest)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": 9999, "name": "Archive Cup", "red_team": "Peach", "blue_team": "Daisy",
+				"team_scores": []int64{50, 90, 0, 0}, "season": 4,
+			})
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/participants"):
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"game": "mk8d", "namespace": "switch", "unlinked": 0,
+				"participants": []map[string]any{
+					{"subject": "sub-red", "score": 100, "team": 0},
+					{"subject": "sub-blue", "score": 120, "team": 1},
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer mkSrv.Close()
+
+	st := store.MustFiles(t.TempDir())
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	pub, err := publisher.New(publisher.Config{
+		Categories:   map[string]bool{publisher.CatTournament: true},
+		OpenVerseURL: "ov", OpenVerseKey: "ok", AdminKey: "ak", Store: st,
+	}, &fakeOpenVerse{}, nil, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := New(Options{
+		MK8D:      NewMKClient(KindMK8DCup, mkSrv.URL, "mk8d-key"),
+		Rewards:   splatfest.NewRewardsClient("http://rewards.invalid", "rw-key"),
+		Publisher: pub,
+		Store:     st,
+		Log:       log,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	// 1. Past season 2 picks Blue, not season 3's Red.
+	prev, err := svc.PreviewRewardGrant(ctx, publisher.EventRewardPlan{
+		Kind: KindMK8DCup, EventID: "9001", Season: 2, ItemID: "badge-s2", WinnerOnly: true, Reason: "s2",
+	})
+	if err != nil {
+		t.Fatalf("season 2 preview: %v", err)
+	}
+	if prev.WinningTeam != "blue" || prev.EligibleCount != 1 || prev.Sample[0].Subject != "sub-blue" {
+		t.Fatalf("season 2 preview mismatch: %+v", prev)
+	}
+
+	// 2. Cup 9999 beyond top 20 resolves title, custom team name filter, and active winner without ?season=.
+	prev, err = svc.PreviewRewardGrant(ctx, publisher.EventRewardPlan{
+		Kind: KindMK8DCup, EventID: "9999", ItemID: "badge-9999", Team: "Daisy", Reason: "archive",
+	})
+	if err != nil {
+		t.Fatalf("archive cup preview: %v", err)
+	}
+	if prev.EventTitle != "Archive Cup" || prev.WinningTeam != "blue" || prev.EligibleCount != 1 || prev.Sample[0].Subject != "sub-blue" {
+		t.Fatalf("archive cup preview mismatch: %+v", prev)
+	}
+
+	// 3. Tied past season 1 returns no winner rather than falling back to season 3.
+	if _, err := svc.PreviewRewardGrant(ctx, publisher.EventRewardPlan{
+		Kind: KindMK8DCup, EventID: "9001", Season: 1, ItemID: "badge-s1", WinnerOnly: true, Reason: "s1",
+	}); err == nil || !strings.Contains(err.Error(), "no team winner") {
+		t.Fatalf("expected no team winner error for tied season 1, got %v", err)
+	}
+
+	// 4. 404 on detail endpoint falls back gracefully to Status list.
+	mu.Lock()
+	return404For9001 = true
+	mu.Unlock()
+	prev, err = svc.PreviewRewardGrant(ctx, publisher.EventRewardPlan{
+		Kind: KindMK8DCup, EventID: "9001", Season: 3, ItemID: "badge-s3", WinnerOnly: true, Reason: "s3",
+	})
+	if err != nil {
+		t.Fatalf("fallback preview: %v", err)
+	}
+	if prev.WinningTeam != "red" || prev.EventTitle != "Weekend Cup" {
+		t.Fatalf("fallback preview mismatch: %+v", prev)
+	}
+
+	mu.Lock()
+	gotQueries := strings.Join(seenQueries, ",")
+	mu.Unlock()
+	for _, want := range []string{"/api/v1/tournaments/9001?season=2", "/api/v1/tournaments/9999", "/api/v1/tournaments/9001?season=1"} {
+		if !strings.Contains(gotQueries, want) {
+			t.Errorf("expected detail request %q in %q", want, gotQueries)
+		}
 	}
 }
