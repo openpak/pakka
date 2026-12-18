@@ -57,17 +57,17 @@ func (s *Server) assistTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var cmd struct {
-		ID            int64
-		Actor, Action string
+		ID                  int64
+		Actor, Action, Note string
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&cmd) != nil || cmd.ID < 1 || cmd.Actor == "" || (cmd.Action != "draft" && cmd.Action != "t3") {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&cmd) != nil || cmd.ID < 1 || cmd.Actor == "" || len(cmd.Note) > 1500 || (cmd.Action != "draft" && cmd.Action != "t3" && cmd.Action != "t3_status") {
 		writeError(w, 400, "invalid request")
 		return
 	}
-	result, ok := s.tickets.AssistTicket(r.Context(), cmd.ID, cmd.Actor, cmd.Action)
+	result, ok := s.tickets.AssistTicketDetail(r.Context(), cmd.ID, cmd.Actor, cmd.Action, cmd.Note)
 	if !ok {
 		writeError(w, 502, "ticket assistance unavailable")
 		return
 	}
-	writeJSON(w, 200, map[string]string{"result": result})
+	writeJSON(w, 200, result)
 }

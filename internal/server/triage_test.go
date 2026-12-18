@@ -74,7 +74,15 @@ func TestT3CallbackEndpoints(t *testing.T) {
 		t.Fatalf("expected 400 for bad url scheme, got %d", rr.Code)
 	}
 
-	// Record thread succeeds via X-Internal-Key.
+	// Record thread succeeds via X-Internal-Key with t3code:// scheme as well as t3-thread://.
+	req = httptest.NewRequest(http.MethodPost, "/v1/triage/reports/"+reportID+"/thread", bytes.NewBufferString(`{"t3_thread_id":"thr-9","t3_thread_url":"t3code://threads/thr-9"}`))
+	req.Header.Set("X-Internal-Key", "secret-key")
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200 recording t3code:// thread, got %d: %s", rr.Code, rr.Body.String())
+	}
+
 	req = httptest.NewRequest(http.MethodPost, "/v1/triage/reports/"+reportID+"/thread", bytes.NewBufferString(`{"t3_thread_id":"thr-9","t3_thread_url":"t3-thread://v2/env/thr-9"}`))
 	req.Header.Set("X-Internal-Key", "secret-key")
 	rr = httptest.NewRecorder()

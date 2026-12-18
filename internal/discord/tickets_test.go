@@ -651,4 +651,70 @@ func TestAssistPrivateDraft(t *testing.T) {
 	if _, ok = tb.AssistTicket(t.Context(), 42, "staff", "t3"); ok {
 		t.Fatal("no webhook")
 	}
+	st, ok := tb.AssistTicketDetail(t.Context(), 42, "staff", "t3_status", "")
+	if !ok || st.Status != "none" {
+		t.Fatalf("expected t3_status none, got %+v ok=%v", st, ok)
+	}
+}
+
+type fakeAssistT3Trigger struct {
+	opens     int
+	followups int
+	lastNote  string
+}
+
+func (f *fakeAssistT3Trigger) OpenThread(context.Context, TriageBugReport, string) error {
+	return nil
+}
+
+func (f *fakeAssistT3Trigger) OpenThreadWithResult(_ context.Context, rep TriageBugReport, _ string) (T3OpenResult, error) {
+	f.opens++
+	f.lastNote = rep.Analysis
+	return T3OpenResult{
+		DeliveryID: "del-42",
+		ThreadID:   "thr-42",
+		ThreadURL:  "t3code://threads/thr-42",
+	}, nil
+}
+
+func (f *fakeAssistT3Trigger) SendFollowup(_ context.Context, fl T3Followup) (T3OpenResult, error) {
+	f.followups++
+	f.lastNote = fl.Message
+	return T3OpenResult{
+		DeliveryID: "del-42",
+		ThreadID:   "thr-42",
+		ThreadURL:  "t3code://threads/thr-42",
+	}, nil
+}
+
+func TestAssistT3OpenStatusAndFollowup(t *testing.T) {
+	store := newFakeTicketStore()
+	store.items[99] = tickets.Ticket{ID: 99, Subject: "Matchmaking hang", Category: "bug"}
+	store.msgs[99] = []*tickets.Message{{Body: "Hangs searching for room"}, {Internal: true, Body: "secret internal note"}}
+	trig := &fakeAssistT3Trigger{}
+	rep := &fakeTriageReplier{}
+	tb := &TicketBridge{store: store, triage: NewTriageMonitor(TriageOptions{Model: &fakeTriageModel{}, T3: trig, Replier: rep, TicketsEnabled: true})}
+
+	opened, ok := tb.AssistTicketDetail(t.Context(), 99, "staff", "t3", "Reproduced on Switch")
+	if !ok || opened.Status != "opened" || opened.ThreadID != "thr-42" || opened.ThreadURL != "t3code://threads/thr-42" || opened.ReportID == "" {
+		t.Fatalf("unexpected open result: %+v ok=%v", opened, ok)
+	}
+	if trig.opens != 1 || trig.lastNote != "Reproduced on Switch" {
+		t.Fatalf("unexpected trigger state: %+v", trig)
+	}
+
+	status, ok := tb.AssistTicketDetail(t.Context(), 99, "staff", "t3_status", "")
+	if !ok || status.Status != "opened" || status.ReportID != opened.ReportID || status.ThreadURL != "t3code://threads/thr-42" {
+		t.Fatalf("unexpected status result: %+v ok=%v", status, ok)
+	}
+
+	dup, ok := tb.AssistTicketDetail(t.Context(), 99, "staff", "t3", "")
+	if !ok || dup.Status != "already_open" || trig.opens != 1 || trig.followups != 0 {
+		t.Fatalf("unexpected duplicate result: %+v ok=%v trig=%+v", dup, ok, trig)
+	}
+
+	fl, ok := tb.AssistTicketDetail(t.Context(), 99, "staff", "t3", "Also happens on Harbor")
+	if !ok || fl.Status != "followup" || trig.followups != 1 || trig.lastNote != "Also happens on Harbor" {
+		t.Fatalf("unexpected followup result: %+v ok=%v trig=%+v", fl, ok, trig)
+	}
 }

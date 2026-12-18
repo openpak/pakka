@@ -1507,17 +1507,44 @@ func truncateRunes(s string, max int) string {
 }
 
 // AssistTicket uses the existing triage pipeline without publishing a draft to Discord.
+// TicketAssistResult holds the result of a staff ticket assist action (draft, t3, or t3_status).
+type TicketAssistResult struct {
+	Result     string `json:"result,omitempty"`
+	Status     string `json:"status,omitempty"`
+	ReportID   string `json:"report_id,omitempty"`
+	ThreadID   string `json:"t3_thread_id,omitempty"`
+	ThreadURL  string `json:"t3_thread_url,omitempty"`
+	DeliveryID string `json:"t3_delivery_id,omitempty"`
+}
+
 func (tb *TicketBridge) AssistTicket(ctx context.Context, id int64, actor, action string) (string, bool) {
+	res, ok := tb.AssistTicketDetail(ctx, id, actor, action, "")
+	return res.Result, ok
+}
+
+func (tb *TicketBridge) AssistTicketDetail(ctx context.Context, id int64, actor, action, note string) (TicketAssistResult, bool) {
 	if tb == nil || tb.triage == nil || tb.store == nil {
-		return "", false
+		return TicketAssistResult{}, false
+	}
+	if action == "t3_status" {
+		if rep, ok := tb.triage.TicketT3State(id); ok {
+			return TicketAssistResult{
+				Status:     "opened",
+				ReportID:   rep.ID,
+				ThreadID:   rep.T3ThreadID,
+				ThreadURL:  rep.T3ThreadURL,
+				DeliveryID: rep.T3DeliveryID,
+			}, true
+		}
+		return TicketAssistResult{Status: "none"}, true
 	}
 	res, err := tb.store.Get(ctx, id)
 	if err != nil {
-		return "", false
+		return TicketAssistResult{}, false
 	}
 	t := res.Ticket
 	if t.ID != id {
-		return "", false
+		return TicketAssistResult{}, false
 	}
 	var parts []string
 	var attNames []string
@@ -1557,12 +1584,20 @@ func (tb *TicketBridge) AssistTicket(ctx context.Context, id int64, actor, actio
 	case "draft":
 		out, err := tb.triage.evaluateTicket(ctx, in)
 		if err == nil && strings.TrimSpace(out.SuggestedReply) != "" {
-			return strings.TrimSpace(out.SuggestedReply), true
+			return TicketAssistResult{Result: strings.TrimSpace(out.SuggestedReply)}, true
 		}
 	case "t3":
-		if _, ok := tb.triage.triggerTicketT3(ctx, in, actor, ""); ok {
-			return "T3 Code thread opened", true
+		msg, status, rep, ok := tb.triage.TriggerManualTicketT3Result(ctx, in, actor, note)
+		if ok {
+			return TicketAssistResult{
+				Result:     msg,
+				Status:     status,
+				ReportID:   rep.ID,
+				ThreadID:   rep.T3ThreadID,
+				ThreadURL:  rep.T3ThreadURL,
+				DeliveryID: rep.T3DeliveryID,
+			}, true
 		}
 	}
-	return "", false
+	return TicketAssistResult{}, false
 }

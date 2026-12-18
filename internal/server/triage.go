@@ -54,8 +54,8 @@ func (s *Server) recordTriageT3Thread(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "t3_thread_id, t3_thread_url, or t3_delivery_id is required")
 		return
 	}
-	if req.ThreadURL != "" && !strings.HasPrefix(req.ThreadURL, "t3-thread://") && !strings.HasPrefix(req.ThreadURL, "https://") {
-		writeError(w, http.StatusBadRequest, "t3_thread_url must use t3-thread:// or https://")
+	if req.ThreadURL != "" && !strings.HasPrefix(req.ThreadURL, "t3code://") && !strings.HasPrefix(req.ThreadURL, "t3-thread://") && !strings.HasPrefix(req.ThreadURL, "https://") {
+		writeError(w, http.StatusBadRequest, "t3_thread_url must use t3code://, t3-thread://, or https://")
 		return
 	}
 	if len(req.ThreadID) > 256 || len(req.ThreadURL) > 512 || len(req.DeliveryID) > 256 {

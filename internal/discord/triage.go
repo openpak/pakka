@@ -1502,20 +1502,40 @@ func (t *TriageMonitor) ProcessTicket(ctx context.Context, in TicketTriageInput)
 	return outcome, true
 }
 
+// TicketT3State returns the latest opened T3 Code triage report linked to ticketID.
+func (t *TriageMonitor) TicketT3State(ticketID int64) (TriageBugReport, bool) {
+	if t == nil || ticketID <= 0 {
+		return TriageBugReport{}, false
+	}
+	return t.findLatestTicketReport(ticketID, "opened")
+}
+
 // TriggerManualTicketT3 opens a T3 Code investigation thread immediately for a
 // ticket when staff runs `!t3 [note]` inside its #tickets forum thread.
 func (t *TriageMonitor) TriggerManualTicketT3(ctx context.Context, in TicketTriageInput, actorID, note string) string {
-	msg, _ := t.triggerTicketT3(ctx, in, actorID, note)
+	msg, _, _, _ := t.TriggerManualTicketT3Result(ctx, in, actorID, note)
 	return msg
 }
 
-func (t *TriageMonitor) triggerTicketT3(ctx context.Context, in TicketTriageInput, actorID, note string) (string, bool) {
+// TriggerManualTicketT3Result opens a T3 Code thread (or sends a follow-up when
+// one is already open and note is non-empty) and returns structured status and report metadata.
+func (t *TriageMonitor) TriggerManualTicketT3Result(ctx context.Context, in TicketTriageInput, actorID, note string) (string, string, TriageBugReport, bool) {
 	if t == nil || t.t3 == nil {
-		return "T3 Code webhook is not configured (`PAKKA_T3_WEBHOOK_URL`).", false
+		return "T3 Code webhook is not configured (`PAKKA_T3_WEBHOOK_URL`).", "", TriageBugReport{}, false
 	}
 	note = strings.TrimSpace(note)
 	if existing, ok := t.findLatestTicketReport(in.TicketID, "opened"); ok {
-		return t.sendTicketFollowup(ctx, existing, in, actorID, note)
+		if note == "" && len(toTriageAttachments(in.Attachments)) == 0 {
+			return fmt.Sprintf("A T3 Code thread is already open for **ticket #%d** (`%s`). Run `!t3 <note>` (with an optional image) to send a follow-up.", in.TicketID, existing.ID), "already_open", existing, true
+		}
+		msg, sent := t.sendTicketFollowup(ctx, existing, in, actorID, note)
+		if updated, found := t.findLatestTicketReport(in.TicketID, "opened"); found {
+			existing = updated
+		}
+		if !sent {
+			return msg, "", existing, false
+		}
+		return msg, "followup", existing, true
 	}
 	summary := note
 	if summary == "" {
@@ -1545,7 +1565,7 @@ func (t *TriageMonitor) triggerTicketT3(ctx context.Context, in TicketTriageInpu
 	res, err := t.openT3Thread(ctx, rep, actorID)
 	if err != nil {
 		t.log.Warn("manual ticket T3 trigger failed", "ticket", in.TicketID, "actor", actorID, "err", err)
-		return fmt.Sprintf("Failed to open T3 thread for ticket #%d: %v", in.TicketID, err), false
+		return fmt.Sprintf("Failed to open T3 thread for ticket #%d: %v", in.TicketID, err), "", TriageBugReport{}, false
 	}
 	rep.Status = "opened"
 	applyT3Result(&rep, res)
@@ -1554,7 +1574,7 @@ func (t *TriageMonitor) triggerTicketT3(ctx context.Context, in TicketTriageInpu
 	t.saveBug(rep)
 	t.updateBugCard(rep)
 	t.log.Info("manual ticket T3 thread opened", "ticket", in.TicketID, "report_id", rep.ID, "actor", actorID, "delivery_id", rep.T3DeliveryID, "thread_id", rep.T3ThreadID)
-	return fmt.Sprintf("Opened a new T3 Code thread for **ticket #%d** (`%s`).", in.TicketID, rep.ID), true
+	return fmt.Sprintf("Opened a new T3 Code thread for **ticket #%d** (`%s`).", in.TicketID, rep.ID), "opened", rep, true
 }
 
 func (t *TriageMonitor) sendTicketFollowup(ctx context.Context, existing TriageBugReport, in TicketTriageInput, actorID, note string) (string, bool) {
