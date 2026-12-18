@@ -40,6 +40,8 @@ type Config struct {
 	// BossKeys says BOSS keys exist (PAKKA_BOSS_KEYS=1). Until the BOSS
 	// sender is built the tool stays blocked either way.
 	BossKeys bool
+	// WebsiteURL and WebsiteKey notify website's internal mentions fan-out endpoint.
+	WebsiteURL, WebsiteKey string
 }
 
 // LoadConfig reads the configuration through getenv.
@@ -71,6 +73,19 @@ func LoadConfig(getenv func(string) string) Config {
 	}
 	kill, _ := strconv.ParseBool(strings.TrimSpace(getenv("PAKKA_PUBLISH_KILL")))
 	boss, _ := strconv.ParseBool(strings.TrimSpace(getenv("PAKKA_BOSS_KEYS")))
+	firstNonEmpty := func(keys ...string) string {
+		for _, k := range keys {
+			if v := strings.TrimSpace(getenv(k)); v != "" {
+				return v
+			}
+		}
+		return ""
+	}
+	websiteKey := firstNonEmpty("PAKKA_MENTIONS_WEBSITE_KEY", "PAKKA_TICKETS_WEBSITE_KEY", "PAKKA_DISCORD_GATE_KEY", "WEBSITE_INTERNAL_KEY")
+	websiteURL := strings.TrimRight(firstNonEmpty("PAKKA_MENTIONS_WEBSITE_URL", "PAKKA_TICKETS_WEBSITE_URL", "PAKKA_DISCORD_GATE_URL"), "/")
+	if websiteURL == "" && websiteKey != "" {
+		websiteURL = "http://openpak-website:20010"
+	}
 	return Config{
 		ChatURL: strings.TrimRight(strings.TrimSpace(getenv("PAKKA_COMMUNITY_URL")), "/"), ChatKey: strings.TrimSpace(getenv("PAKKA_COMMUNITY_PUBLISH_KEY")),
 		Kill:            kill,
@@ -86,6 +101,8 @@ func LoadConfig(getenv func(string) string) Config {
 		MirrorInterval:  dur("PAKKA_PUBLISH_MIRROR_INTERVAL", 10*time.Minute),
 		HighlightsEvery: dur("PAKKA_PUBLISH_HIGHLIGHTS_EVERY", 0),
 		BossKeys:        boss,
+		WebsiteURL:      websiteURL,
+		WebsiteKey:      websiteKey,
 	}
 }
 

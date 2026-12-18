@@ -561,6 +561,14 @@ func (s *Service) execPost(ctx context.Context, a Action) (Result, error) {
 	res := Result{Status: "published", Refs: map[string]string{"post": pr.ID, "url": pr.URL, "community": pr.CommunityID}}
 	if !pr.Created {
 		res.Status = "exists"
+	} else if pr.ID != "" && pr.CommunityID != "" && strings.Contains(text, "@") {
+		s.notifyWebsiteMentions(ctx, map[string]any{
+			"source":    "",
+			"community": pr.CommunityID,
+			"root":      pr.ID,
+			"post":      pr.ID,
+			"body":      text,
+		})
 	}
 	if a.SendAsNews {
 		na := a

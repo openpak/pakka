@@ -1,6 +1,7 @@
 package publisher
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -43,5 +44,77 @@ func TestNativeApproval(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatal(calls)
+	}
+}
+
+func TestPublisherMentionsHook(t *testing.T) {
+	s, ov, _ := newSvc(t, CatAnnounce)
+	var seen []map[string]any
+	mentionsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/internal/community/mentions" || r.Header.Get("Authorization") != "Bearer web-key" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var payload map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+		seen = append(seen, payload)
+		w.Write([]byte(`{"ok":true}`))
+	}))
+	defer mentionsSrv.Close()
+
+	chatSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"key":"cup-news","revision":2}`))
+	}))
+	defer chatSrv.Close()
+
+	s.cfg.WebsiteURL = mentionsSrv.URL
+	s.cfg.WebsiteKey = "web-key"
+	s.cfg.ChatURL = chatSrv.URL
+	s.cfg.ChatKey = "dedicated"
+
+	// 1. OpenVerse post without @ should NOT trigger mentions endpoint.
+	if _, err := s.Submit(t.Context(), Staff("admin"), Action{
+		Tool:      ToolPost,
+		Category:  CatAnnounce,
+		Community: CommunityRef{ID: "123", Name: "English"},
+		Body:      "Routine update without tags.",
+	}, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 0 {
+		t.Fatalf("unexpected mentions hook call without @: %+v", seen)
+	}
+
+	// 2. OpenVerse post with @mk8d @everyone triggers mentions hook with Bearer auth.
+	_ = ov
+	if _, err := s.Submit(t.Context(), Staff("admin"), Action{
+		Tool:      ToolPost,
+		Category:  CatAnnounce,
+		Community: CommunityRef{ID: "123", Name: "English"},
+		Body:      "@mk8d @everyone Weekend Cup opens soon!",
+	}, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 1 || seen[0]["source"] != "" || seen[0]["community"] == "" || seen[0]["post"] == "" || seen[0]["body"] != "@mk8d @everyone Weekend Cup opens soon!" {
+		t.Fatalf("unexpected OpenVerse mentions payload: %+v", seen)
+	}
+
+	// 3. Native #updates announcement triggers source="announcement".
+	draft, err := s.Submit(t.Context(), Staff("web:author"), Action{
+		Tool:     ToolChat,
+		Category: CatAnnounce,
+		Title:    "Cup Live",
+		Body:     "@ssbu check brackets",
+		Bulletin: "cup-news",
+		Revision: 2,
+	}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Approve(t.Context(), Staff("web:reviewer"), draft.DraftID); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 2 || seen[1]["source"] != "announcement" || seen[1]["post"] != "announcement:cup-news:2" {
+		t.Fatalf("unexpected announcement mentions payload: %+v", seen)
 	}
 }
