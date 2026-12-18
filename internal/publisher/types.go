@@ -594,7 +594,7 @@ func (p *OfficialGiftPlan) Validate() error {
 	p.Title = strings.TrimSpace(p.Title)
 	p.Channel = strings.ToLower(strings.TrimSpace(p.Channel))
 	if p.Channel == "" {
-		p.Channel = "message_cards"
+		p.Channel = "rewards"
 	}
 	if p.Channel != "message_cards" && p.Channel != "rewards" {
 		return fmt.Errorf("%w: channel must be message_cards or rewards", ErrBadAction)

@@ -89,7 +89,7 @@ func (w *WeekendSeries) Validate() error {
 	}
 	w.Channel = strings.ToLower(strings.TrimSpace(w.Channel))
 	if w.Channel == "" {
-		w.Channel = "message_cards"
+		w.Channel = "rewards"
 	}
 	if w.Channel != "message_cards" && w.Channel != "rewards" {
 		return errors.New("channel must be message_cards or rewards")
