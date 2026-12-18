@@ -63,7 +63,12 @@ func TestPublisherMentionsHook(t *testing.T) {
 	defer mentionsSrv.Close()
 
 	chatSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"key":"cup-news","revision":2}`))
+		var req struct {
+			Key      string `json:"key"`
+			Revision int    `json:"revision"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		_ = json.NewEncoder(w).Encode(req)
 	}))
 	defer chatSrv.Close()
 
@@ -72,7 +77,7 @@ func TestPublisherMentionsHook(t *testing.T) {
 	s.cfg.ChatURL = chatSrv.URL
 	s.cfg.ChatKey = "dedicated"
 
-	// 1. OpenVerse post without @ should NOT trigger mentions endpoint.
+	// 1. OpenVerse post without @ still notifies website for live unread tracking.
 	if _, err := s.Submit(t.Context(), Staff("admin"), Action{
 		Tool:      ToolPost,
 		Category:  CatAnnounce,
@@ -81,8 +86,8 @@ func TestPublisherMentionsHook(t *testing.T) {
 	}, true); err != nil {
 		t.Fatal(err)
 	}
-	if len(seen) != 0 {
-		t.Fatalf("unexpected mentions hook call without @: %+v", seen)
+	if len(seen) != 1 || seen[0]["source"] != "" || seen[0]["community"] == "" || seen[0]["post"] == "" || seen[0]["body"] != "Routine update without tags." {
+		t.Fatalf("unexpected OpenVerse notify payload without @: %+v", seen)
 	}
 
 	// 2. OpenVerse post with @mk8d @everyone triggers mentions hook with Bearer auth.
@@ -95,11 +100,30 @@ func TestPublisherMentionsHook(t *testing.T) {
 	}, true); err != nil {
 		t.Fatal(err)
 	}
-	if len(seen) != 1 || seen[0]["source"] != "" || seen[0]["community"] == "" || seen[0]["post"] == "" || seen[0]["body"] != "@mk8d @everyone Weekend Cup opens soon!" {
+	if len(seen) != 2 || seen[1]["source"] != "" || seen[1]["community"] == "" || seen[1]["post"] == "" || seen[1]["body"] != "@mk8d @everyone Weekend Cup opens soon!" {
 		t.Fatalf("unexpected OpenVerse mentions payload: %+v", seen)
 	}
 
-	// 3. Native #updates announcement triggers source="announcement".
+	// 3. Native #updates announcement without @ still notifies website.
+	draftPlain, err := s.Submit(t.Context(), Staff("web:author"), Action{
+		Tool:     ToolChat,
+		Category: CatAnnounce,
+		Title:    "Patch Notes",
+		Body:     "Routine maintenance complete.",
+		Bulletin: "patch-notes",
+		Revision: 1,
+	}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Approve(t.Context(), Staff("web:reviewer"), draftPlain.DraftID); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 3 || seen[2]["source"] != "announcement" || seen[2]["post"] != "announcement:patch-notes:1" {
+		t.Fatalf("unexpected plain announcement notify payload: %+v", seen)
+	}
+
+	// 4. Native #updates announcement with @ triggers source="announcement".
 	draft, err := s.Submit(t.Context(), Staff("web:author"), Action{
 		Tool:     ToolChat,
 		Category: CatAnnounce,
@@ -114,7 +138,7 @@ func TestPublisherMentionsHook(t *testing.T) {
 	if _, err := s.Approve(t.Context(), Staff("web:reviewer"), draft.DraftID); err != nil {
 		t.Fatal(err)
 	}
-	if len(seen) != 2 || seen[1]["source"] != "announcement" || seen[1]["post"] != "announcement:cup-news:2" {
+	if len(seen) != 4 || seen[3]["source"] != "announcement" || seen[3]["post"] != "announcement:cup-news:2" {
 		t.Fatalf("unexpected announcement mentions payload: %+v", seen)
 	}
 }

@@ -40,16 +40,15 @@ func (s *Service) publishChat(ctx context.Context, a Action) (Result, error) {
 	if res.StatusCode != 200 || json.NewDecoder(res.Body).Decode(&receipt) != nil || receipt.Key != a.Bulletin || receipt.Revision != a.Revision {
 		return Result{}, fmt.Errorf("Community did not confirm revision %d (HTTP %d)", a.Revision, res.StatusCode)
 	}
-	if full := a.Title + "\n" + a.Body; strings.Contains(full, "@") {
-		s.notifyWebsiteMentions(ctx, map[string]any{
-			"source":   "announcement",
-			"channel":  "updates",
-			"root":     a.Bulletin,
-			"post":     fmt.Sprintf("announcement:%s:%d", a.Bulletin, a.Revision),
-			"revision": a.Revision,
-			"body":     full,
-		})
-	}
+	full := a.Title + "\n" + a.Body
+	s.notifyWebsiteMentions(ctx, map[string]any{
+		"source":   "announcement",
+		"channel":  "updates",
+		"root":     a.Bulletin,
+		"post":     fmt.Sprintf("announcement:%s:%d", a.Bulletin, a.Revision),
+		"revision": a.Revision,
+		"body":     full,
+	})
 	return Result{Status: "published", Refs: map[string]string{"event": a.EventID}}, nil
 }
 
