@@ -2,6 +2,14 @@
 
 Pakka is OpenPak's publisher and the official OpenVerse account. The owner decided this on 2026-11-01. It is implemented as explicit, scoped, audited permissions, not a blanket bypass. Code: `internal/publisher`.
 
+## Player-facing tone
+
+Every announcement, OpenVerse post, Community update, Discord `#updates` post, and Switch News article published by Pakka is written for players, not developers:
+
+- Describe features, modes, events, and Rewards in plain, friendly language focused on what players can do.
+- Avoid internal protocol/transport names (`NEX`, `NPLN`, `BCAT`, `BOSS`, `DataStore`, `PlayLog`), internal service/repo names (`switch-nexd`, `nx-baas`, `bcatserve`), RPC codes, build/version internals, or raw hex title IDs.
+- Keep technical details in developer/self-hoster documentation (`docs.openpak.org/contributors/`, `docs.openpak.org/self-host/`, and repository docs).
+
 ## What publishes without a person
 
 Only templated, factual posts, and only to OpenVerse. The text comes from a fixed template and checked facts (no links, no mentions, no control characters, 80 characters per fact). No model output and no free text can take this path. The rule is in code (`autoEligible`); configuration can switch a category on or off but cannot change its mode.

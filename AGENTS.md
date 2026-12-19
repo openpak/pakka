@@ -6,6 +6,7 @@
 - Use English and AGPL-3.0-only for new code unless explicitly directed otherwise.
 - Keep changes focused. Verify meaningful behavior when runtime code is added.
 - Never publish credentials, raw player diagnostics, personal data or private research.
+- Write all player-facing announcements, OpenVerse posts, `#updates` bulletins, and Switch News articles in plain, non-technical language (no internal protocol/service names, RPC codes, or hex title IDs); keep technical details in developer/self-hoster docs.
 - Do not give the model arbitrary command execution or deploy its proposals autonomously.
 - Do not send messages to players, issue penalties, or publish issues/patches without authorization. Standing automated actions are strictly limited to the configured, audited scopes documented in `docs/publisher.md` (templated announcements/OpenVerse/Community updates; free text waits for staff; kill switch and per-category toggles), `docs/chat.md` / `docs/data-use.md` (account-gated player support and review-only screening), and `docs/deploy.md` (opt-in Discord warning/timeout policy, automatic deletion of confirmed piracy and high-severity posts, and tiered piracy auto-warn/auto-ban; kicks require staff and non-piracy permanent bans require two distinct moderators). Do not widen these scopes.
 - Use supported OpenPak emulator forks; Harbor is the current Switch target.
