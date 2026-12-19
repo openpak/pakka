@@ -119,8 +119,8 @@ func TestMention(t *testing.T) {
 	if posts := handle(t, b, incoming("<@!999>")); len(posts) != 1 || !strings.Contains(posts[0], "diagnostics") {
 		t.Errorf("bare mention: %v", posts)
 	}
-	// Free text becomes a live investigation (no agy enabled here, so the agy error).
-	if posts := handle(t, b, incoming("<@999> cannot connect")); len(posts) != 1 || !strings.Contains(posts[0], "agy CLI") {
+	// Free text becomes a live investigation (no AI model enabled here).
+	if posts := handle(t, b, incoming("<@999> cannot connect")); len(posts) != 1 || !strings.Contains(posts[0], "AI assistant is not enabled") || strings.Contains(strings.ToLower(posts[0]), "agy") {
 		t.Errorf("mention question: %v", posts)
 	}
 	// Unknown IDs are not mentions.

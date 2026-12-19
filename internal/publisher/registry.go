@@ -49,7 +49,7 @@ func ModelTools() []agy.Tool {
 	return []agy.Tool{
 		{Type: "function", Function: agy.FunctionDef{
 			Name:        "propose_post",
-			Description: "Draft an OpenVerse post as the official Pakka account. It is NOT published: a staff member must approve it first.",
+			Description: "Draft an OpenVerse post as the official Pakka account. Write in plain, friendly player language without internal protocol/service names, RPC codes, hex title IDs, internal event IDs, or retired emulator names. It is NOT published: a staff member must approve it first.",
 			Parameters: obj(map[string]any{
 				"community":    str("name of the OpenVerse community, e.g. Announcements"),
 				"text":         str("the post text, at most 280 characters"),
@@ -59,12 +59,12 @@ func ModelTools() []agy.Tool {
 		}},
 		{Type: "function", Function: agy.FunctionDef{
 			Name:        "propose_community",
-			Description: "Propose a new OpenVerse community. A staff member must approve it.",
+			Description: "Propose a new OpenVerse community. Write the name and description in plain, friendly player language without internal protocol/service jargon or hex title IDs. A staff member must approve it.",
 			Parameters:  obj(map[string]any{"name": str("community name"), "description": str("one sentence")}, "name", "description"),
 		}},
 		{Type: "function", Function: agy.FunctionDef{
 			Name:        "propose_news",
-			Description: "Draft a News article for the Switch News channels. A staff member must approve it.",
+			Description: "Draft a News article for the Switch News channels. Write in plain, friendly player language without internal protocol/service names, RPC codes, hex title IDs, internal event IDs, or retired emulator names. A staff member must approve it.",
 			Parameters:  obj(map[string]any{"title": str("title, at most 100 characters"), "text": str("one paragraph")}, "title", "text"),
 		}},
 		{Type: "function", Function: agy.FunctionDef{

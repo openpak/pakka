@@ -629,3 +629,53 @@ func TestDriftServesLiveLabel(t *testing.T) {
 		t.Fatalf("stuck posts = %v", staff.posts)
 	}
 }
+
+func TestChangelogExcerptSanitizesHeadingsHexIDsAndJargon(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "heading only dropped",
+			in:   "### Added",
+			want: "",
+		},
+		{
+			name: "heading before bullet picks bullet text",
+			in:   "## v2.0.0\n\n### Added\n- New dark theme for the menu\n- Minor bug fixes",
+			want: "New dark theme for the menu",
+		},
+		{
+			name: "skips hex title ID and jargon lines",
+			in:   "### Fixed\n- Fixed 0100c2500fc20000 crash on bcatserve\n- Improved controller support",
+			want: "Improved controller support",
+		},
+		{
+			name: "skips full changelog link line",
+			in:   "### What's Changed\n**Full Changelog**: https://github.com/org/repo/compare/v1...v2",
+			want: "",
+		},
+		{
+			name: "strips markdown link keeping label",
+			in:   "- Added [theme switcher](https://example.com/themes) support",
+			want: "Added theme switcher support",
+		},
+		{
+			name: "plain sentence preserved",
+			in:   "Fixes the connection bug.",
+			want: "Fixes the connection bug.",
+		},
+	}
+	for _, tc := range cases {
+		if got := changelogExcerpt(tc.in); got != tc.want {
+			t.Errorf("%s: changelogExcerpt(%q) = %q, want %q", tc.name, tc.in, got, tc.want)
+		}
+	}
+
+	// Ensure announceUpdate omits the What's new block when only a bare heading exists.
+	post := announceUpdate(Title{Name: "App", VersionLabel: "1.2.0", Changelog: "### Added"})
+	if strings.Contains(post, "### What's new") || strings.Contains(post, "### Added") {
+		t.Fatalf("broken heading snippet leaked into announcement: %q", post)
+	}
+}

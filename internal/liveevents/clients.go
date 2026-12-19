@@ -925,6 +925,7 @@ func (c *BCATClient) SVStatus(ctx context.Context, now time.Time) (KindStatus, e
 		Targets []struct {
 			Target     string     `json:"target"`
 			Active     bool       `json:"active"`
+			Title      string     `json:"title"`
 			EventID    string     `json:"event_id"`
 			Identifier uint32     `json:"identifier"`
 			Dir        string     `json:"dir"`
@@ -955,13 +956,16 @@ func (c *BCATClient) SVStatus(ctx context.Context, now time.Time) (KindStatus, e
 			cur.Extra["targets"] = cur.Extra["targets"] + "," + t.Target
 			continue
 		}
-		title := id
-		if t.PackID != "" && t.PackID != id {
-			title = t.PackID
+		title := strings.TrimSpace(t.Title)
+		if title == "" || title == id || title == t.PackID || title == t.Dir {
+			title = "Tera Raid Battle"
 		}
 		extra := map[string]string{"targets": t.Target}
 		if t.Dir != "" {
 			extra["dir"] = t.Dir
+		}
+		if t.PackID != "" {
+			extra["pack_id"] = t.PackID
 		}
 		if t.Identifier > 0 {
 			extra["identifier"] = strconv.FormatUint(uint64(t.Identifier), 10)
@@ -994,7 +998,7 @@ func (c *BCATClient) SVDryRun(ctx context.Context, plan publisher.EventPlan) (Dr
 		return DryRunResult{}, err
 	}
 	if title == "" {
-		title = id
+		title = "Tera Raid Battle"
 	}
 	var resp map[string]any
 	if err := doJSON(ctx, c.hc, http.MethodPost, c.baseURL+"/internal/v1/sv/raid/publish?dry_run=1", c.adminKey, payload, &resp); err != nil {
@@ -1031,7 +1035,7 @@ func (c *BCATClient) SVPublish(ctx context.Context, plan publisher.EventPlan) (s
 		id = resp.Dir
 	}
 	if title == "" {
-		title = id
+		title = "Tera Raid Battle"
 	}
 	return id, title, nil
 }
@@ -1066,6 +1070,7 @@ func (c *BCATClient) T99Status(ctx context.Context, now time.Time) (KindStatus, 
 	var body struct {
 		Active      bool       `json:"active"`
 		HasEventDat bool       `json:"has_event_dat"`
+		Title       string     `json:"title"`
 		EventCode   string     `json:"event_code"`
 		Phase       string     `json:"phase"`
 		ValidFrom   *time.Time `json:"valid_from"`
@@ -1084,9 +1089,9 @@ func (c *BCATClient) T99Status(ctx context.Context, now time.Time) (KindStatus, 
 	ks.Reachable = true
 	if body.HasEventDat && body.Cup != nil {
 		id := strconv.FormatUint(uint64(body.Cup.ID), 10)
-		title := fmt.Sprintf("Maximus Cup #%d", body.Cup.ID)
-		if body.EventCode != "" {
-			title = fmt.Sprintf("Maximus Cup %s", body.EventCode)
+		title := strings.TrimSpace(body.Title)
+		if title == "" || title == id || title == body.EventCode {
+			title = "Maximus Cup"
 		}
 		var startPtr, endPtr *time.Time
 		if body.Cup.BeginUnix > 0 {
@@ -1131,7 +1136,7 @@ func (c *BCATClient) T99DryRun(ctx context.Context, plan publisher.EventPlan) (D
 		return DryRunResult{}, err
 	}
 	if title == "" {
-		title = "Maximus Cup #" + id
+		title = "Maximus Cup"
 	}
 	var resp map[string]any
 	if err := doJSON(ctx, c.hc, http.MethodPost, c.baseURL+"/internal/v1/t99/cup/publish?dry_run=1", c.adminKey, payload, &resp); err != nil {
@@ -1168,10 +1173,7 @@ func (c *BCATClient) T99Publish(ctx context.Context, plan publisher.EventPlan) (
 		id = strconv.FormatUint(uint64(resp.Cup.ID), 10)
 	}
 	if title == "" {
-		title = "Maximus Cup #" + id
-		if resp.EventCode != "" {
-			title = "Maximus Cup " + resp.EventCode
-		}
+		title = "Maximus Cup"
 	}
 	return id, title, nil
 }

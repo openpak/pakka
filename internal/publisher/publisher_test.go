@@ -1118,3 +1118,48 @@ func TestMirrorAlertsPartialFailure(t *testing.T) {
 		t.Fatal("intentional pause triggered alert")
 	}
 }
+
+func TestCleanFactAndPlayerSafeTemplateRendering(t *testing.T) {
+	badFacts := []struct {
+		name string
+		val  string
+	}{
+		{"control char", "Bad\x00Name"},
+		{"http link", "Visit https://example.com"},
+		{"www link", "Check www.example.com"},
+		{"discord invite", "Join discord.gg/abc"},
+		{"mention", "Ping @everyone"},
+		{"switch hex title id", "Title 0100c2500fc20000 event"},
+		{"wiiu hex title id", "Title 0005000010176900 event"},
+		{"hbstore hex title id", "Title 01fef84c9c71f000 event"},
+	}
+	for _, tc := range badFacts {
+		if _, err := cleanFact("event", tc.val); err == nil {
+			t.Errorf("%s: cleanFact(%q) unexpectedly accepted", tc.name, tc.val)
+		}
+	}
+
+	// Clean Splatfest rendering avoids duplicating event/teams and supports empty teams.
+	_, body, err := RenderTemplate(CatSplatfest, "announced", Facts{
+		"game": "Splatoon 3", "event": "Snow vs Fire", "teams": "Snow vs Fire", "start": "Jun 1 14:00 UTC",
+	})
+	if err != nil {
+		t.Fatalf("RenderTemplate announced: %v", err)
+	}
+	if strings.Contains(body, "(Snow vs Fire)") {
+		t.Errorf("duplicated event/teams in body: %q", body)
+	}
+	if !strings.Contains(body, "Snow vs Fire") {
+		t.Errorf("missing event title in body: %q", body)
+	}
+
+	_, body2, err := RenderTemplate(CatSplatfest, "started", Facts{
+		"game": "Splatoon 3", "event": "Splatoon 3 Splatfest",
+	})
+	if err != nil {
+		t.Fatalf("RenderTemplate started without teams: %v", err)
+	}
+	if body2 != "The Splatoon 3 Splatfest is live now!" {
+		t.Errorf("unexpected generic started body: %q", body2)
+	}
+}

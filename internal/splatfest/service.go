@@ -237,14 +237,37 @@ type phaseEvent struct {
 	staffOnly  bool
 }
 
-func teamListText(teams []TeamStatus) string {
+func realTeamListText(teams []TeamStatus) string {
 	var names []string
 	for _, t := range teams {
-		if t.Name != "" {
-			names = append(names, t.Name)
+		if name := strings.TrimSpace(t.Name); !isPlaceholderTeam(name) {
+			names = append(names, name)
 		}
 	}
 	return strings.Join(names, " vs ")
+}
+
+func friendlyS3EventTitle(f FestStatus, teamsText string) string {
+	if teamsText != "" {
+		return teamsText
+	}
+	title := strings.TrimSpace(f.Title)
+	if title == "" || title == strings.TrimSpace(f.ID) {
+		return "Splatoon 3 Splatfest"
+	}
+	// Reject titles composed solely of placeholder team IDs.
+	parts := strings.Split(title, " vs ")
+	allPlaceholder := len(parts) > 0
+	for _, p := range parts {
+		if !isPlaceholderTeam(p) {
+			allPlaceholder = false
+			break
+		}
+	}
+	if allPlaceholder {
+		return "Splatoon 3 Splatfest"
+	}
+	return title
 }
 
 func fmtShortTime(t *time.Time) string {
@@ -259,10 +282,14 @@ func collectTwoTeamPhaseEvents(events []phaseEvent, g GameSnapshot, gameCode, op
 		return events
 	}
 	for _, f := range g.Fests {
-		teamsText := teamListText(f.Teams)
-		eventTitle := f.Title
-		if eventTitle == "" {
-			eventTitle = "Splatfest #" + f.ID
+		teamsText := realTeamListText(f.Teams)
+		eventTitle := strings.TrimSpace(f.Title)
+		if eventTitle == "" || eventTitle == strings.TrimSpace(f.ID) || strings.HasPrefix(eventTitle, "Splatfest #") {
+			if teamsText != "" {
+				eventTitle = teamsText
+			} else {
+				eventTitle = openVerseGame + " Splatfest"
+			}
 		}
 		hasScore := f.TotalMatches > 0
 		for _, t := range f.Teams {
@@ -353,47 +380,63 @@ func (s *Service) collectEvents(snap Snapshot, now time.Time) []phaseEvent {
 
 	if g3, ok := snap.Games["s3"]; ok && g3.Reachable {
 		for _, f := range g3.Fests {
-			teamsText := teamListText(f.Teams)
-			eventTitle := f.ID
+			teamsText := realTeamListText(f.Teams)
+			eventTitle := friendlyS3EventTitle(f, teamsText)
 			switch f.Phase {
 			case "announced":
-				if teamsText == "" || f.Start == nil {
+				if f.Start == nil {
 					continue
 				}
 				startStr := fmtShortTime(f.Start)
+				facts := publisher.Facts{
+					"game": "Splatoon 3", "event": eventTitle,
+					"start": startStr, "end": fmtShortTime(f.End),
+				}
+				if teamsText != "" {
+					facts["teams"] = teamsText
+				}
+				discordMsg := fmt.Sprintf("**Splatoon 3 Splatfest announced!** Starts %s.", startStr)
+				if teamsText != "" {
+					discordMsg = fmt.Sprintf("**Splatoon 3 Splatfest announced:** %s! Starts %s.", teamsText, startStr)
+				}
 				events = append(events, phaseEvent{
-					key:       "s3:" + f.ID + ":announced",
-					game:      "s3",
-					gameLabel: "Splatoon 3",
-					template:  "announced",
-					facts: publisher.Facts{
-						"game": "Splatoon 3", "event": eventTitle, "teams": teamsText,
-						"start": startStr, "end": fmtShortTime(f.End),
-					},
-					discordMsg: fmt.Sprintf("**Splatoon 3 Splatfest announced (%s):** %s! Starts %s.", eventTitle, teamsText, startStr),
+					key:        "s3:" + f.ID + ":announced",
+					game:       "s3",
+					gameLabel:  "Splatoon 3",
+					template:   "announced",
+					facts:      facts,
+					discordMsg: discordMsg,
 				})
 			case "live":
-				if teamsText == "" {
-					continue
+				facts := publisher.Facts{
+					"game": "Splatoon 3", "event": eventTitle, "end": fmtShortTime(f.End),
 				}
-				msg := fmt.Sprintf("**Splatoon 3 Splatfest live (%s):** %s!", eventTitle, teamsText)
+				if teamsText != "" {
+					facts["teams"] = teamsText
+				}
+				msg := "**Splatoon 3 Splatfest is live now!**"
+				if teamsText != "" {
+					msg = fmt.Sprintf("**Splatoon 3 Splatfest live now:** %s!", teamsText)
+				}
 				if endStr := fmtShortTime(f.End); endStr != "" {
 					msg += " Ends " + endStr + "."
 				}
 				events = append(events, phaseEvent{
-					key:       "s3:" + f.ID + ":started",
-					game:      "s3",
-					gameLabel: "Splatoon 3",
-					template:  "started",
-					facts: publisher.Facts{
-						"game": "Splatoon 3", "event": eventTitle, "teams": teamsText, "end": fmtShortTime(f.End),
-					},
+					key:        "s3:" + f.ID + ":started",
+					game:       "s3",
+					gameLabel:  "Splatoon 3",
+					template:   "started",
+					facts:      facts,
 					discordMsg: msg,
 				})
 			case "halftime":
-				// Only announce halftime when a leader tally actually exists.
-				if f.LeaderName == "" {
+				// Only announce halftime when a real (non-placeholder) leader tally exists.
+				if f.LeaderName == "" || isPlaceholderTeam(f.LeaderName) {
 					continue
+				}
+				discordMsg := fmt.Sprintf("**Splatoon 3 Splatfest halftime:** %s leads!", f.LeaderName)
+				if eventTitle != "" && eventTitle != "Splatoon 3 Splatfest" {
+					discordMsg = fmt.Sprintf("**Splatoon 3 Splatfest halftime (%s):** %s leads!", eventTitle, f.LeaderName)
 				}
 				events = append(events, phaseEvent{
 					key:        "s3:" + f.ID + ":halftime",
@@ -401,7 +444,7 @@ func (s *Service) collectEvents(snap Snapshot, now time.Time) []phaseEvent {
 					gameLabel:  "Splatoon 3",
 					template:   "halftime",
 					facts:      publisher.Facts{"game": "Splatoon 3", "event": eventTitle, "leader": f.LeaderName},
-					discordMsg: fmt.Sprintf("**Splatoon 3 Splatfest halftime (%s):** %s leads!", eventTitle, f.LeaderName),
+					discordMsg: discordMsg,
 				})
 			}
 		}

@@ -60,7 +60,7 @@ func TestGamesThreadLifecycle(t *testing.T) {
 			creates++
 			starter = payload["message"].(map[string]any)
 			content := starter["content"].(string)
-			if !strings.HasPrefix(content, "OpenPak game · 7\n") || strings.Contains(content, "@") || len(starter["embeds"].([]any)) != 0 || fmt.Sprint(payload["applied_tags"]) != "[51 50]" {
+			if !strings.HasPrefix(content, "OpenPak game · 7\n") || strings.Contains(content, "@") || strings.Contains(content, "Fluxer") || !strings.Contains(content, "OpenPak Community") || len(starter["embeds"].([]any)) != 0 || fmt.Sprint(payload["applied_tags"]) != "[51 50]" {
 				t.Error(starter)
 			}
 			thread = map[string]any{"name": payload["name"], "type": 11, "guild_id": "10", "parent_id": "30", "owner_id": "20", "id": "40"}

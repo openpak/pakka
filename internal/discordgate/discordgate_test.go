@@ -44,7 +44,7 @@ func TestDecisions(t *testing.T) {
 		{"age missing", &fake{res: Result{Linked: true, Account: Account{ID: "a"}, NoticeAccepted: b(true)}}, Child, ""},
 		{"no account id", &fake{res: Result{Linked: true, SupervisedOrMinor: b(false), NoticeAccepted: b(true)}}, Child, ""},
 		{"notice false", &fake{res: Result{Linked: true, Account: Account{ID: "a"}, SupervisedOrMinor: b(false), NoticeAccepted: b(false)}}, NoticeRequired, "https://site/notice"},
-		{"notice unknown (null)", &fake{res: Result{Linked: true, Account: Account{ID: "a"}, SupervisedOrMinor: b(false)}}, NoticeRequired, "Google Antigravity"},
+		{"notice unknown (null)", &fake{res: Result{Linked: true, Account: Account{ID: "a"}, SupervisedOrMinor: b(false)}}, NoticeRequired, "Google's AI models"},
 		{"lookup error", &fake{err: errors.New("down")}, Unavailable, "try again"},
 		{"allowed", &fake{res: adult}, Allowed, ""},
 	}
@@ -174,5 +174,17 @@ func TestFromEnv(t *testing.T) {
 	g := FromEnv()
 	if g == nil || g.LinkURL != DefaultLinkURL || g.NoticeURL != DefaultNoticeURL {
 		t.Fatalf("%+v", g)
+	}
+}
+
+func TestNoticeTextHasNoAIToolJargon(t *testing.T) {
+	lower := strings.ToLower(NoticeText)
+	for _, forbidden := range []string{"antigravity", "agy", "claude", "codex", "gemini"} {
+		if strings.Contains(lower, forbidden) {
+			t.Fatalf("NoticeText leaked AI tool name %q: %q", forbidden, NoticeText)
+		}
+	}
+	if !strings.Contains(NoticeText, "Google's AI models") {
+		t.Fatalf("NoticeText missing expected disclosure: %q", NoticeText)
 	}
 }

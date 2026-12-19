@@ -134,6 +134,11 @@ func (d *Docs) Search(ctx context.Context, query string) string {
 	}
 	var hits []scored
 	for _, e := range entries {
+		// Restrict player-facing docs search to player guides only so
+		// contributor and self-hoster technical docs never leak into replies.
+		if !strings.HasPrefix(strings.TrimPrefix(e.Location, "/"), "players/") {
+			continue
+		}
 		lt, lx := foldAccents(e.Title), foldAccents(e.Text)
 		s := 0
 		for _, t := range terms {
@@ -143,11 +148,6 @@ func (d *Docs) Search(ctx context.Context, query string) string {
 			s += min(strings.Count(lx, t), 5)
 		}
 		if s > 0 {
-			// Prefer player-facing setup/troubleshooting guides over contributor
-			// test backlogs when scores are close.
-			if strings.HasPrefix(e.Location, "players/") {
-				s += 4
-			}
 			hits = append(hits, scored{e, s})
 		}
 	}

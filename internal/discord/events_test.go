@@ -76,11 +76,21 @@ func TestDiscordEventsCommand(t *testing.T) {
 	member := Incoming{AuthorID: "u1", GuildID: "g", ChannelID: "c", Roles: []string{"member"}}
 	staff := Incoming{AuthorID: "u9", GuildID: "g", ChannelID: "c", Roles: []string{"staff"}}
 
-	// Public status renders all kinds including active MK8D cup.
+	// Public status renders player-friendly titles without internal slugs, raw IDs, or backend errors.
 	member.Content = "!pakka events"
 	got := strings.Join(handle(t, b, member), "\n")
-	if !strings.Contains(got, "Weekend Cup") || !strings.Contains(got, "mk8d_cup") {
-		t.Fatalf("unexpected status: %q", got)
+	if !strings.Contains(got, "Weekend Cup") || !strings.Contains(got, "Mario Kart 8 Deluxe Weekend Cup") {
+		t.Fatalf("unexpected public status: %q", got)
+	}
+	if strings.Contains(got, "mk8d_cup") || strings.Contains(got, "9001") || strings.Contains(got, "not configured") {
+		t.Fatalf("internal diagnostics leaked to non-staff: %q", got)
+	}
+
+	// Staff status retains internal kind slugs and IDs for ops diagnostics.
+	staff.Content = "!pakka events"
+	staffGot := strings.Join(handle(t, b, staff), "\n")
+	if !strings.Contains(staffGot, "Weekend Cup") || !strings.Contains(staffGot, "mk8d_cup") || !strings.Contains(staffGot, "9001") {
+		t.Fatalf("unexpected staff status: %q", staffGot)
 	}
 
 	// Non-staff refused orchestration subcommands.

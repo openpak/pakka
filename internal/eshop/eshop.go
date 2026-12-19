@@ -620,18 +620,52 @@ func announceNewDigest(fresh []Title) string {
 	return cappedList(head, lines)
 }
 
-// changelogExcerpt takes the first paragraph of the changelog, one line,
-// capped so the announcement stays a fixed shape.
+var (
+	changelogHexTitleRe = regexp.MustCompile(`(?i)\b(?:0100|000500|000400|01fe)[0-9a-f]{10,12}\b`)
+	changelogJargonRe   = regexp.MustCompile(`(?i)\b(?:nex|npln|bcat|boss|datastore|playlog|switch-nexd|nx-baas|bcatserve|nn-account|shop-core|4tu|ryujinx|citron|cemu|dolphin|eden)\b`)
+	changelogMDLinkRe   = regexp.MustCompile(`\[([^\]]+)\]\((https?://[^)]+)\)`)
+	changelogBareURLRe  = regexp.MustCompile(`(?i)^https?://\S+$`)
+	changelogRuleRe     = regexp.MustCompile(`^[-*_=\s]{3,}$`)
+)
+
+// changelogExcerpt takes the first player-facing line of the changelog,
+// skipping markdown headings, rules, raw hex title IDs, and internal jargon so
+// broken snippets like "### Added" are never posted to public channels.
 func changelogExcerpt(body string) string {
-	body = strings.TrimSpace(body)
-	if i := strings.IndexByte(body, '\n'); i >= 0 {
-		body = body[:i]
+	body = strings.ReplaceAll(body, "\r\n", "\n")
+	for _, raw := range strings.Split(body, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "<!--") || strings.HasPrefix(line, "![") {
+			continue
+		}
+		if changelogRuleRe.MatchString(line) {
+			continue
+		}
+		// Strip markdown bullet prefixes ("- ", "* ", "• ").
+		for _, pfx := range []string{"- ", "* ", "• "} {
+			if strings.HasPrefix(line, pfx) {
+				line = strings.TrimSpace(strings.TrimPrefix(line, pfx))
+				break
+			}
+		}
+		line = changelogMDLinkRe.ReplaceAllString(line, "$1")
+		line = strings.Join(strings.Fields(line), " ")
+		if line == "" || changelogBareURLRe.MatchString(line) {
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(line), "**full changelog**") || strings.HasPrefix(strings.ToLower(line), "full changelog") {
+			continue
+		}
+		if changelogHexTitleRe.MatchString(line) || changelogJargonRe.MatchString(line) {
+			continue
+		}
+		runes := []rune(line)
+		if len(runes) > 300 {
+			return string(runes[:300]) + "…"
+		}
+		return line
 	}
-	body = strings.Join(strings.Fields(body), " ")
-	if len(body) > 300 {
-		body = body[:300] + "…"
-	}
-	return body
+	return ""
 }
 
 // TitleID recomputes hbstore-tools' stable title id for a package name

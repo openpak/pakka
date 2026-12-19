@@ -437,3 +437,55 @@ func TestS2PublishAndRewardGrantsAcrossGames(t *testing.T) {
 		t.Fatalf("unexpected reward grant: res=%+v err=%v reqs=%+v", res, err, grantReqs)
 	}
 }
+
+func TestS3AnnouncementsPreferFriendlyTitlesOverRawIDs(t *testing.T) {
+	now := time.Date(2030, 6, 1, 12, 0, 0, 0, time.UTC)
+	start := now.Add(2 * time.Hour)
+	end := now.Add(26 * time.Hour)
+
+	svc := &Service{}
+	snap := Snapshot{
+		Games: map[string]GameSnapshot{
+			"s3": {
+				Game:      "s3",
+				Label:     "Splatoon 3 (Switch)",
+				Reachable: true,
+				Fests: []FestStatus{
+					{
+						Game: "s3", ID: "JUEA-00201", Title: "Splatoon 3 Splatfest", Phase: "announced",
+						Start: &start, End: &end,
+						Teams: []TeamStatus{{Name: "alpha"}, {Name: "bravo"}, {Name: "charlie"}},
+					},
+					{
+						Game: "s3", ID: "JUEA-00202", Title: "Snow vs Fire", Phase: "live",
+						Start: &start, End: &end,
+						Teams: []TeamStatus{{Name: "Snow"}, {Name: "Fire"}},
+					},
+					{
+						Game: "s3", ID: "JUEA-00203", Title: "JUEA-00203", Phase: "halftime",
+						LeaderName: "alpha",
+					},
+				},
+			},
+		},
+	}
+
+	events := svc.collectEvents(snap, now)
+	if len(events) != 2 {
+		t.Fatalf("expected 2 events (halftime with placeholder leader skipped), got %d: %+v", len(events), events)
+	}
+	for _, ev := range events {
+		if strings.Contains(ev.discordMsg, "JUEA-") || strings.Contains(ev.discordMsg, "alpha") || strings.Contains(ev.discordMsg, "bravo") {
+			t.Errorf("raw ID or placeholder leaked in discordMsg: %q", ev.discordMsg)
+		}
+		if strings.Contains(ev.facts["event"], "JUEA-") || strings.Contains(ev.facts["teams"], "alpha") {
+			t.Errorf("raw ID or placeholder leaked in facts: %+v", ev.facts)
+		}
+	}
+	if events[0].facts["event"] != "Splatoon 3 Splatfest" || events[0].facts["teams"] != "" {
+		t.Errorf("placeholder fest facts: %+v", events[0].facts)
+	}
+	if events[1].facts["event"] != "Snow vs Fire" || !strings.Contains(events[1].discordMsg, "Snow vs Fire") {
+		t.Errorf("named fest event: %+v", events[1])
+	}
+}

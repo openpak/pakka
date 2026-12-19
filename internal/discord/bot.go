@@ -521,7 +521,7 @@ func (b *Bot) SetEshopWatcher(w *eshop.Watcher) { b.eshopWatcher = w }
 // runAgent answers free text with the moderator agent.
 func (b *Bot) runAgent(ctx context.Context, sender Sender, in Incoming, question string) {
 	if b.model == nil {
-		b.reply(sender, in.ChannelID, "live answers need agy CLI enabled (PAKKA_AGY_ENABLED=true)")
+		b.reply(sender, in.ChannelID, "AI assistant is not enabled on this instance.")
 		return
 	}
 	notice := Redacting(sender, b.redactExtra...)
@@ -700,7 +700,7 @@ func (b *Bot) cmdInvestigate(ctx context.Context, args []string) string {
 		model = script
 	case diagnostics.ModeLive:
 		if b.model == nil {
-			return "live investigations need agy CLI enabled (PAKKA_AGY_ENABLED=true)"
+			return "AI assistant is not enabled on this instance."
 		}
 		model = b.model
 	}
@@ -740,7 +740,7 @@ func (b *Bot) cmdEshop() string {
 	for _, behind := range snap.BehindTitles {
 		served := behind.Served
 		if served == "" {
-			served = "4TU build"
+			served = "Switch homebrew"
 		}
 		fmt.Fprintf(&sb, "\n`%s` %s → %s", behind.Name, served, behind.Latest)
 	}

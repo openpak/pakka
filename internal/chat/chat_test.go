@@ -469,12 +469,12 @@ func TestPurgeExpired(t *testing.T) {
 
 func TestDocsSearch(t *testing.T) {
 	idx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, `{"docs":[{"location":"switch/setup/","title":"Switch setup","text":"<p>Install the OpenPak patcher on your Switch &amp; reboot.</p>"},{"location":"x/","title":"Other","text":"nothing"}]}`)
+		_, _ = io.WriteString(w, `{"docs":[{"location":"players/switch/setup/","title":"Switch setup","text":"<p>Install the OpenPak patcher on your Switch &amp; reboot.</p>"},{"location":"contributors/patcher/","title":"Patcher internals","text":"Install the OpenPak patcher via switch-nexd."},{"location":"self-host/setup/","title":"Self-host setup","text":"Install the OpenPak patcher self-hosted."},{"location":"x/","title":"Other","text":"nothing"}]}`)
 	}))
 	defer idx.Close()
 	d := NewDocs(idx.URL, "https://docs.example/")
 	out := d.Search(context.Background(), "install patcher")
-	if !strings.Contains(out, "https://docs.example/switch/setup/") || strings.Contains(out, "<p>") || strings.Contains(out, "Other") {
+	if !strings.Contains(out, "https://docs.example/players/switch/setup/") || strings.Contains(out, "<p>") || strings.Contains(out, "Other") || strings.Contains(out, "contributors/") || strings.Contains(out, "self-host/") {
 		t.Errorf("%s", out)
 	}
 }

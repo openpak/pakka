@@ -868,3 +868,56 @@ func TestMKRewardGrantUsesTournamentEndpointAndSeason(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildEventFactsFallsBackToFriendlyTitle(t *testing.T) {
+	cases := []struct {
+		name string
+		kind string
+		ev   EventSummary
+		want string
+	}{
+		{
+			name: "empty title on S3 Big Run",
+			kind: KindS3BigRun,
+			ev:   EventSummary{ID: "br-1", Title: ""},
+			want: "Big Run",
+		},
+		{
+			name: "raw BCAT pack dir on SV Tera Raid",
+			kind: KindSVTeraRaid,
+			ev:   EventSummary{ID: "ev0001", Title: "ev0001", Extra: map[string]string{"dir": "0100"}},
+			want: "Tera Raid Battle",
+		},
+		{
+			name: "raw pack_id on SV Tera Raid",
+			kind: KindSVTeraRaid,
+			ev:   EventSummary{ID: "sv-charizard", Title: "sv-charizard", Extra: map[string]string{"pack_id": "sv-charizard"}},
+			want: "Tera Raid Battle",
+		},
+		{
+			name: "numeric dir on SV Tera Raid",
+			kind: KindSVTeraRaid,
+			ev:   EventSummary{ID: "0100", Title: "0100"},
+			want: "Tera Raid Battle",
+		},
+		{
+			name: "raw hash ID on T99 Maximus Cup",
+			kind: KindT99MaximusCup,
+			ev:   EventSummary{ID: "47", Title: "#47"},
+			want: "Maximus Cup",
+		},
+		{
+			name: "friendly title preserved",
+			kind: KindS3BigRun,
+			ev:   EventSummary{ID: "br-1", Title: "Wahoo Big Run"},
+			want: "Wahoo Big Run",
+		},
+	}
+	for _, tc := range cases {
+		meta, _ := MetaFor(tc.kind)
+		facts := buildEventFacts(meta, tc.ev, "started")
+		if got := facts["event"]; got != tc.want {
+			t.Errorf("%s: event=%q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

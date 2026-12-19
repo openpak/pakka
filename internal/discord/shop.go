@@ -95,7 +95,7 @@ func (b *Bot) cmdShop(ctx context.Context, in Incoming, args []string) string {
 			return msg
 		}
 		if a.Core == nil {
-			return "shop-core is not configured"
+			return "The shop catalogue is currently unavailable."
 		}
 		if err := a.Core.Pause(ctx, actor, console, sub == "pause"); err != nil {
 			return "failed: " + err.Error()
@@ -106,7 +106,7 @@ func (b *Bot) cmdShop(ctx context.Context, in Incoming, args []string) string {
 			return msg
 		}
 		if a.Core == nil {
-			return "shop-core is not configured"
+			return "The shop catalogue is currently unavailable."
 		}
 		if len(rest) < 2 {
 			return fmt.Sprintf("usage: `shop %s <console> <title id or name>%s`", sub, map[bool]string{true: " [reason]"}[sub == "retire"])
@@ -209,7 +209,7 @@ func (a *ShopAdmin) status(ctx context.Context, b *Bot, only string) string {
 		}
 	}
 	if err != nil {
-		fmt.Fprintf(&sb, "\nshop-core unreachable: %v", err)
+		sb.WriteString("\nThe shop catalogue is currently unavailable.")
 	}
 	return sb.String()
 }
@@ -247,7 +247,7 @@ func (a *ShopAdmin) broken(ctx context.Context, only string) string {
 
 func (a *ShopAdmin) runs(ctx context.Context, only string) string {
 	if a.Core == nil {
-		return "shop-core is not configured"
+		return "The shop catalogue is currently unavailable."
 	}
 	var sb strings.Builder
 	for _, console := range a.Consoles {

@@ -2,6 +2,7 @@ package publisher
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -27,9 +28,14 @@ var templates = map[string]map[string]template{
 	}},
 	CatSplatfest: {
 		"announced": {
-			required: []string{"game", "event", "teams", "start"},
+			required: []string{"game", "event", "start"},
 			render: func(f Facts) (string, string) {
-				body := fmt.Sprintf("A new %s Splatfest is coming: %s (%s)! Starts %s.", f["game"], f["event"], f["teams"], f["start"])
+				body := fmt.Sprintf("A new %s Splatfest is coming: %s! Starts %s.", f["game"], f["event"], f["start"])
+				if t := f["teams"]; t != "" && !strings.EqualFold(f["event"], t) {
+					body = fmt.Sprintf("A new %s Splatfest is coming: %s (%s)! Starts %s.", f["game"], f["event"], t, f["start"])
+				} else if strings.EqualFold(f["event"], f["game"]+" Splatfest") {
+					body = fmt.Sprintf("A new %s Splatfest is coming! Starts %s.", f["game"], f["start"])
+				}
 				if e := f["end"]; e != "" {
 					body += " Ends " + e + "."
 				}
@@ -37,9 +43,14 @@ var templates = map[string]map[string]template{
 			},
 		},
 		"started": {
-			required: []string{"game", "event", "teams"},
+			required: []string{"game", "event"},
 			render: func(f Facts) (string, string) {
-				body := fmt.Sprintf("The %s Splatfest (%s: %s) is live now!", f["game"], f["event"], f["teams"])
+				body := fmt.Sprintf("The %s Splatfest (%s) is live now!", f["game"], f["event"])
+				if t := f["teams"]; t != "" && !strings.EqualFold(f["event"], t) {
+					body = fmt.Sprintf("The %s Splatfest (%s: %s) is live now!", f["game"], f["event"], t)
+				} else if strings.EqualFold(f["event"], f["game"]+" Splatfest") {
+					body = fmt.Sprintf("The %s Splatfest is live now!", f["game"])
+				}
 				if e := f["end"]; e != "" {
 					body += " Ends " + e + "."
 				}
@@ -50,6 +61,9 @@ var templates = map[string]map[string]template{
 			required: []string{"game", "event", "leader"},
 			render: func(f Facts) (string, string) {
 				body := fmt.Sprintf("%s leads at halftime in the %s %s Splatfest!", f["leader"], f["game"], f["event"])
+				if strings.EqualFold(f["event"], f["game"]+" Splatfest") {
+					body = fmt.Sprintf("%s leads at halftime in the %s Splatfest!", f["leader"], f["game"])
+				}
 				if s := f["score"]; s != "" {
 					body += " Score: " + s + "."
 				}
@@ -174,8 +188,11 @@ var templates = map[string]map[string]template{
 	}},
 }
 
-// cleanFact normalises one fact and refuses control characters, links and
-// mentions: a template takes names, never anything that could be a link.
+var factHexTitleIDRe = regexp.MustCompile(`(?i)\b(?:0100|000500|000400|01fe)[0-9a-f]{10,12}\b`)
+
+// cleanFact normalises one fact and refuses control characters, links,
+// mentions, and raw hex console title IDs: a template takes clean player
+// names, never URLs or internal IDs.
 func cleanFact(key, v string) (string, error) {
 	v = strings.Join(strings.Fields(v), " ")
 	for _, r := range v {
@@ -184,8 +201,11 @@ func cleanFact(key, v string) (string, error) {
 		}
 	}
 	lower := strings.ToLower(v)
-	if strings.Contains(lower, "http") || strings.Contains(lower, "www.") || strings.Contains(v, "@") {
+	if strings.Contains(lower, "http") || strings.Contains(lower, "www.") || strings.Contains(lower, "discord.gg/") || strings.Contains(v, "@") {
 		return "", fmt.Errorf("fact %q contains a link or mention", key)
+	}
+	if factHexTitleIDRe.MatchString(v) {
+		return "", fmt.Errorf("fact %q contains a raw title ID", key)
 	}
 	return v, nil
 }

@@ -4,10 +4,15 @@ Pakka is OpenPak's publisher and the official OpenVerse account. The owner decid
 
 ## Player-facing tone
 
-Every announcement, OpenVerse post, Community update, Discord `#updates` post, and Switch News article published by Pakka is written for players, not developers:
+Every announcement, OpenVerse post, Community update, Discord `#updates` post, player chat reply, and Switch News article produced by Pakka is written for players, not developers:
 
 - Describe features, modes, events, and Rewards in plain, friendly language focused on what players can do.
-- Avoid internal protocol/transport names (`NEX`, `NPLN`, `BCAT`, `BOSS`, `DataStore`, `PlayLog`), internal service/repo names (`switch-nexd`, `nx-baas`, `bcatserve`), RPC codes, build/version internals, or raw hex title IDs.
+- Never include internal protocol/transport names (`NEX`, `NPLN`, `BCAT`, `BOSS`, `Pia`, `TURN`, `STUN`, `DataStore`, `PlayLog`, `webview`, `Demonware`, `PlayFab`, `EOS`, `UGS`, `GameSpy`, `NATNEG`, `SAKE`, `NAS`, `NASC`, `NNCS`, `BAAS`, `Penne`, `Lhub`, `ovln`), internal service/repo/container names (`switch-nexd`, `nx-baas`, `bcatserve`, `nn-account`, `shop-core`), RPC codes, port numbers, build/version internals, or raw hex title IDs.
+- Never include raw internal event IDs or BCAT pack directories (`JUEA-00201`, `ev0001`), placeholder team IDs (`alpha`/`bravo`/`charlie`), raw environment variable names (`PAKKA_*`, `BCAT_*`, `NPLN_*`) or backend error prefixes, retired emulator names (`Ryujinx`, `Citron`, `Cemu`, `Dolphin`, `Eden`), or AI tool/CLI names.
+- Guardrails enforced in code:
+  - `docs_search` (`internal/chat/docs.go`) returns only `players/` documentation pages, excluding `contributors/` and `self-host/` pages from player chat and triage results.
+  - System prompts and model tool definitions (`internal/chat/agent.go`, `internal/discord/triage.go`, `internal/discord/agent.go`, `internal/publisher/highlights.go`, `internal/publisher/registry.go`) enforce plain player-facing language.
+  - Automated watchers, templates, and public status commands (`internal/splatfest`, `internal/liveevents`, `internal/eshop`, `internal/publisher/templates.go`, `internal/discord`) fall back to friendly event titles, strip markdown headings/jargon from changelog excerpts, reject links/mentions/raw hex title IDs in templated facts, and hide diagnostic env/backend errors from non-staff status output.
 - Keep technical details in developer/self-hoster documentation (`docs.openpak.org/contributors/`, `docs.openpak.org/self-host/`, and repository docs).
 
 ## What publishes without a person

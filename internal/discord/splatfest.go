@@ -49,9 +49,9 @@ func (b *Bot) cmdSplatfest(ctx context.Context, in Incoming, args []string) stri
 		if len(args) > 1 {
 			game = strings.ToLower(args[1])
 		}
-		return formatSplatfestStatus(ctx, b.splatfest, game)
+		return formatSplatfestStatus(ctx, b.splatfest, game, b.isStaff(in))
 	case "s1", "s2", "s3":
-		return formatSplatfestStatus(ctx, b.splatfest, sub)
+		return formatSplatfestStatus(ctx, b.splatfest, sub, b.isStaff(in))
 	}
 
 	if !b.isStaff(in) {
@@ -233,10 +233,13 @@ func (b *Bot) cmdSplatfest(ctx context.Context, in Incoming, args []string) stri
 	return fmt.Sprintf("unknown splatfest command %q — %s", sub, splatfestUsage)
 }
 
-func formatSplatfestStatus(ctx context.Context, sf SplatfestAdmin, game string) string {
+func formatSplatfestStatus(ctx context.Context, sf SplatfestAdmin, game string, staff bool) string {
 	snap, err := sf.Snapshot(ctx, game)
 	if err != nil {
-		return err.Error()
+		if staff {
+			return err.Error()
+		}
+		return "Splatfest status is temporarily unavailable."
 	}
 	order := []string{"s1", "s2", "s3"}
 	if game != "" {
@@ -254,36 +257,65 @@ func formatSplatfestStatus(ctx context.Context, sf SplatfestAdmin, game string) 
 		fmt.Fprintf(&sb, "**%s**", g.Label)
 		switch {
 		case !g.Configured:
-			sb.WriteString(" — not configured")
+			if staff {
+				sb.WriteString(" — not configured")
+			} else {
+				sb.WriteString(" — temporarily unavailable")
+			}
 			continue
 		case !g.Reachable:
-			fmt.Fprintf(&sb, " — unreachable (%s)", g.Error)
+			if staff {
+				fmt.Fprintf(&sb, " — unreachable (%s)", g.Error)
+			} else {
+				sb.WriteString(" — temporarily unavailable")
+			}
 			continue
 		}
 		if g.Current == nil {
 			sb.WriteString("\nno active or recorded Splatfest")
 		} else {
 			f := g.Current
-			fmt.Fprintf(&sb, "\n%s (`%s`, phase **%s**)", f.Title, f.ID, f.Phase)
+			if staff {
+				fmt.Fprintf(&sb, "\n%s (`%s`, phase **%s**)", f.Title, f.ID, f.Phase)
+			} else {
+				title := strings.TrimSpace(f.Title)
+				if title == "" || title == f.ID || strings.HasPrefix(title, "Splatfest #") {
+					title = "Splatfest"
+				}
+				fmt.Fprintf(&sb, "\n%s (phase **%s**)", title, f.Phase)
+			}
 			if len(f.Teams) > 0 {
 				var parts []string
 				for _, t := range f.Teams {
+					if !staff && isPlaceholderSplatfestTeam(t.Name) {
+						continue
+					}
 					parts = append(parts, fmt.Sprintf("%s: %d", t.Name, t.Participants))
 				}
-				fmt.Fprintf(&sb, "\nteams: %s", strings.Join(parts, ", "))
+				if len(parts) > 0 {
+					fmt.Fprintf(&sb, "\nteams: %s", strings.Join(parts, ", "))
+				}
 			}
 			if f.TotalMatches > 0 {
 				fmt.Fprintf(&sb, " · %d matches", f.TotalMatches)
 			}
-			if f.LeaderName != "" {
+			if f.LeaderName != "" && (staff || !isPlaceholderSplatfestTeam(f.LeaderName)) {
 				fmt.Fprintf(&sb, " · leading: **%s**", f.LeaderName)
 			}
 		}
-		if g.PublishNote != "" {
+		if staff && g.PublishNote != "" {
 			fmt.Fprintf(&sb, "\nnote: %s", g.PublishNote)
 		}
 	}
 	return sb.String()
+}
+
+func isPlaceholderSplatfestTeam(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "", "alpha", "bravo", "charlie", "team_alpha", "team_bravo", "team_charlie", "0", "1", "2":
+		return true
+	}
+	return false
 }
 
 func formatSplatfestResults(ctx context.Context, sf SplatfestAdmin, game, id string) string {

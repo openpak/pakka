@@ -118,12 +118,15 @@ func splatfestBot(t *testing.T) (*Bot, *int, *string) {
 func TestSplatfestDiscordStatusAndStaffWorkflow(t *testing.T) {
 	b, published, s3Deleted := splatfestBot(t)
 
-	// Non-staff can read status, refused on mutations.
+	// Non-staff can read status (without raw internal IDs), refused on mutations.
 	member := Incoming{AuthorID: "u1", GuildID: "g", ChannelID: "c", Roles: []string{"member"}}
 	member.Content = "!pakka splatfest s1"
 	got := strings.Join(handle(t, b, member), "\n")
 	if !strings.Contains(got, "Ice Cream vs Cake") || !strings.Contains(got, "leading: **Ice Cream**") {
 		t.Fatalf("status: %q", got)
+	}
+	if strings.Contains(got, "`2101`") || strings.Contains(got, "PAKKA_SPLATFEST_") {
+		t.Fatalf("internal details leaked to non-staff: %q", got)
 	}
 	for _, cmd := range []string{"splatfest results", "splatfest poll", "splatfest approve x", "splatfest cancel s3 F1"} {
 		member.Content = "!pakka " + cmd
@@ -194,5 +197,69 @@ func TestSplatfestDiscordStatusAndStaffWorkflow(t *testing.T) {
 	out := ag.executeTool(context.Background(), agy.ToolCall{Function: agy.FunctionCall{Name: "splatfest_status", Arguments: `{"game":"s1"}`}})
 	if !strings.Contains(out, "Ice Cream") {
 		t.Fatalf("agent splatfest_status: %s", out)
+	}
+}
+
+type stubSplatfestAdmin struct {
+	snap splatfest.Snapshot
+}
+
+func (s stubSplatfestAdmin) Snapshot(context.Context, string) (splatfest.Snapshot, error) {
+	return s.snap, nil
+}
+func (s stubSplatfestAdmin) DryRun(context.Context, publisher.SplatfestPlan) (splatfest.DryRunResult, error) {
+	return splatfest.DryRunResult{}, nil
+}
+func (s stubSplatfestAdmin) PreviewRewardGrant(context.Context, publisher.SplatfestRewardPlan) (splatfest.RewardGrantPreview, error) {
+	return splatfest.RewardGrantPreview{}, nil
+}
+func (s stubSplatfestAdmin) PollOnce(context.Context, time.Time) (splatfest.PollSummary, error) {
+	return splatfest.PollSummary{}, nil
+}
+func (s stubSplatfestAdmin) CancelS3(context.Context, string, string) error { return nil }
+
+func TestSplatfestStatusHidesDiagnosticsFromNonStaff(t *testing.T) {
+	b := testBot()
+	b.modRoles = map[string]bool{"staff": true}
+	b.SetSplatfest(stubSplatfestAdmin{
+		snap: splatfest.Snapshot{
+			Games: map[string]splatfest.GameSnapshot{
+				"s1": {
+					Game: "s1", Label: "Splatoon (Wii U)", Configured: true, Reachable: false,
+					Error: "opensplat: connection refused",
+				},
+				"s2": {
+					Game: "s2", Label: "Splatoon 2 (Switch)", Configured: true, Reachable: true,
+					PublishNote: "Set PAKKA_SPLATFEST_S2_PUBLISH_URL and PAKKA_SPLATFEST_S2_PUBLISH_KEY (matching BCAT_S2_FEST_ADMIN_KEY).",
+				},
+				"s3": {
+					Game: "s3", Label: "Splatoon 3 (Switch)", Configured: true, Reachable: true,
+					Current: &splatfest.FestStatus{
+						Game: "s3", ID: "JUEA-00201", Title: "Splatoon 3 Splatfest", Phase: "announced",
+						Teams: []splatfest.TeamStatus{{Name: "alpha", Participants: 2}, {Name: "bravo", Participants: 1}},
+					},
+					PublishNote: "Set PAKKA_SPLATFEST_S3_ADMIN_KEY (matching NPLN_FEST_ADMIN_KEY).",
+				},
+			},
+		},
+	})
+
+	member := Incoming{AuthorID: "u1", GuildID: "g", ChannelID: "c", Roles: []string{"member"}, Content: "!pakka splatfest status"}
+	playerOut := strings.Join(handle(t, b, member), "\n")
+	for _, forbidden := range []string{"opensplat:", "BCAT_S2_FEST_ADMIN_KEY", "NPLN_FEST_ADMIN_KEY", "PAKKA_SPLATFEST_", "JUEA-00201", "alpha"} {
+		if strings.Contains(playerOut, forbidden) {
+			t.Fatalf("player status leaked %q: %q", forbidden, playerOut)
+		}
+	}
+	if !strings.Contains(playerOut, "temporarily unavailable") {
+		t.Fatalf("expected friendly unavailable text for player, got %q", playerOut)
+	}
+
+	staff := Incoming{AuthorID: "u9", GuildID: "g", ChannelID: "c", Roles: []string{"staff"}, Content: "!pakka splatfest status"}
+	staffOut := strings.Join(handle(t, b, staff), "\n")
+	for _, want := range []string{"opensplat:", "BCAT_S2_FEST_ADMIN_KEY", "NPLN_FEST_ADMIN_KEY", "JUEA-00201"} {
+		if !strings.Contains(staffOut, want) {
+			t.Fatalf("staff status missing %q: %q", want, staffOut)
+		}
 	}
 }

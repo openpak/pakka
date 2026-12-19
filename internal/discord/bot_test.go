@@ -195,7 +195,7 @@ func TestInvestigateFixture(t *testing.T) {
 
 func TestInvestigateLiveWithoutModel(t *testing.T) {
 	posts := handle(t, testBot(), incoming("!pakka investigate live cannot connect"))
-	if len(posts) != 1 || !strings.Contains(posts[0], "agy CLI") {
+	if len(posts) != 1 || !strings.Contains(posts[0], "AI assistant is not enabled") || strings.Contains(strings.ToLower(posts[0]), "agy") {
 		t.Errorf("posts = %v", posts)
 	}
 }

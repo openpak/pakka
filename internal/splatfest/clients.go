@@ -985,7 +985,7 @@ func (c *S3Client) FetchStatus(ctx context.Context, now time.Time) GameSnapshot 
 		fs := FestStatus{
 			Game:              "s3",
 			ID:                f.ID,
-			Title:             f.ID,
+			Title:             friendlyS3Title(f.Teams),
 			Phase:             phase,
 			Announce:          openT,
 			Start:             startT,
@@ -997,9 +997,6 @@ func (c *S3Client) FetchStatus(ctx context.Context, now time.Time) GameSnapshot 
 			GameDataRevision:  f.GameDataRevision,
 			TotalMatches:      int(f.Matches),
 			HasDecryptionKeys: f.HasKeys,
-		}
-		if len(f.Teams) > 0 {
-			fs.Title = strings.Join(f.Teams, " vs ")
 		}
 		for i, t := range f.Teams {
 			cnt := f.Entries[t]
@@ -1151,6 +1148,27 @@ func (c *S3Client) Participants(ctx context.Context, id string) ([]SplatfestPart
 		})
 	}
 	return out, body.Unlinked, nil
+}
+
+func isPlaceholderTeam(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "", "alpha", "bravo", "charlie", "team_alpha", "team_bravo", "team_charlie", "team 1", "team 2", "team 3", "team1", "team2", "team3", "0", "1", "2":
+		return true
+	}
+	return false
+}
+
+func friendlyS3Title(teams []string) string {
+	var real []string
+	for _, t := range teams {
+		if trimmed := strings.TrimSpace(t); !isPlaceholderTeam(trimmed) {
+			real = append(real, trimmed)
+		}
+	}
+	if len(real) > 0 {
+		return strings.Join(real, " vs ")
+	}
+	return "Splatoon 3 Splatfest"
 }
 
 func shortHex(s string) string {

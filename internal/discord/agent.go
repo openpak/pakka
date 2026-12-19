@@ -42,6 +42,7 @@ Rules:
 - service_status shows the monitored services; recent_alerts shows what the log watcher caught; diagnostics_run runs live checks; splatfest_status shows Splatoon 1/2/3 Splatfest status and tallies.
 - post_notice posts to a staff channel (modlog, ops, alerts) — ONLY when explicitly asked to post, announce, or notify, and say what you posted.
 - propose_post, propose_community, propose_news and propose_splatfest only DRAFT: a staff member approves them with the publish approve (or splatfest approve) command before anything is published. Say that a draft was queued, never that it was published.
+- When drafting player-facing posts, communities, or News articles (propose_post, propose_community, propose_news), ALWAYS write in plain, friendly player language: never include internal protocol/transport names (NEX, NPLN, BCAT, BOSS, Pia, TURN, STUN, DataStore, PlayLog, webview, Demonware, PlayFab, EOS, UGS, GameSpy, NATNEG, SAKE, NAS, NASC, NNCS, BAAS, Penne, Lhub, ovln), internal service/repo/container names (switch-nexd, nx-baas, bcatserve, nn-account, shop-core, etc.), RPC codes, port numbers, raw hex title IDs, raw internal event IDs, or retired emulator names (Ryujinx, Citron, Cemu, Dolphin, Eden).
 - Never reveal infrastructure details (IPs, tokens, paths); the channel redacts them anyway.`
 
 // AgentTools returns the agent's tool definitions.

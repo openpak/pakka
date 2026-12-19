@@ -184,7 +184,7 @@ func envOr(k, def string) string {
 
 // NoticeText is the data-use notice shown before the first answer. The
 // website's copy is authoritative; keep the substance the same.
-const NoticeText = "Pakka runs on AI models through Google Antigravity CLI (agy). What you write to Pakka is sent to Google to generate replies and is handled under Google Antigravity's terms and Google's privacy policy. " +
+const NoticeText = "Pakka runs on Google's AI models. What you write to Pakka is sent to Google to generate replies and is handled under Google's terms and privacy policy. " +
 	"OpenPak does not train on your chats. Do not share passwords or personal details."
 
 // Check decides for one Discord user. A nil Gate, a nil Lookup, a bad id or

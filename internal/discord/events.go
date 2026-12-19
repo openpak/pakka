@@ -37,14 +37,14 @@ func (b *Bot) cmdEvents(ctx context.Context, in Incoming, args []string) string 
 		rest = args[1:]
 	}
 	if liveevents.IsValidKind(sub) {
-		return formatLiveEventsStatus(ctx, b.events, sub)
+		return formatLiveEventsStatus(ctx, b.events, sub, b.isStaff(in))
 	}
 	if sub == "status" {
 		kind := ""
 		if len(rest) > 0 {
 			kind = strings.ToLower(strings.TrimSpace(rest[0]))
 		}
-		return formatLiveEventsStatus(ctx, b.events, kind)
+		return formatLiveEventsStatus(ctx, b.events, kind, b.isStaff(in))
 	}
 
 	if !b.isStaff(in) {
@@ -213,10 +213,13 @@ func (b *Bot) cmdEvents(ctx context.Context, in Incoming, args []string) string 
 	return fmt.Sprintf("unknown events command %q — %s", sub, eventsUsage)
 }
 
-func formatLiveEventsStatus(ctx context.Context, le LiveEventsAdmin, kind string) string {
+func formatLiveEventsStatus(ctx context.Context, le LiveEventsAdmin, kind string, staff bool) string {
 	snap, err := le.Snapshot(ctx, kind)
 	if err != nil {
-		return err.Error()
+		if staff {
+			return err.Error()
+		}
+		return "Live events status is temporarily unavailable."
 	}
 	order := liveevents.AllKinds()
 	if kind != "" && !strings.EqualFold(kind, "all") {
@@ -231,17 +234,34 @@ func formatLiveEventsStatus(ctx context.Context, le LiveEventsAdmin, kind string
 		if sb.Len() > 0 {
 			sb.WriteString("\n")
 		}
-		fmt.Fprintf(&sb, "**%s** (`%s`)", ks.Label, ks.Kind)
+		if staff {
+			fmt.Fprintf(&sb, "**%s** (`%s`)", ks.Label, ks.Kind)
+		} else {
+			fmt.Fprintf(&sb, "**%s**", ks.Label)
+		}
 		switch {
 		case !ks.Configured:
-			sb.WriteString(" — not configured")
+			if staff {
+				sb.WriteString(" — not configured")
+			} else {
+				sb.WriteString(" — no active or scheduled events")
+			}
 		case !ks.Reachable:
-			fmt.Fprintf(&sb, " — unreachable (%s)", ks.Error)
+			if staff {
+				fmt.Fprintf(&sb, " — unreachable (%s)", ks.Error)
+			} else {
+				sb.WriteString(" — temporarily unavailable")
+			}
 		case ks.Current == nil && len(ks.Upcoming) == 0:
 			sb.WriteString(" — no active or scheduled events")
 		default:
 			if ks.Current != nil {
-				fmt.Fprintf(&sb, " — %s (`%s`, phase **%s**", ks.Current.Title, ks.Current.ID, ks.Current.Phase)
+				if staff {
+					fmt.Fprintf(&sb, " — %s (`%s`, phase **%s**", ks.Current.Title, ks.Current.ID, ks.Current.Phase)
+				} else {
+					title := playerEventTitle(ks.Label, ks.Current.Title, ks.Current.ID)
+					fmt.Fprintf(&sb, " — %s (phase **%s**", title, ks.Current.Phase)
+				}
 				if ks.Current.Participants > 0 {
 					fmt.Fprintf(&sb, ", %d players", ks.Current.Participants)
 				}
@@ -251,11 +271,19 @@ func formatLiveEventsStatus(ctx context.Context, le LiveEventsAdmin, kind string
 				sb.WriteString(")")
 			} else if len(ks.Upcoming) > 0 {
 				u := ks.Upcoming[0]
-				fmt.Fprintf(&sb, " — upcoming: %s (`%s`", u.Title, u.ID)
-				if u.Start != nil {
-					fmt.Fprintf(&sb, ", starts %s", u.Start.UTC().Format("Jan 2 15:04 UTC"))
+				if staff {
+					fmt.Fprintf(&sb, " — upcoming: %s (`%s`", u.Title, u.ID)
+					if u.Start != nil {
+						fmt.Fprintf(&sb, ", starts %s", u.Start.UTC().Format("Jan 2 15:04 UTC"))
+					}
+					sb.WriteString(")")
+				} else {
+					title := playerEventTitle(ks.Label, u.Title, u.ID)
+					fmt.Fprintf(&sb, " — upcoming: %s", title)
+					if u.Start != nil {
+						fmt.Fprintf(&sb, " (starts %s)", u.Start.UTC().Format("Jan 2 15:04 UTC"))
+					}
 				}
-				sb.WriteString(")")
 			}
 		}
 	}
@@ -263,4 +291,12 @@ func formatLiveEventsStatus(ctx context.Context, le LiveEventsAdmin, kind string
 		return "no event kinds available"
 	}
 	return sb.String()
+}
+
+func playerEventTitle(fallbackLabel, title, id string) string {
+	t := strings.TrimSpace(title)
+	if t == "" || (id != "" && strings.EqualFold(t, strings.TrimSpace(id))) || strings.HasPrefix(t, "#") {
+		return fallbackLabel
+	}
+	return t
 }

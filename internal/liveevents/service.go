@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -476,10 +477,43 @@ func transitionTemplate(prev, next string) string {
 	}
 }
 
+var (
+	rawEventDirRe   = regexp.MustCompile(`(?i)^(?:ev\d+|[0-9a-f]{4,16}|(?:sv|br|ew|ch|t99|mk8d?)[-_][a-z0-9_-]+|[a-z0-9]+_[a-z0-9_]+)$`)
+	rawEventLabelRe = regexp.MustCompile(`^#\S+$`)
+)
+
+func friendlyKindEventName(meta KindMeta) string {
+	switch meta.Label {
+	case "Pokémon SV Tera Raid":
+		return "Tera Raid Battle"
+	case "Tetris 99 Maximus Cup":
+		return "Maximus Cup"
+	}
+	if trimmed := strings.TrimSpace(strings.TrimPrefix(meta.Label, meta.GameName)); trimmed != "" && trimmed != meta.Label {
+		return trimmed
+	}
+	return meta.Label
+}
+
+func isRawInternalEventTitle(title string, ev EventSummary) bool {
+	if title == "" {
+		return true
+	}
+	if ev.ID != "" && strings.EqualFold(title, strings.TrimSpace(ev.ID)) {
+		return true
+	}
+	for _, k := range []string{"dir", "pack_id", "event_code"} {
+		if v := strings.TrimSpace(ev.Extra[k]); v != "" && strings.EqualFold(title, v) {
+			return true
+		}
+	}
+	return rawEventDirRe.MatchString(title) || rawEventLabelRe.MatchString(title)
+}
+
 func buildEventFacts(meta KindMeta, ev EventSummary, tpl string) publisher.Facts {
 	title := strings.TrimSpace(ev.Title)
-	if title == "" {
-		title = meta.Label + " #" + ev.ID
+	if isRawInternalEventTitle(title, ev) {
+		title = friendlyKindEventName(meta)
 	}
 	facts := publisher.Facts{
 		"game":  meta.GameName,

@@ -128,7 +128,7 @@ func (g *fluxGames) tick(ctx context.Context, now time.Time) error {
 			if snowID(tags[console]) {
 				applied = append(applied, tags[console])
 			}
-			msg["content"] = prefix + name + " · " + phase + "\nMessage Pakka · `!game " + key + "` for reports · `!verse " + key + "` for OpenVerse.\nReplies here stay in Fluxer."
+			msg["content"] = prefix + name + " · " + phase + "\nMessage Pakka · `!game " + key + "` for reports · `!verse " + key + "` for OpenVerse.\nReplies here stay in OpenPak Community."
 			if gameCover.MatchString(v.Art) {
 				msg["embeds"] = []any{map[string]any{"title": name, "thumbnail": map[string]string{"url": "https://openpak.org" + v.Art}}}
 			}
