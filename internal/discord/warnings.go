@@ -76,6 +76,7 @@ type wording struct {
 	warning, spam, abuse, piracy, other                    string
 	deleted, expires, final, timeout, review               string
 	piracyBan, piracyRepeatBan, reversed, unbanned, appeal string
+	botSpam1d, botSpam7d, botSpamBan, timeoutReversed      string
 }
 
 var translations = map[string]wording{
@@ -95,6 +96,10 @@ var translations = map[string]wording{
 		reversed:        "Warning reversed. This strike no longer counts.",
 		unbanned:        "Ban reversed. Your Discord ban has been lifted.",
 		appeal:          "Appeal",
+		botSpam1d:       "1-day Discord timeout: stop spamming Pakka or flooding support channels. A repeat offence results in a 7-day timeout, and another repeat results in a server ban.",
+		botSpam7d:       "7-day Discord timeout: repeated spamming of Pakka or flooding support channels is not allowed. Another repeat offence will result in a permanent server ban.",
+		botSpamBan:      "Server ban: repeated spamming of Pakka or flooding support channels is not allowed.",
+		timeoutReversed: "Timeout reversed. This strike no longer counts.",
 	},
 	"es": {
 		warning:         "Aviso de chat",
@@ -112,6 +117,10 @@ var translations = map[string]wording{
 		reversed:        "Aviso anulado. Ya no cuenta.",
 		unbanned:        "Expulsión anulada. Se ha levantado tu bloqueo en Discord.",
 		appeal:          "Apelar",
+		botSpam1d:       "Suspensión de Discord de 1 día: deja de hacer spam a Pakka o inundar los canales de ayuda. Una reincidencia conlleva una suspensión de 7 días y otra posterior un bloqueo permanente.",
+		botSpam7d:       "Suspensión de Discord de 7 días: no está permitido hacer spam repetido a Pakka ni inundar los canales de ayuda. Otra reincidencia conllevará una expulsión permanente del servidor.",
+		botSpamBan:      "Expulsión permanente del servidor: no está permitido hacer spam repetido a Pakka ni inundar los canales de ayuda.",
+		timeoutReversed: "Suspensión anulada. Esta infracción ya no cuenta.",
 	},
 	"pt": {
 		warning:         "Aviso de chat",
@@ -129,6 +138,10 @@ var translations = map[string]wording{
 		reversed:        "Aviso anulado. Já não conta.",
 		unbanned:        "Banimento anulado. Seu banimento no Discord foi removido.",
 		appeal:          "Recorrer",
+		botSpam1d:       "Suspensão de 1 dia no Discord: pare de enviar spam para a Pakka ou inundar os canais de suporte. Uma reincidência resulta em suspensão de 7 dias e uma nova reincidência em banimento do servidor.",
+		botSpam7d:       "Suspensão de 7 dias no Discord: spam repetido para a Pakka ou inundação de canais de suporte não é permitido. Outra reincidência resultará em banimento permanente do servidor.",
+		botSpamBan:      "Banimento do servidor: spam repetido para a Pakka ou inundação de canais de suporte não é permitido.",
+		timeoutReversed: "Suspensão anulada. Esta infração não conta mais.",
 	},
 	"fr": {
 		warning:         "Avertissement",
@@ -146,6 +159,10 @@ var translations = map[string]wording{
 		reversed:        "Avertissement annulé. Il ne compte plus.",
 		unbanned:        "Bannissement annulé. Votre bannissement sur Discord a été levé.",
 		appeal:          "Faire appel",
+		botSpam1d:       "Suspension Discord de 1 jour : cessez de spammer Pakka ou d'inonder les salons d'aide. Une récidive entraîne une suspension de 7 jours, puis un bannissement du serveur.",
+		botSpam7d:       "Suspension Discord de 7 jours : le spam répété de Pakka ou l'inondation des salons d'aide est interdit. Une nouvelle récidive entraînera un bannissement permanent du serveur.",
+		botSpamBan:      "Bannissement du serveur : le spam répété de Pakka ou l'inondation des salons d'aide est interdit.",
+		timeoutReversed: "Suspension annulée. Cette infraction ne compte plus.",
 	},
 	"de": {
 		warning:         "Chatwarnung",
@@ -163,6 +180,10 @@ var translations = map[string]wording{
 		reversed:        "Warnung aufgehoben. Sie zählt nicht mehr.",
 		unbanned:        "Bann aufgehoben. Deine Sperre auf Discord wurde entfernt.",
 		appeal:          "Einspruch",
+		botSpam1d:       "1-tägige Discord-Auszeit: Hör auf, Pakka zuzuspammen oder Support-Kanäle zu fluten. Bei Wiederholung folgt eine 7-tägige Auszeit, danach ein Serverbann.",
+		botSpam7d:       "7-tägige Discord-Auszeit: Wiederholtes Spammen von Pakka oder Fluten von Support-Kanälen ist nicht erlaubt. Eine weitere Wiederholung führt zu einem dauerhaften Serverbann.",
+		botSpamBan:      "Serverbann: Wiederholtes Spammen von Pakka oder Fluten von Support-Kanälen ist nicht erlaubt.",
+		timeoutReversed: "Auszeit aufgehoben. Dieser Verstoß zählt nicht mehr.",
 	},
 	"it": {
 		warning:         "Avviso in chat",
@@ -180,6 +201,10 @@ var translations = map[string]wording{
 		reversed:        "Avviso annullato. Non conta più.",
 		unbanned:        "Ban annullato. Il tuo ban su Discord è stato rimosso.",
 		appeal:          "Ricorso",
+		botSpam1d:       "Sospensione Discord di 1 giorno: smetti di fare spam a Pakka o intasare i canali di supporto. Una recidiva comporta 7 giorni di sospensione e un'altra il ban dal server.",
+		botSpam7d:       "Sospensione Discord di 7 giorni: lo spam ripetuto verso Pakka o nei canali di supporto non è consentito. Un'ulteriore recidiva comporterà il ban permanente dal server.",
+		botSpamBan:      "Ban dal server: lo spam ripetuto verso Pakka o nei canali di supporto non è consentito.",
+		timeoutReversed: "Sospensione annullata. Questa violazione non conta più.",
 	},
 	"ja": {
 		warning:         "チャット警告",
@@ -197,6 +222,10 @@ var translations = map[string]wording{
 		reversed:        "警告が取り消されました。この違反は記録から除外されます。",
 		unbanned:        "BANが取り消されました。DiscordのBANは解除されました。",
 		appeal:          "異議申し立て",
+		botSpam1d:       "Discordタイムアウト（1日間）：Pakkaへのスパムやサポートチャンネルの荒らし行為をやめてください。再違反で7日間のタイムアウト、さらに繰り返すとサーバーBANになります。",
+		botSpam7d:       "Discordタイムアウト（7日間）：Pakkaへの繰り返しのスパムやサポートチャンネルの荒らし行為は禁止されています。再度違反すると永久サーバーBANになります。",
+		botSpamBan:      "サーバーBAN：Pakkaへの繰り返しのスパムやサポートチャンネルの荒らし行為は禁止されています。",
+		timeoutReversed: "タイムアウトが取り消されました。この違反は記録から除外されます。",
 	},
 	"ko": {
 		warning:         "채팅 경고",
@@ -214,6 +243,10 @@ var translations = map[string]wording{
 		reversed:        "경고가 취소되었습니다. 이 기록은 더 이상 반영되지 않습니다.",
 		unbanned:        "차단이 취소되었습니다. Discord 서버 차단이 해제되었습니다.",
 		appeal:          "이의 제기",
+		botSpam1d:       "Discord 1일 타임아웃: Pakka 스팸 또는 지원 채널 도배를 중단하세요. 재위반 시 7일 타임아웃, 추가 위반 시 서버에서 차단됩니다.",
+		botSpam7d:       "Discord 7일 타임아웃: Pakka에 대한 반복적인 스팸 또는 지원 채널 도배는 허용되지 않습니다. 다시 위반하면 영구 서버 차단됩니다.",
+		botSpamBan:      "서버 차단: Pakka에 대한 반복적인 스팸 또는 지원 채널 도배는 허용되지 않습니다.",
+		timeoutReversed: "타임아웃이 취소되었습니다. 이 기록은 더 이상 반영되지 않습니다.",
 	},
 	"zh": {
 		warning:         "聊天警告",
@@ -231,6 +264,10 @@ var translations = map[string]wording{
 		reversed:        "警告已撤销，此次记录不再计入。",
 		unbanned:        "封禁已撤销，您的 Discord 服务器封禁已解除。",
 		appeal:          "申诉",
+		botSpam1d:       "Discord 禁言 1 天：请停止对 Pakka 刷屏或在帮助频道发送大量无关内容。再次违规将禁言 7 天，屡犯将被服务器封禁。",
+		botSpam7d:       "Discord 禁言 7 天：禁止重复对 Pakka 刷屏或干扰帮助频道。再次违规将被永久封禁。",
+		botSpamBan:      "服务器封禁：禁止重复对 Pakka 刷屏或干扰帮助频道。",
+		timeoutReversed: "禁言已撤销，此次记录不再计入。",
 	},
 	"ru": {
 		warning:         "Предупреждение в чате",
@@ -248,6 +285,10 @@ var translations = map[string]wording{
 		reversed:        "Предупреждение отменено. Оно больше не учитывается.",
 		unbanned:        "Бан отменён. Блокировка в Discord снята.",
 		appeal:          "Апелляция",
+		botSpam1d:       "Тайм-аут в Discord на 1 день: прекратите спамить Pakka или флудить в каналах поддержки. Повторное нарушение приведёт к тайм-ауту на 7 дней, а следующее — к бану на сервере.",
+		botSpam7d:       "Тайм-аут в Discord на 7 дней: повторный спам Pakka или флуд в каналах поддержки запрещены. Следующее нарушение приведёт к постоянному бану на сервере.",
+		botSpamBan:      "Бан на сервере: повторный спам Pakka или флуд в каналах поддержки запрещены.",
+		timeoutReversed: "Тайм-аут отменён. Это нарушение больше не учитывается.",
 	},
 	"pl": {
 		warning:         "Ostrzeżenie na czacie",
@@ -265,6 +306,10 @@ var translations = map[string]wording{
 		reversed:        "Ostrzeżenie cofnięte. Nie jest już brane pod uwagę.",
 		unbanned:        "Ban cofnięty. Blokada na Discordzie została zdjęta.",
 		appeal:          "Odwołanie",
+		botSpam1d:       "Wyciszenie na Discordzie na 1 dzień: przestań spamować Pakkę lub zalewać kanały pomocy. Ponowne naruszenie oznacza 7 dni wyciszenia, a kolejne ban na serwerze.",
+		botSpam7d:       "Wyciszenie na Discordzie na 7 dni: ponowne spamowanie Pakki lub zalewanie kanałów pomocy jest zabronione. Kolejne naruszenie skutkuje trwałym banem na serwerze.",
+		botSpamBan:      "Ban na serwerze: wielokrotne spamowanie Pakki lub zalewanie kanałów pomocy jest zabronione.",
+		timeoutReversed: "Wyciszenie cofnięte. To naruszenie nie jest już brane pod uwagę.",
 	},
 	"nl": {
 		warning:         "Chatwaarschuwing",
@@ -282,6 +327,10 @@ var translations = map[string]wording{
 		reversed:        "Waarschuwing ingetrokken. Deze telt niet meer mee.",
 		unbanned:        "Ban ingetrokken. Je Discord-ban is opgeheven.",
 		appeal:          "Bezwaar",
+		botSpam1d:       "Discord time-out van 1 dag: stop met het spammen van Pakka of het overspoelen van hulpkanalen. Herhaling leidt tot een time-out van 7 dagen en daarna een serverban.",
+		botSpam7d:       "Discord time-out van 7 dagen: herhaaldelijk spammen van Pakka of overspoelen van hulpkanalen is niet toegestaan. Een volgende herhaling leidt tot een permanente serverban.",
+		botSpamBan:      "Serverban: herhaaldelijk spammen van Pakka of overspoelen van hulpkanalen is niet toegestaan.",
+		timeoutReversed: "Time-out ingetrokken. Deze overtreding telt niet meer mee.",
 	},
 	"tr": {
 		warning:         "Sohbet uyarısı",
@@ -299,6 +348,10 @@ var translations = map[string]wording{
 		reversed:        "Uyarı geri alındı. Bu ihlal artık sayılmıyor.",
 		unbanned:        "Yasak geri alındı. Discord yasağınız kaldırıldı.",
 		appeal:          "İtiraz",
+		botSpam1d:       "1 günlük Discord zaman aşımı: Pakka'ya spam yapmayı veya destek kanallarını doldurmayı bırakın. Tekrarında 7 günlük zaman aşımı, bir sonraki tekrarda sunucu yasağı uygulanır.",
+		botSpam7d:       "7 günlük Discord zaman aşımı: Pakka'ya tekrarlı spam yapmak veya destek kanallarını doldurmak yasaktır. Yeni bir tekrar kalıcı sunucu yasağına yol açar.",
+		botSpamBan:      "Sunucu yasağı: Pakka'ya tekrarlı spam yapmak veya destek kanallarını doldurmak yasaktır.",
+		timeoutReversed: "Zaman aşımı geri alındı. Bu ihlal artık sayılmıyor.",
 	},
 }
 
@@ -311,13 +364,29 @@ func warningText(lang string, c moderation.Case, n moderation.Notice) string {
 	switch {
 	case n.Reversed && n.Banned:
 		body = t.unbanned
+	case n.Reversed && n.BotSpam:
+		body = t.timeoutReversed
 	case n.Reversed:
 		body = t.reversed
+	case n.Banned && n.BotSpam:
+		body = t.botSpamBan
+		if n.Deleted {
+			body += "\n" + t.deleted
+		}
 	case n.Banned:
 		if n.RepeatPiracy {
 			body = t.piracyRepeatBan
 		} else {
 			body = t.piracyBan
+		}
+		if n.Deleted {
+			body += "\n" + t.deleted
+		}
+	case n.BotSpam:
+		if n.BotSpamOffence >= 2 || n.Next >= 7*24*time.Hour {
+			body = t.botSpam7d
+		} else {
+			body = t.botSpam1d
 		}
 		if n.Deleted {
 			body += "\n" + t.deleted

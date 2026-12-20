@@ -270,6 +270,34 @@ func (b *Bot) isStaffMember(guildID, authorID string) bool {
 	return hasAnyRole(b.modRoles, m.Roles)
 }
 
+func (b *Bot) botChannelKind(channelID string) string {
+	if channelID == "" {
+		return ""
+	}
+	if b.triage != nil && b.triage.Watches(channelID) {
+		return b.triage.ChannelKind(channelID)
+	}
+	if b.router != nil {
+		return b.router.ScopeKind(channelID)
+	}
+	return ""
+}
+
+func (b *Bot) targetsBot(content, replyToAuthorID string) bool {
+	if b.ownID != "" {
+		if replyToAuthorID == b.ownID {
+			return true
+		}
+		if strings.Contains(content, "<@"+b.ownID+">") || strings.Contains(content, "<@!"+b.ownID+">") {
+			return true
+		}
+	}
+	if b.prefix != "" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(content)), strings.ToLower(b.prefix)) {
+		return true
+	}
+	return false
+}
+
 func (b *Bot) submitModeration(in Incoming) {
 	if in.AuthorBot || (b.ownID != "" && in.AuthorID == b.ownID) || in.GuildID == "" {
 		return
@@ -296,6 +324,8 @@ func (b *Bot) submitModeration(in Incoming) {
 		AuthorID:         in.AuthorID,
 		AuthorName:       in.AuthorName,
 		AuthorStaff:      hasAnyRole(b.modRoles, in.Roles),
+		BotChannelKind:   b.botChannelKind(in.ChannelID),
+		TargetsBot:       b.targetsBot(content, in.ReplyToAuthorID),
 		Content:          content,
 		Attachments:      attNames,
 	})

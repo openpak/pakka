@@ -383,3 +383,189 @@ func TestReversedPiracyWarningDoesNotTriggerRepeatBan(t *testing.T) {
 		t.Fatalf("expected warning rather than repeat ban after reversal: c2=%+v banned=%v", c2, d.banned)
 	}
 }
+
+func TestBotSpamEscalation1d7dBanAndReversal(t *testing.T) {
+	p, d, now := setupPolicy(t)
+	verdict := Assessment{Flag: true, Severity: SeverityMedium, Category: "bot_spam", SuggestedAction: SuggestSilence, Language: "tr"}
+	svc := New(Options{Policy: p, Store: p.Store, Screener: &fakeScreener{verdict: verdict}, Decider: &fakeDecider{verdict: verdict}, Log: quiet()})
+
+	// 1st offence: message deleted, localized DM sent, 1-day timeout applied.
+	c1 := svc.Process(context.Background(), Message{
+		Gateway: true, Source: "discord", GuildID: "1", RoomID: "help", AuthorID: "spammer",
+		MessageID: "bs1", BotChannelKind: "help", TargetsBot: true, Content: "@Pakka spam 1", Timestamp: *now,
+	})
+	if c1 == nil || !c1.Deleted || c1.Status != StatusSilenced || !c1.Strike || c1.Language != "tr" {
+		t.Fatalf("1st bot_spam offence: %+v", c1)
+	}
+	if !d.until.Equal(now.Add(24 * time.Hour)) {
+		t.Fatalf("1st bot_spam timeout = %v, want %v", d.until, now.Add(24*time.Hour))
+	}
+	if len(d.notices) != 1 || !d.notices[0].BotSpam || d.notices[0].BotSpamOffence != 1 || d.notices[0].Next != 24*time.Hour || !d.notices[0].Deleted {
+		t.Fatalf("1st bot_spam notice: %+v", d.notices)
+	}
+
+	// Same spam burst 2 minutes later: message is still deleted, no escalation to 7d.
+	*now = now.Add(2 * time.Minute)
+	cBurst := svc.Process(context.Background(), Message{
+		Gateway: true, Source: "discord", GuildID: "1", RoomID: "help", AuthorID: "spammer",
+		MessageID: "bs2", BotChannelKind: "help", TargetsBot: true, Content: "@Pakka spam 2", Timestamp: *now,
+	})
+	if cBurst == nil || !cBurst.Deleted || cBurst.Strike || len(d.banned) != 0 || !d.until.Equal(now.Add(24*time.Hour-2*time.Minute)) {
+		t.Fatalf("burst bot_spam should delete without escalating: %+v until=%v", cBurst, d.until)
+	}
+
+	// 2nd offence after 1-day timeout expires (even with DMs disabled): 7-day timeout applied.
+	*now = now.Add(25 * time.Hour)
+	d.dmFail = true
+	c2 := svc.Process(context.Background(), Message{
+		Gateway: true, Source: "discord", GuildID: "1", RoomID: "help", AuthorID: "spammer",
+		MessageID: "bs3", BotChannelKind: "help", TargetsBot: true, Content: "@Pakka spam repeat", Timestamp: *now,
+	})
+	if c2 == nil || !c2.Deleted || c2.Status != StatusSilenced || !c2.Strike || !strings.Contains(c2.ResolutionNote, "7-day") || !strings.Contains(c2.ResolutionNote, "DM failed") {
+		t.Fatalf("2nd bot_spam offence: %+v", c2)
+	}
+	if !d.until.Equal(now.Add(7 * 24 * time.Hour)) {
+		t.Fatalf("2nd bot_spam timeout = %v, want %v", d.until, now.Add(7*24*time.Hour))
+	}
+	if len(d.banned) != 0 {
+		t.Fatalf("2nd offence should not ban yet: %v", d.banned)
+	}
+
+	// Message during active 7-day timeout: grouped, no ban.
+	*now = now.Add(24 * time.Hour)
+	cDuring := svc.Process(context.Background(), Message{
+		Gateway: true, Source: "discord", GuildID: "1", RoomID: "help", AuthorID: "spammer",
+		MessageID: "bs4", BotChannelKind: "help", TargetsBot: true, Content: "@Pakka spam during timeout", Timestamp: *now,
+	})
+	if cDuring == nil || cDuring.Strike || len(d.banned) != 0 {
+		t.Fatalf("message during timeout should not escalate: %+v banned=%v", cDuring, d.banned)
+	}
+
+	// 3rd offence after 7-day timeout expires: auto-ban (DM before ban).
+	*now = now.Add(7 * 24 * time.Hour)
+	d.dmFail = false
+	d.actions = nil
+	c3 := svc.Process(context.Background(), Message{
+		Gateway: true, Source: "discord", GuildID: "1", RoomID: "help", AuthorID: "spammer",
+		MessageID: "bs5", BotChannelKind: "help", TargetsBot: true, Content: "@Pakka spam 3rd time", Timestamp: *now,
+	})
+	if c3 == nil || !c3.Deleted || c3.Status != StatusBanned || !c3.Strike || !strings.Contains(c3.ResolutionNote, "Repeat bot spam auto-ban") {
+		t.Fatalf("3rd bot_spam offence: %+v", c3)
+	}
+	if len(d.banned) != 1 || !strings.Contains(d.banned[0], "repeat bot spam") {
+		t.Fatalf("expected repeat bot spam ban, got %v", d.banned)
+	}
+	if strings.Join(d.actions, ",") != "delete,notice,ban" {
+		t.Fatalf("expected delete -> notice -> ban order, got %v", d.actions)
+	}
+	lastNotice := d.notices[len(d.notices)-1]
+	if !lastNotice.Banned || !lastNotice.BotSpam || lastNotice.BotSpamOffence != 3 {
+		t.Fatalf("unexpected ban notice: %+v", lastNotice)
+	}
+
+	// Human moderator reverses the 3rd-offence ban: user is unbanned.
+	rev, err := svc.Review(c3.ID, "reverse", "mod1")
+	if err != nil || rev.Status != StatusReversed || len(d.unbanned) != 1 || d.unbanned[0] != "spammer" {
+		t.Fatalf("reverse bot_spam ban: rev=%+v err=%v unbanned=%v", rev, err, d.unbanned)
+	}
+}
+
+func TestBotSpamReversalShortensTimeoutFailedTimeoutAndWindowExpiry(t *testing.T) {
+	p, d, now := setupPolicy(t)
+	verdict := Assessment{Flag: true, Severity: SeverityMedium, Category: "bot_spam", SuggestedAction: SuggestSilence}
+	svc := New(Options{Policy: p, Store: p.Store, Screener: &fakeScreener{verdict: verdict}, Decider: &fakeDecider{verdict: verdict}, Log: quiet()})
+
+	// 1st offence -> 1d timeout -> reversed while active -> timeout lifted.
+	c1 := svc.Process(context.Background(), Message{
+		Gateway: true, Source: "discord", GuildID: "1", RoomID: "help", AuthorID: "u1",
+		MessageID: "b1", BotChannelKind: "help", Content: "@Pakka spam", Timestamp: *now,
+	})
+	if c1 == nil || c1.Status != StatusSilenced || !d.until.Equal(now.Add(24*time.Hour)) {
+		t.Fatalf("c1=%+v until=%v", c1, d.until)
+	}
+	rev1, err := svc.Review(c1.ID, "reverse", "mod1")
+	if err != nil || rev1.Status != StatusReversed || !d.until.IsZero() {
+		t.Fatalf("reverse c1: rev=%+v err=%v until=%v", rev1, err, d.until)
+	}
+
+	// Next offence after reversal starts fresh at 1 day (not 7 days).
+	*now = now.Add(10 * time.Minute)
+	c2 := svc.Process(context.Background(), Message{
+		Gateway: true, Source: "discord", GuildID: "1", RoomID: "help", AuthorID: "u1",
+		MessageID: "b2", BotChannelKind: "help", Content: "@Pakka spam", Timestamp: *now,
+	})
+	if c2 == nil || c2.Status != StatusSilenced || !d.until.Equal(now.Add(24*time.Hour)) {
+		t.Fatalf("after reversal should be 1d: c2=%+v until=%v", c2, d.until)
+	}
+
+	// 2nd active offence -> 7d timeout; reversing c2 while c3 is active shortens timeout from 7d to 1d.
+	*now = now.Add(25 * time.Hour)
+	c3 := svc.Process(context.Background(), Message{
+		Gateway: true, Source: "discord", GuildID: "1", RoomID: "help", AuthorID: "u1",
+		MessageID: "b3", BotChannelKind: "help", Content: "@Pakka spam 2", Timestamp: *now,
+	})
+	if c3 == nil || c3.Status != StatusSilenced || !d.until.Equal(now.Add(7*24*time.Hour)) {
+		t.Fatalf("c3=%+v until=%v", c3, d.until)
+	}
+	if _, err := svc.Review(c2.ID, "reverse", "mod1"); err != nil {
+		t.Fatalf("reverse c2 failed: %v", err)
+	}
+	if !d.until.Equal(now.Add(24 * time.Hour)) {
+		t.Fatalf("reversing c2 should downgrade active 7d timeout to 1d: got %v want %v", d.until, now.Add(24*time.Hour))
+	}
+
+	// Failed timeout on a separate user leaves case open and does NOT count toward 7d escalation.
+	d.until = time.Time{}
+	d.timeoutFail = true
+	cf := svc.Process(context.Background(), Message{
+		Gateway: true, Source: "discord", GuildID: "1", RoomID: "help", AuthorID: "u2",
+		MessageID: "bf1", BotChannelKind: "help", Content: "@Pakka spam", Timestamp: *now,
+	})
+	if cf == nil || cf.Status != StatusOpen || !strings.Contains(cf.ResolutionNote, "Timeout failed") {
+		t.Fatalf("failed timeout case: %+v", cf)
+	}
+	d.timeoutFail = false
+	*now = now.Add(10 * time.Minute)
+	cf2 := svc.Process(context.Background(), Message{
+		Gateway: true, Source: "discord", GuildID: "1", RoomID: "help", AuthorID: "u2",
+		MessageID: "bf2", BotChannelKind: "help", Content: "@Pakka spam", Timestamp: *now,
+	})
+	if cf2 == nil || cf2.Status != StatusSilenced || !d.until.Equal(now.Add(24*time.Hour)) {
+		t.Fatalf("failed timeout should not escalate next offence to 7d: cf2=%+v until=%v", cf2, d.until)
+	}
+
+	// 90-day rolling window expiry: after >90 days, offence resets to 1-day timeout.
+	*now = now.Add(91 * 24 * time.Hour)
+	cf3 := svc.Process(context.Background(), Message{
+		Gateway: true, Source: "discord", GuildID: "1", RoomID: "help", AuthorID: "u2",
+		MessageID: "bf3", BotChannelKind: "help", Content: "@Pakka spam after 91d", Timestamp: *now,
+	})
+	if cf3 == nil || cf3.Status != StatusSilenced || !d.until.Equal(now.Add(24*time.Hour)) {
+		t.Fatalf("expired 90d window should apply 1d timeout: cf3=%+v until=%v", cf3, d.until)
+	}
+}
+
+func TestBotSpamStaffExemptAndDeciderClearDropsCase(t *testing.T) {
+	p, d, now := setupPolicy(t)
+	verdict := Assessment{Flag: true, Severity: SeverityMedium, Category: "bot_spam", SuggestedAction: SuggestSilence}
+	dec := &fakeDecider{verdict: Assessment{Flag: false, Severity: SeverityNone, Category: "none", SuggestedAction: SuggestNone}}
+	svc := New(Options{Policy: p, Store: p.Store, Screener: &fakeScreener{verdict: verdict}, Decider: dec, Log: quiet()})
+
+	// Decider clearing a bot_spam false positive drops the case cleanly.
+	if cleared := svc.Process(context.Background(), Message{
+		Gateway: true, Source: "discord", GuildID: "1", RoomID: "help", AuthorID: "u1",
+		MessageID: "bc1", BotChannelKind: "help", Content: "@Pakka follow-up logs", Timestamp: *now,
+	}); cleared != nil {
+		t.Fatalf("expected decider-cleared bot_spam to be dropped, got %+v", cleared)
+	}
+
+	// Staff author is never auto-deleted or timed out even on confirmed bot_spam.
+	dec.verdict = verdict
+	cs := svc.Process(context.Background(), Message{
+		Gateway: true, Source: "discord", GuildID: "1", RoomID: "help", AuthorID: "mod1", AuthorStaff: true,
+		MessageID: "bc2", BotChannelKind: "help", Content: "@Pakka test", Timestamp: now.Add(time.Minute),
+	})
+	if cs == nil || cs.Deleted || cs.Status != StatusOpen || len(d.deleted) != 0 || !d.until.IsZero() {
+		t.Fatalf("staff author should be exempt: %+v until=%v", cs, d.until)
+	}
+}

@@ -121,7 +121,7 @@ func (b *Bot) fetchModContext(ctx context.Context, msg moderation.Message) (mode
 			}
 			continue
 		}
-		converted, ok := discordToModMessage(msg.GuildID, msg.RoomID, m)
+		converted, ok := b.discordToModMessage(msg.GuildID, msg.RoomID, m)
 		if !ok {
 			continue
 		}
@@ -153,13 +153,13 @@ func (b *Bot) fetchModContext(ctx context.Context, msg moderation.Message) (mode
 			}
 		}
 		if repliedTo == nil && refMsg != nil && (refMsg.ChannelID == "" || refMsg.ChannelID == msg.RoomID) {
-			if rm, ok := discordToModMessage(msg.GuildID, msg.RoomID, refMsg); ok {
+			if rm, ok := b.discordToModMessage(msg.GuildID, msg.RoomID, refMsg); ok {
 				repliedTo = &rm
 			}
 		}
 		if repliedTo == nil {
 			if fetched, rErr := b.modCtx.ChannelMessage(msg.RoomID, replyID, discordgo.WithContext(ctx)); rErr == nil && fetched != nil {
-				if rm, ok := discordToModMessage(msg.GuildID, msg.RoomID, fetched); ok {
+				if rm, ok := b.discordToModMessage(msg.GuildID, msg.RoomID, fetched); ok {
 					repliedTo = &rm
 				}
 			}
@@ -173,7 +173,7 @@ func (b *Bot) fetchModContext(ctx context.Context, msg moderation.Message) (mode
 	}, nil
 }
 
-func discordToModMessage(guildID, roomID string, m *discordgo.Message) (moderation.Message, bool) {
+func (b *Bot) discordToModMessage(guildID, roomID string, m *discordgo.Message) (moderation.Message, bool) {
 	if m == nil {
 		return moderation.Message{}, false
 	}
@@ -183,9 +183,11 @@ func discordToModMessage(guildID, roomID string, m *discordgo.Message) (moderati
 		return moderation.Message{}, false
 	}
 	var authorID, authorName string
+	var authorBot bool
 	if m.Author != nil {
 		authorID = m.Author.ID
 		authorName = m.Author.Username
+		authorBot = m.Author.Bot || (b.ownID != "" && m.Author.ID == b.ownID)
 	}
 	ts := m.Timestamp.UTC()
 	if ts.IsZero() && m.ID != "" {
@@ -193,9 +195,12 @@ func discordToModMessage(guildID, roomID string, m *discordgo.Message) (moderati
 			ts = parsed.UTC()
 		}
 	}
-	var replyID string
+	var replyID, replyAuthorID string
 	if m.MessageReference != nil && (m.MessageReference.ChannelID == "" || m.MessageReference.ChannelID == roomID) {
 		replyID = m.MessageReference.MessageID
+	}
+	if m.ReferencedMessage != nil && m.ReferencedMessage.Author != nil {
+		replyAuthorID = m.ReferencedMessage.Author.ID
 	}
 	return moderation.Message{
 		Source:           "discord",
@@ -205,6 +210,9 @@ func discordToModMessage(guildID, roomID string, m *discordgo.Message) (moderati
 		ReplyToMessageID: replyID,
 		AuthorID:         authorID,
 		AuthorName:       authorName,
+		AuthorBot:        authorBot,
+		BotChannelKind:   b.botChannelKind(roomID),
+		TargetsBot:       !authorBot && b.targetsBot(content, replyAuthorID),
 		Content:          content,
 		Attachments:      attNames,
 		Timestamp:        ts,
@@ -342,8 +350,11 @@ func formatModReview(c moderation.Case) string {
 func modReviewComponents(c moderation.Case) []discordgo.MessageComponent {
 	if c.Strike && c.Status != moderation.StatusReversed {
 		label := "Reverse warning"
-		if c.Status == moderation.StatusBanned {
+		switch c.Status {
+		case moderation.StatusBanned:
 			label = "Unban / reverse"
+		case moderation.StatusSilenced:
+			label = "Reverse timeout"
 		}
 		reverse := discordgo.ActionsRow{Components: []discordgo.MessageComponent{discordgo.Button{Label: label, Style: discordgo.SecondaryButton, CustomID: "pakka:mod:reverse:" + c.ID}}}
 		if c.Status != moderation.StatusOpen {

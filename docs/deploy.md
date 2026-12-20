@@ -159,32 +159,43 @@ restart to pause automatic actions. Preserve the original start when resuming.
 Original gateway messages and message edits (`MessageUpdate` checked by
 original creation timestamp) at or after the start qualify; attachment
 filenames are screened alongside message text. Guild owners and configured
-moderator roles (`PAKKA_DISCORD_MOD_ROLES`) are never auto-deleted, warned, or
-banned. Confirmed `piracy` posts and confirmed `high`-severity posts across any
-category are deleted automatically. A first confirmed piracy request/mention
-deletes the message and delivers a private warning (counting on the strike
-ladder); confirmed piracy distribution/facilitation or repeat confirmed piracy
-within 90 days deletes the message, sends a best-effort private notice with the
-appeal link, and automatically bans the user from Discord (without waiting for
-5-minute burst grouping for distribution). Ordinary flagged messages within five
-minutes of one another across channels count as one incident. Screening
-continues for serious reports. DM failure on a warning leaves the case open
-without a strike; DM failure on an auto-ban does not prevent the ban. Check the
-recipient's DM settings and use `!pakka mod warn <case>` to retry warnings.
-Check pending delivery against Discord before recovering an interrupted write.
-Never resend a delivered strike. If a timeout or auto-ban fails, staff must
-check the member and case before intervening. Only applied timeouts count. A
-third day-long timeout needs urgent staff review before expiry. The server
-releases timeouts automatically.
+moderator roles (`PAKKA_DISCORD_MOD_ROLES`) are never auto-deleted, warned,
+timed out, or banned. Confirmed `piracy` posts, confirmed `bot_spam` posts, and
+confirmed `high`-severity posts across any category are deleted automatically.
+A first confirmed piracy request/mention deletes the message and delivers a
+private warning (counting on the strike ladder); confirmed piracy
+distribution/facilitation or repeat confirmed piracy within 90 days deletes the
+message, sends a best-effort private notice with the appeal link, and
+automatically bans the user from Discord (without waiting for 5-minute burst
+grouping for distribution). Confirmed `bot_spam` (repeatedly spamming or
+flooding Pakka auto-response support channels such as `#help`, localized help
+channels, or `#bug-reports`, or repeatedly pinging Pakka to flood
+auto-responses) deletes the message, sends a best-effort private notice with
+the appeal link, and enforces a separate 90-day escalating ladder: a **1-day
+timeout** on the first incident, a **7-day timeout** on a repeat incident, and
+an **automatic Discord server ban** on a third incident (messages within a
+5-minute burst or during an active restriction are grouped as one incident so
+one spam burst does not immediately escalate to 7 days or a ban). Ordinary
+flagged messages within five minutes of one another across channels count as
+one incident. Screening continues for serious reports. DM failure on a warning
+leaves the case open without a strike; DM failure on a `bot_spam` timeout or
+auto-ban does not prevent the timeout or ban. Check the recipient's DM settings
+and use `!pakka mod warn <case>` to retry warnings. Check pending delivery
+against Discord before recovering an interrupted write. Never resend a
+delivered strike. If a timeout or auto-ban fails, staff must check the member
+and case before intervening. Only applied timeouts count. A third day-long
+timeout on the ordinary warning ladder needs urgent staff review before expiry.
+The server releases timeouts automatically.
 
-Use `!pakka mod reverse <case>` (or the **Reverse warning** / **Unban / reverse**
-button) for a successful appeal. Have someone other than the original moderator
-review it (any human moderator may reverse an automatic Pakka warning or ban).
-Reversal recalculates dependent timeouts and only changes a matching policy
-timeout; reversing an automatic piracy ban unbans the user on Discord and clears
-that strike. Check any later removal manually and send the outcome via the
-appeal route if DMs fail. For non-piracy permanent bans, a second moderator must
-confirm the same case. Record reasons in the review channel. See the
+Use `!pakka mod reverse <case>` (or the **Reverse warning** / **Reverse
+timeout** / **Unban / reverse** button) for a successful appeal. Have someone
+other than the original moderator review it (any human moderator may reverse an
+automatic Pakka warning, timeout, or ban). Reversal recalculates dependent
+timeouts and only changes a matching policy timeout; reversing an automatic
+ban unbans the user on Discord and clears that strike. Check any later removal
+manually and send the outcome via the appeal route if DMs fail. For permanent
+bans outside confirmed piracy and third-strike `bot_spam`, a second moderator
+must confirm the same case. Record reasons in the review channel. See the
 [player policy](https://docs.openpak.org/players/chat-rules/).
 
 ## Process termination

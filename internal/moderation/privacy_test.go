@@ -3,6 +3,7 @@ package moderation
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestModerationPromptsKeepIdentityLocal(t *testing.T) {
@@ -83,5 +84,41 @@ func TestFormatConversationWindowPreservesOrderAndRedacts(t *testing.T) {
 	}
 	if strings.Count(out, "speaker-1") != 2 || strings.Count(out, "speaker-2") != 1 || strings.Count(out, "speaker-3") != 1 {
 		t.Fatalf("unexpected speaker continuity:\n%s", out)
+	}
+}
+
+func TestFormatConversationWindowBotChannelContextAndPrivacy(t *testing.T) {
+	ts := time.Date(2026, 12, 20, 0, 33, 38, 0, time.UTC)
+	around := ContextWindow{
+		Before: []Message{
+			{Source: "discord", RoomID: "help-room-id", AuthorID: "spammer-secret", AuthorName: "SpammerNick", BotChannelKind: "help", TargetsBot: true, Content: "hi pakka", Timestamp: ts},
+			{Source: "discord", RoomID: "help-room-id", AuthorID: "bot-secret-id", AuthorName: "PakkaBot", AuthorBot: true, Content: "Researching...", Timestamp: ts.Add(2 * time.Second)},
+		},
+	}
+	msg := Message{
+		Source:         "discord",
+		RoomID:         "help-room-id",
+		AuthorID:       "spammer-secret",
+		AuthorName:     "SpammerNick",
+		BotChannelKind: "help",
+		TargetsBot:     true,
+		Content:        "hi pakka again",
+		Timestamp:      ts.Add(5 * time.Second),
+	}
+	out := formatConversationWindow(msg, around, nil)
+	for _, secret := range []string{"spammer-secret", "SpammerNick", "bot-secret-id", "PakkaBot", "help-room-id"} {
+		if strings.Contains(out, secret) {
+			t.Fatalf("leaked %q in prompt:\n%s", secret, out)
+		}
+	}
+	for _, want := range []string{
+		"Channel context: Pakka auto-response support channel (#help).",
+		"[00:33:38] [speaker-1 -> @Pakka]: hi pakka",
+		"[00:33:40] [Pakka]: Researching...",
+		"[00:33:43] [speaker-1 -> @Pakka]: hi pakka again",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in prompt:\n%s", want, out)
+		}
 	}
 }

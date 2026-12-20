@@ -175,14 +175,19 @@ check to drop false positives (including figurative `self_harm` euphemisms or
 gaming hyperbole) and recommend an action. By default
 staff review each flag. With the optional
 [Discord warning policy](docs/deploy.md#discord-warning-policy) enabled,
-confirmed piracy and high-severity posts are deleted automatically; a first
-confirmed piracy request issues a private warning (counting on the strike ladder),
-and confirmed piracy distribution or repeat piracy within 90 days triggers an
-automatic Discord ban (reversible by a human moderator). Confirmed minor warnings
-send a private notice; three warnings in 14 days trigger a one-hour timeout, the
-third such timeout in 30 days becomes 24 hours, and a third day-long timeout in
-90 days goes to staff for removal review. Only staff can kick; non-piracy
-permanent bans require two distinct moderators. External chat remains review-only.
+confirmed piracy, support-channel `bot_spam`, and high-severity posts are
+deleted automatically; a first confirmed piracy request issues a private
+warning (counting on the strike ladder), and confirmed piracy distribution or
+repeat piracy within 90 days triggers an automatic Discord ban (reversible by a
+human moderator). Confirmed `bot_spam` (repeatedly flooding Pakka-monitored
+support channels or pinging Pakka to flood auto-responses) escalates within a
+rolling 90-day window from a 1-day timeout to a 7-day timeout and then an
+automatic Discord ban on a third offence (all reversible by a human moderator).
+Confirmed minor warnings send a private notice; three warnings in 14 days
+trigger a one-hour timeout, the third such timeout in 30 days becomes 24 hours,
+and a third day-long timeout in 90 days goes to staff for removal review. Only
+staff can kick; permanent bans outside confirmed piracy and third-strike
+`bot_spam` require two distinct moderators. External chat remains review-only.
 
 Account gate: free-text answers on Discord need a linked, adult, notice-accepting
 OpenPak account (`PAKKA_DISCORD_GATE_KEY` = the website internal key,

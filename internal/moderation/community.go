@@ -24,6 +24,9 @@ func sanitizeCommunityMessage(m Message) Message {
 	m.Source = "openpak-chat"
 	m.Gateway = false
 	m.GuildID = ""
+	m.BotChannelKind = ""
+	m.TargetsBot = false
+	m.AuthorBot = false
 	return m
 }
 
@@ -64,7 +67,7 @@ func (s *Service) AssessCommunityWithContext(ctx context.Context, msg Message, r
 	}
 	final = normalizeAssessment(final)
 	if !final.Flag {
-		if first.Category == "self_harm" || first.Category == "piracy" {
+		if first.Category == "self_harm" || first.Category == "piracy" || first.Category == "bot_spam" {
 			return CommunityAssessment{Decision: "clear"}, nil
 		}
 		return review, nil

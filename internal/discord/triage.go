@@ -693,6 +693,7 @@ type TriageMonitor struct {
 	mu          sync.Mutex
 	history     map[string][]triageHistoryItem // channelID -> rolling recent messages
 	lastUntil   map[string]time.Time           // author/channel -> cooldown expiry
+	ignoredAt   map[string][]time.Time         // author/channel -> recent ignored mentions/replies or invalid posts
 	bugs        map[string]TriageBugReport     // bug report ID -> persisted report
 	inFlight    map[string]bool                // bug report IDs currently triggering T3
 	queue       chan Incoming
@@ -787,6 +788,7 @@ func NewTriageMonitor(opts TriageOptions) *TriageMonitor {
 		log:           opts.Log,
 		history:       map[string][]triageHistoryItem{},
 		lastUntil:     map[string]time.Time{},
+		ignoredAt:     map[string][]time.Time{},
 		bugs:          map[string]TriageBugReport{},
 		inFlight:      map[string]bool{},
 		queue:         make(chan Incoming, defaultTriageQueue),
@@ -1037,9 +1039,16 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 	if until, ok := t.lastUntil[key]; ok && now.Before(until) {
 		inCooldown = true
 	}
+	recentIgnores := t.pruneIgnoredLocked(key, now)
 	t.mu.Unlock()
 
 	if t.ChannelKind(in.ChannelID) == "help" && in.ReplyToMessageID != "" && !in.DirectMention && !in.ReplyToBot {
+		return TriageOutcome{Action: "ignore"}, false
+	}
+
+	if recentIgnores >= 2 {
+		t.log.Info("triage flood guard suppressed repeat mention/invalid burst",
+			"channel", t.ChannelKind(in.ChannelID), "author", in.AuthorID, "recent_ignores", recentIgnores)
 		return TriageOutcome{Action: "ignore"}, false
 	}
 
@@ -1071,7 +1080,7 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 
 	if t.replier != nil {
 		_ = t.replier.Typing(in.ChannelID)
-		if in.DirectMention {
+		if in.DirectMention && recentIgnores == 0 {
 			sendPlaceholder()
 		}
 	}
@@ -1095,7 +1104,17 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 
 	if outcome.Action == "" || outcome.Action == "ignore" || outcome.Reply == "" {
 		cleanupPlaceholder()
+		if in.DirectMention || in.ReplyToBot {
+			t.mu.Lock()
+			t.recordIgnoredLocked(key, time.Now())
+			t.mu.Unlock()
+		}
 		return outcome, false
+	}
+	if outcome.Action == "invalid" {
+		t.mu.Lock()
+		t.recordIgnoredLocked(key, time.Now())
+		t.mu.Unlock()
 	}
 
 	cd := t.cooldown
@@ -1372,6 +1391,35 @@ func (t *TriageMonitor) appendHistoryLocked(channelID string, in Incoming, at ti
 		h = append([]triageHistoryItem(nil), h[len(h)-defaultTriageHistory:]...)
 	}
 	t.history[channelID] = h
+}
+
+func (t *TriageMonitor) pruneIgnoredLocked(key string, now time.Time) int {
+	win := t.cooldown
+	if win <= 0 {
+		win = defaultTriageCooldown
+	}
+	cut := now.Add(-win)
+	times := t.ignoredAt[key]
+	keep := times[:0]
+	for _, ts := range times {
+		if ts.After(cut) {
+			keep = append(keep, ts)
+		}
+	}
+	if len(keep) == 0 {
+		delete(t.ignoredAt, key)
+		return 0
+	}
+	t.ignoredAt[key] = keep
+	return len(keep)
+}
+
+func (t *TriageMonitor) recordIgnoredLocked(key string, now time.Time) {
+	if len(t.ignoredAt) > 2000 {
+		t.ignoredAt = map[string][]time.Time{}
+	}
+	t.pruneIgnoredLocked(key, now)
+	t.ignoredAt[key] = append(t.ignoredAt[key], now)
 }
 
 func clipTriage(s string, maxLen int) string {

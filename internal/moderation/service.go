@@ -288,7 +288,7 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 				"source", msg.Source, "room", msg.RoomID, "err", err)
 		} else {
 			verdict = normalizeAssessment(verdict)
-			if !verdict.Flag && (!live || initial.SuggestedAction != SuggestWarn || initial.Category == "piracy" || initial.Category == "self_harm") {
+			if !verdict.Flag && (!live || initial.SuggestedAction != SuggestWarn || initial.Category == "piracy" || initial.Category == "self_harm" || initial.Category == "bot_spam") {
 				s.log.Info("moderation flag cleared by decision model",
 					"source", msg.Source, "room", msg.RoomID, "author", msg.AuthorID,
 					"screener_category", initial.Category)
@@ -344,10 +344,10 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 	if live {
 		c.SentAt = msg.Timestamp
 		if msg.AuthorStaff {
-			if shouldAutoDelete(c) || autoWarn(c) {
+			if shouldAutoDelete(c) || autoWarn(c) || isBotSpam(c) {
 				c.PolicyNote = "Staff author: automatic action skipped."
 			}
-		} else if s.policy.eligible(c) && (shouldAutoDelete(c) || autoWarn(c)) {
+		} else if s.policy.eligible(c) && (shouldAutoDelete(c) || autoWarn(c) || isBotSpam(c)) {
 			s.decisions.Lock()
 			s.policy.enforceAuto(&c, s.policy.now())
 			s.decisions.Unlock()

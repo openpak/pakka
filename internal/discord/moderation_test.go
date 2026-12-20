@@ -144,6 +144,7 @@ func TestWarningTranslations(t *testing.T) {
 	cases := []moderation.Case{
 		{ID: "mod-1234", Category: "spam", Reason: "unsafe @everyone", Excerpt: "unsafe"},
 		{ID: "mod-5678", Category: "piracy", Reason: "unsafe @everyone", Excerpt: "unsafe"},
+		{ID: "mod-9012", Category: "bot_spam", Reason: "unsafe @everyone", Excerpt: "unsafe"},
 	}
 	notices := []moderation.Notice{
 		{Count: 1, Expires: time.Now(), Deleted: true},
@@ -151,7 +152,11 @@ func TestWarningTranslations(t *testing.T) {
 		{Count: 3, Next: 24 * time.Hour, Review: true},
 		{Banned: true, Deleted: true},
 		{Banned: true, RepeatPiracy: true, Deleted: true},
+		{BotSpam: true, BotSpamOffence: 1, Next: 24 * time.Hour, Deleted: true},
+		{BotSpam: true, BotSpamOffence: 2, Next: 7 * 24 * time.Hour, Deleted: true},
+		{BotSpam: true, BotSpamOffence: 3, Banned: true, Deleted: true},
 		{Reversed: true},
+		{Reversed: true, BotSpam: true},
 		{Reversed: true, Banned: true},
 	}
 	for _, lang := range langs {
@@ -494,5 +499,90 @@ func TestDiscordMessageEventsPropagateReplyToMessageID(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for onMessageUpdate")
+	}
+}
+
+func TestBotSpamMetadataAndReverseTimeoutButton(t *testing.T) {
+	b := testBot()
+	b.ownID = "bot-999"
+	tm := NewTriageMonitor(TriageOptions{
+		Model:       &fakeTriageModel{},
+		HelpChannel: "help-ch",
+		BugChannel:  "bug-ch",
+	})
+	b.SetTriage(tm)
+
+	gotCh := make(chan moderation.Message, 4)
+	svc := moderation.New(moderation.Options{
+		Screener: captureScreener{ch: gotCh, verdict: moderation.Assessment{}},
+		Log:      b.log,
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go svc.Run(ctx)
+	b.SetModeration(svc, "modrev", nil)
+
+	b.onMessage(nil, &discordgo.MessageCreate{
+		Message: &discordgo.Message{
+			ID:        "3001",
+			ChannelID: "help-ch",
+			GuildID:   "g1",
+			Timestamp: time.Now().UTC(),
+			Author:    &discordgo.User{ID: "u1", Username: "spammer"},
+			Content:   "<@bot-999> hello again",
+		},
+	})
+	select {
+	case msg := <-gotCh:
+		if msg.BotChannelKind != "help" || !msg.TargetsBot {
+			t.Fatalf("expected help + TargetsBot, got %+v", msg)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for help mention")
+	}
+
+	b.onMessage(nil, &discordgo.MessageCreate{
+		Message: &discordgo.Message{
+			ID:        "3002",
+			ChannelID: "general-ch",
+			GuildID:   "g1",
+			Timestamp: time.Now().UTC(),
+			Author:    &discordgo.User{ID: "u2", Username: "player"},
+			Content:   "normal chat message",
+		},
+	})
+	select {
+	case msg := <-gotCh:
+		if msg.BotChannelKind != "" || msg.TargetsBot {
+			t.Fatalf("expected non-bot channel metadata empty, got %+v", msg)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for general message")
+	}
+
+	silenced := moderation.Case{
+		ID:              "mod-bs1",
+		Status:          moderation.StatusSilenced,
+		Source:          "discord",
+		GuildID:         "g1",
+		RoomID:          "help-ch",
+		AuthorID:        "u1",
+		Category:        "bot_spam",
+		Severity:        moderation.SeverityMedium,
+		Deleted:         true,
+		Strike:          true,
+		Confirmed:       true,
+		SuggestedAction: moderation.SuggestSilence,
+		ResolvedBy:      "Pakka",
+		ResolutionNote:  "Bot spam 1-day timeout (offence 1/3)",
+	}
+	comps := modReviewComponents(silenced)
+	if len(comps) != 1 {
+		t.Fatalf("expected 1 component row, got %d", len(comps))
+	}
+	row := comps[0].(discordgo.ActionsRow)
+	btn := row.Components[0].(discordgo.Button)
+	if btn.Label != "Reverse timeout" || btn.CustomID != "pakka:mod:reverse:mod-bs1" {
+		t.Fatalf("unexpected reverse timeout button: %+v", btn)
 	}
 }

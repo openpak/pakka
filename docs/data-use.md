@@ -51,7 +51,8 @@ Multi-model tiers are supported through configuration:
 - Staff may receive flagged excerpts and identifiers for review. Player chat
   flags require human review. The separate [Discord warning policy](deploy.md#discord-warning-policy)
   can act on eligible Discord messages (including edits), delete confirmed
-  piracy and high-severity posts, and issue warnings, timeouts, or piracy bans.
+  piracy, support-channel `bot_spam`, and high-severity posts, and issue
+  warnings, timeouts, or bans.
 
 ## What OpenPak stores
 

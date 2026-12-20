@@ -227,6 +227,22 @@ func (r *Router) Scoped(channelID string) bool {
 	return ok
 }
 
+// ScopeKind returns "bug-reports" or "help" for a routed support channel, or ""
+// when channelID is not routed.
+func (r *Router) ScopeKind(channelID string) string {
+	if r == nil {
+		return ""
+	}
+	intent, ok := r.scopes[channelID]
+	if !ok {
+		return ""
+	}
+	if intent == IntentBug {
+		return "bug-reports"
+	}
+	return "help"
+}
+
 // Route returns a redirect message when in is an out-of-scope support
 // question; false means handle the message normally.
 func (r *Router) Route(in Incoming) (string, bool) {

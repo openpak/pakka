@@ -3,8 +3,9 @@
 // pipeline: a lightweight monitor model screens incoming messages, edits, and
 // attachment filenames in conversation context, and an optional stronger
 // decision model confirms flagged items and recommends an action. An optional
-// warning policy applies timeouts, auto-deletes confirmed piracy and
-// high-severity posts, and enforces tiered piracy warnings and auto-bans.
+// warning policy applies timeouts, auto-deletes confirmed piracy, support
+// channel bot-spam, and high-severity posts, and enforces tiered piracy and
+// bot-spam escalation ladders.
 package moderation
 
 import (
@@ -72,6 +73,14 @@ type Message struct {
 	Attachments []string `json:"attachments,omitempty"`
 	// AuthorStaff marks Discord staff authors exempt from automated penalties.
 	AuthorStaff bool `json:"-"`
+	// AuthorBot marks bot-authored messages fetched in surrounding context
+	// (e.g. Pakka's own replies) so the reviewer sees bot flood patterns.
+	AuthorBot bool `json:"-"`
+	// BotChannelKind identifies a Pakka auto-response support channel
+	// ("help" or "bug-reports") for bot-spam flood detection.
+	BotChannelKind string `json:"-"`
+	// TargetsBot marks messages that directly mention, reply to, or invoke Pakka.
+	TargetsBot bool `json:"-"`
 	// Timestamp is when the message was sent (defaults to now).
 	Timestamp time.Time `json:"timestamp,omitempty"`
 }

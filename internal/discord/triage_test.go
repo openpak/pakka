@@ -1073,3 +1073,49 @@ func TestPromptOmitsRequesterIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestTriageMonitorMentionFloodGuard(t *testing.T) {
+	model := &fakeTriageModel{
+		replies: []agy.Message{
+			{Role: agy.RoleAssistant, Content: `{"action":"ignore","valid":false,"reply":"","staff_summary":"","reason":"off-topic banter"}`},
+			{Role: agy.RoleAssistant, Content: `{"action":"ignore","valid":false,"reply":"","staff_summary":"","reason":"off-topic banter"}`},
+			{Role: agy.RoleAssistant, Content: `{"action":"valid_help","valid":true,"reply":"should not run","staff_summary":"","reason":"should be suppressed"}`},
+		},
+	}
+	rep := &fakeTriageReplier{}
+	tm := NewTriageMonitor(TriageOptions{
+		Model:       model,
+		HelpChannel: "help",
+		Replier:     rep,
+		Cooldown:    2 * time.Minute,
+	})
+
+	msg := Incoming{
+		AuthorID:      "flooder",
+		GuildID:       "g1",
+		ChannelID:     "help",
+		MessageID:     "m1",
+		DirectMention: true,
+		Content:       "what are your working hours",
+	}
+	// 1st ignored mention: runs model, deletes placeholder.
+	if _, replied := tm.Process(context.Background(), msg); replied {
+		t.Fatal("1st off-topic mention should not reply")
+	}
+	// 2nd ignored mention: runs model without eager placeholder.
+	msg.MessageID = "m2"
+	if _, replied := tm.Process(context.Background(), msg); replied {
+		t.Fatal("2nd off-topic mention should not reply")
+	}
+	// 3rd mention within cooldown: suppressed by flood guard before calling model.
+	msg.MessageID = "m3"
+	if out, replied := tm.Process(context.Background(), msg); replied || out.Action != "ignore" {
+		t.Fatalf("3rd mention should be suppressed by flood guard, got out=%+v replied=%v", out, replied)
+	}
+	if len(model.prompts) != 2 {
+		t.Fatalf("expected flood guard to skip 3rd model call, got %d calls", len(model.prompts))
+	}
+	if len(rep.replies) != 1 {
+		t.Fatalf("expected only 1 eager placeholder total (on 1st mention), got %d", len(rep.replies))
+	}
+}
