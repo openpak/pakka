@@ -22,9 +22,10 @@ type Announcer interface {
 
 // Landing is one game landing request.
 type Landing struct {
-	Name    string // display name, e.g. "Astroneer"
-	TitleID string // optional 16-hex title id (auto-subscribe + game link)
-	Blurb   string // optional one-paragraph body; a default is used when empty
+	Name     string // display name, e.g. "Astroneer"
+	TitleID  string // optional 16-hex title id (auto-subscribe + game link)
+	Blurb    string // optional one-paragraph body; a default is used when empty
+	ImageURL string // required https://openpak.org/... JPEG cover image for Switch News
 }
 
 // LandingResult is a completed landing.
@@ -57,6 +58,9 @@ func (e *AlreadyError) Error() string {
 	return fmt.Sprintf("%s already landed (%s exists)", e.TopicID, e.TopicID)
 }
 
+// ImageFetcher downloads a verified JPEG cover image from an allowed asset URL.
+type ImageFetcher func(ctx context.Context, rawURL string) ([]byte, error)
+
 // Lander runs the game-landing flow: a news channel for the game, launch
 // articles in OpenPak Games, OpenPak News and the new channel, publish to
 // consoles, a Discord announcement, and a staff report.
@@ -65,6 +69,7 @@ type Lander struct {
 	staff, public     Announcer
 	staffID, publicID string
 	log               *slog.Logger
+	FetchImage        ImageFetcher
 }
 
 // NewLander builds the landing flow.
@@ -92,6 +97,17 @@ func (l *Lander) Land(ctx context.Context, req Landing) (*LandingResult, error) 
 	}
 	if len(blurb) > 1200 {
 		return nil, fmt.Errorf("blurb is %d bytes, at most 1200", len(blurb))
+	}
+	imgURL := strings.TrimSpace(req.ImageURL)
+	if imgURL == "" {
+		return nil, errors.New("image_url is required (game screenshot or custom cover image with the game name/logo)")
+	}
+	if l.FetchImage == nil {
+		return nil, errors.New("image fetcher is not configured")
+	}
+	banner, err := l.FetchImage(ctx, imgURL)
+	if err != nil {
+		return nil, fmt.Errorf("image_url: %w", err)
 	}
 	_, found, err := l.news.GetChannel(ctx, topic)
 	if err != nil {
@@ -140,6 +156,9 @@ func (l *Lander) Land(ctx context.Context, req Landing) (*LandingResult, error) 
 			SupportedLanguages: []string{"en-GB", "en-US"}, LifetimeDays: 30,
 			Priority: 100, ArtMotif: a.motif, Link: a.link,
 		})
+		if err == nil {
+			err = l.news.PutArticleImage(ctx, a.topic, art.NewsID, banner)
+		}
 		if err != nil {
 			return fail("article-"+a.topic, err)
 		}
@@ -158,6 +177,7 @@ func (l *Lander) Land(ctx context.Context, req Landing) (*LandingResult, error) 
 	} else {
 		announce += fmt.Sprintf("Subscribe to the %s channel in News to follow updates.", name)
 	}
+	announce += "\n" + imgURL
 	if err := l.public.Announce(l.publicID, announce); err != nil {
 		return fail("announce", err)
 	}

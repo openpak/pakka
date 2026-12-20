@@ -201,13 +201,14 @@ func TestAutoRuleCannotBeWidenedByCategoryOrSideEffects(t *testing.T) {
 	// templated + send_as_news is not auto
 	a := splatfest()
 	a.SendAsNews = true
+	a.ImageURL = "https://openpak.org/static/announce/splatfest.jpg"
 	if out, err := s.Submit(ctx, System("events"), a, false); err != nil || out.Mode != "queued" {
 		t.Fatalf("send_as_news must queue: %+v %v", out, err)
 	}
 	// non-post tools are never auto, even for the system actor
 	for _, tool := range []Action{
 		{Tool: ToolCommunity, Category: CatCommunity, Title: "Kirby", Description: "d"},
-		{Tool: ToolNews, Category: CatNews, Title: "t", Body: "b"},
+		{Tool: ToolNews, Category: CatNews, Title: "t", Body: "b", ImageURL: "https://openpak.org/static/announce/test.jpg"},
 		{Tool: ToolBoss, Category: CatBoss, Title: "t", Body: "b"},
 	} {
 		out, err := s.Submit(ctx, System("x"), tool, false)
@@ -513,15 +514,32 @@ func TestMirrorRespectsKillAndCategory(t *testing.T) {
 
 func TestNewsPublishIsIdempotent(t *testing.T) {
 	s, _, news := newSvc(t, CatNews)
+	s.FetchImage = func(context.Context, string) (string, error) { return "QUJD", nil }
 	ctx := context.Background()
-	a := Action{Tool: ToolNews, Category: CatNews, Title: "Maintenance", Body: "Line one\nline two", EventID: "news:evt-1"}
+	a := Action{Tool: ToolNews, Category: CatNews, Title: "Maintenance", Body: "Line one\nline two", ImageURL: "https://openpak.org/static/announce/maint.jpg", EventID: "news:evt-1"}
 	for i := 0; i < 2; i++ {
 		if _, err := s.Submit(ctx, Staff("a"), a, true); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if len(news.created) != 1 || news.builds != 1 {
+	// 1 article + 1 uploaded cover image, built once.
+	if len(news.created) != 2 || news.builds != 1 {
 		t.Fatalf("created=%v builds=%d", news.created, news.builds)
+	}
+}
+
+func TestNewsRequiresCoverImage(t *testing.T) {
+	s, _, _ := newSvc(t, CatNews, CatAnnounce)
+	ctx := context.Background()
+	// Direct news.publish without image_url is rejected.
+	if _, err := s.Submit(ctx, Staff("a"), Action{Tool: ToolNews, Category: CatNews, Title: "t", Body: "b"}, true); !errors.Is(err, ErrBadAction) {
+		t.Fatalf("news without image_url: want ErrBadAction, got %v", err)
+	}
+	// OpenVerse post with send_as_news=true without image_url is rejected.
+	a := free()
+	a.SendAsNews = true
+	if _, err := s.Submit(ctx, Staff("a"), a, true); !errors.Is(err, ErrBadAction) {
+		t.Fatalf("send_as_news without image_url: want ErrBadAction, got %v", err)
 	}
 }
 
@@ -549,9 +567,11 @@ func TestChannelsForFitsGameAndGeneral(t *testing.T) {
 
 func TestSendAsNewsPublishesPostAndArticles(t *testing.T) {
 	s, ov, news := newSvc(t, CatAnnounce)
+	s.FetchImage = func(context.Context, string) (string, error) { return "QUJD", nil }
 	ctx := context.Background()
 	a := free()
 	a.SendAsNews = true
+	a.ImageURL = "https://openpak.org/static/announce/kirby.jpg"
 	a.TitleIDs = []string{"01007ef00011e000"}
 	out, err := s.Submit(ctx, Model(), a, false)
 	if err != nil || out.Mode != "queued" {
@@ -561,12 +581,15 @@ func TestSendAsNewsPublishesPostAndArticles(t *testing.T) {
 		t.Fatal("must wait for approval")
 	}
 	d, err := s.Approve(ctx, Staff("a"), out.DraftID)
-	if err != nil || ov.postCount() != 1 || len(news.created) != 2 {
+	if err != nil || ov.postCount() != 1 || len(news.created) != 4 {
 		t.Fatalf("%+v %v posts=%d news=%v", d, err, ov.postCount(), news.created)
 	}
 	// the mirror does not echo them back
 	news.publish("openpak_news", 1, "x")
 	for _, c := range news.created {
+		if strings.HasPrefix(c, "image:") {
+			continue
+		}
 		parts := strings.SplitN(c, ":", 3)
 		if !s.mir.has(parts[0] + ":" + parts[1]) {
 			t.Fatalf("own article %s not marked", c)
@@ -822,14 +845,17 @@ func TestModelToolsOnlyQueue(t *testing.T) {
 	s, ov, news := newSvc(t, CatAnnounce, CatCommunity, CatNews)
 	ctx := context.Background()
 	for name, args := range map[string]string{
-		"propose_post":      `{"community":"Announcements","text":"Hi all","send_as_news":true}`,
+		"propose_post":      `{"community":"Announcements","text":"Hi all","send_as_news":true,"image_url":"https://openpak.org/static/announce/hi.jpg"}`,
 		"propose_community": `{"name":"Kirby","description":"All about Kirby"}`,
-		"propose_news":      `{"title":"T","text":"B"}`,
+		"propose_news":      `{"title":"T","text":"B","image_url":"https://openpak.org/static/announce/t.jpg"}`,
 	} {
 		out := s.ExecModelTool(ctx, name, args)
 		if !strings.Contains(out, `"queued"`) {
 			t.Fatalf("%s: %s", name, out)
 		}
+	}
+	if out := s.ExecModelTool(ctx, "propose_news", `{"title":"T","text":"B"}`); !strings.Contains(out, "image_url") {
+		t.Fatalf("propose_news without image_url must fail: %s", out)
 	}
 	if ov.postCount() != 0 || len(ov.communities) != 0 || len(news.created) != 0 {
 		t.Fatal("a model tool published")

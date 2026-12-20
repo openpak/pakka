@@ -63,9 +63,31 @@ func channelsFor(a Action, chans []NewsChannel) ([]string, error) {
 // oneParagraph squeezes text into the single paragraph News bodies allow.
 func oneParagraph(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+// fallbackMotif picks a channel-appropriate fallback motif; Switch News
+// articles require an uploaded cover image (image_url) so this is never the
+// primary cover, only metadata required by newsadmin.
+func fallbackMotif(topics []string) string {
+	for _, t := range topics {
+		switch t {
+		case "openpak_games":
+			return "pad"
+		case "openpak_help":
+			return "question"
+		case "openpak_workshop":
+			return "gear"
+		case "openpak_news":
+			return "mark"
+		}
+	}
+	return "burst"
+}
+
 func (s *Service) execNews(ctx context.Context, a Action) (Result, error) {
 	if s.news == nil {
 		return Result{}, ErrNotConfigured
+	}
+	if strings.TrimSpace(a.ImageURL) == "" {
+		return Result{}, fmt.Errorf("%w: a Switch News article needs an image_url (game screenshot or custom cover image)", ErrBadAction)
 	}
 	key := "news:" + a.EventID
 	if r, ok := s.done.get(key); ok {
@@ -90,7 +112,7 @@ func (s *Service) execNews(ctx context.Context, a Action) (Result, error) {
 		SupportedLanguages: []string{"en-GB", "en-US"},
 		LifetimeDays:       14,
 		Priority:           100,
-		Art:                map[string]any{"motif": "globe"},
+		Art:                map[string]any{"motif": fallbackMotif(topics)},
 	}
 	var apps []string
 	for _, t := range a.TitleIDs {
@@ -101,20 +123,18 @@ func (s *Service) execNews(ctx context.Context, a Action) (Result, error) {
 	if len(apps) > 0 {
 		art.More = map[string]any{"type": "game", "application_ids": apps}
 	}
-	var banner []byte
-	if a.ImageURL != "" {
-		b64, err := s.FetchImage(ctx, a.ImageURL)
-		if err != nil {
-			return Result{}, err
-		}
-		if banner, err = base64.StdEncoding.DecodeString(b64); err != nil {
-			return Result{}, fmt.Errorf("%w: image: %v", ErrBadAction, err)
-		}
+	b64, err := s.FetchImage(ctx, a.ImageURL)
+	if err != nil {
+		return Result{}, err
+	}
+	banner, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		return Result{}, fmt.Errorf("%w: image: %v", ErrBadAction, err)
 	}
 	var ids []string
 	for _, t := range topics {
 		id, err := s.news.PostArticle(ctx, t, art)
-		if err == nil && banner != nil {
+		if err == nil {
 			err = s.news.PutArticleImage(ctx, t, id, banner)
 		}
 		if err != nil {

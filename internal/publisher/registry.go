@@ -23,7 +23,7 @@ func Registry() []ToolSpec {
 		{ToolChat, ScopeChatPublish, "Publish a reviewed Pakka update to native Community.", "approval"},
 		{ToolPost, ScopeOpenVersePost, "Post as the official Pakka account in an OpenVerse community or announcement, optionally with an image from our own assets and a Discuss link; may also go out as News.", "auto for templated news_mirror/splatfest/live_event/tournament/course; approval for free text"},
 		{ToolCommunity, ScopeOpenVerseCommunity, "Create an OpenVerse community.", "approval"},
-		{ToolNews, ScopeNewsPublish, "Publish a News article to the Switch News channels that fit.", "approval"},
+		{ToolNews, ScopeNewsPublish, "Publish a News article with a unique cover image (image_url) to the Switch News channels that fit.", "approval"},
 		{ToolBoss, ScopeBossQueue, "Queue a Wii U/3DS BOSS notification (blocked until BOSS keys are provisioned).", "approval"},
 		{ToolSplatfest, ScopeSplatfestPublish, "Publish a scheduled Splatfest to the game's backend (Splatoon 1 BOSS, Splatoon 2 BCAT, or Splatoon 3 NPLN).", "approval"},
 		{ToolSplatfestReward, ScopeRewardsGrant, "Grant an OpenPak Rewards event or supporter item to verified Splatfest participants.", "approval"},
@@ -53,7 +53,8 @@ func ModelTools() []agy.Tool {
 			Parameters: obj(map[string]any{
 				"community":    str("name of the OpenVerse community, e.g. Announcements"),
 				"text":         str("the post text, at most 280 characters"),
-				"send_as_news": map[string]any{"type": "boolean", "description": "also propose it as News"},
+				"send_as_news": map[string]any{"type": "boolean", "description": "also propose it as Switch News (requires image_url)"},
+				"image_url":    str("https://openpak.org/... JPEG cover image (required when send_as_news is true: game screenshot or custom banner with game name/logo, or fitting OpenPak artwork)"),
 				"category":     str("announcement or highlights"),
 			}, "community", "text"),
 		}},
@@ -64,8 +65,12 @@ func ModelTools() []agy.Tool {
 		}},
 		{Type: "function", Function: agy.FunctionDef{
 			Name:        "propose_news",
-			Description: "Draft a News article for the Switch News channels. Write in plain, friendly player language without internal protocol/service names, RPC codes, hex title IDs, internal event IDs, or retired emulator names. A staff member must approve it.",
-			Parameters:  obj(map[string]any{"title": str("title, at most 100 characters"), "text": str("one paragraph")}, "title", "text"),
+			Description: "Draft a News article for the Switch News channels with a fitting cover image (game screenshot or custom art with the game name/logo, or tailored OpenPak artwork). Write in plain, friendly player language without internal protocol/service names, RPC codes, hex title IDs, internal event IDs, or retired emulator names. A staff member must approve it.",
+			Parameters: obj(map[string]any{
+				"title":     str("title, at most 100 characters"),
+				"text":      str("one paragraph"),
+				"image_url": str("https://openpak.org/... JPEG cover image (16:9 game screenshot or custom art with game name/logo, or fitting OpenPak news art)"),
+			}, "title", "text", "image_url"),
 		}},
 		{Type: "function", Function: agy.FunctionDef{
 			Name:        "propose_splatfest",
@@ -108,14 +113,14 @@ func (s *Service) ExecModelTool(ctx context.Context, name, arguments string) str
 			cat = CatHighlights
 		}
 		send, _ := args["send_as_news"].(bool)
-		a = Action{Tool: ToolPost, Category: cat, Body: str("text"), Community: CommunityRef{Name: str("community")}, Discuss: true, SendAsNews: send}
+		a = Action{Tool: ToolPost, Category: cat, Body: str("text"), Community: CommunityRef{Name: str("community")}, Discuss: true, SendAsNews: send, ImageURL: str("image_url")}
 		if send {
 			a.Title = firstLine(a.Body)
 		}
 	case "propose_community":
 		a = Action{Tool: ToolCommunity, Category: CatCommunity, Title: str("name"), Description: str("description")}
 	case "propose_news":
-		a = Action{Tool: ToolNews, Category: CatNews, Title: str("title"), Body: str("text")}
+		a = Action{Tool: ToolNews, Category: CatNews, Title: str("title"), Body: str("text"), ImageURL: str("image_url")}
 	case "propose_splatfest":
 		var plan SplatfestPlan
 		if err := json.Unmarshal([]byte(arguments), &plan); err != nil {

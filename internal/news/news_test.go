@@ -53,6 +53,9 @@ func (f *fakeAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.articles++
 		w.WriteHeader(http.StatusCreated)
 		_, _ = w.Write([]byte(`{"news_id":2609290000,"title":"x"}`))
+	case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/image"):
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"ok":true}`))
 	default:
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"error":"no such route"}`))
@@ -72,6 +75,7 @@ func testLander(srv *httptest.Server) (*Lander, *fakeAnnouncer, *fakeAnnouncer) 
 	staff, public := &fakeAnnouncer{}, &fakeAnnouncer{}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	l := NewLander(NewClient(srv.URL, "k", time.Second), staff, public, "staff1", "public1", log)
+	l.FetchImage = func(context.Context, string) ([]byte, error) { return []byte{0xFF, 0xD8, 0xFF, 0xE0}, nil }
 	return l, staff, public
 }
 
@@ -80,7 +84,10 @@ func TestLandFullFlow(t *testing.T) {
 	srv := httptest.NewServer(admin)
 	defer srv.Close()
 	l, staff, public := testLander(srv)
-	res, err := l.Land(context.Background(), Landing{Name: "Astroneer", TitleID: "0100abcdef123400", Blurb: "Build bases together."})
+	res, err := l.Land(context.Background(), Landing{
+		Name: "Astroneer", TitleID: "0100abcdef123400", Blurb: "Build bases together.",
+		ImageURL: "https://openpak.org/static/announce/astroneer.jpg",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,22 +95,27 @@ func TestLandFullFlow(t *testing.T) {
 		t.Fatalf("result = %+v", res)
 	}
 	if len(public.posts) != 1 || !strings.Contains(public.posts[0], "Astroneer") ||
-		!strings.Contains(public.posts[0], "## 🎉 Astroneer Is Now Live on OpenPak!") {
+		!strings.Contains(public.posts[0], "## 🎉 Astroneer Is Now Live on OpenPak!") ||
+		!strings.Contains(public.posts[0], "https://openpak.org/static/announce/astroneer.jpg") {
 		t.Fatalf("public posts = %v", public.posts)
 	}
 	if len(staff.posts) != 1 || !strings.Contains(staff.posts[0], "landed") {
 		t.Fatalf("staff posts = %v", staff.posts)
 	}
 	var sawCreate, sawPublish, games, news, welcome bool
+	var imagePuts int
 	for _, c := range admin.calls {
 		sawCreate = sawCreate || c == "POST /admin/v1/channels"
 		sawPublish = sawPublish || c == "POST /admin/v1/publish"
 		games = games || strings.Contains(c, gamesTopic)
 		news = news || strings.Contains(c, newsTopic)
 		welcome = welcome || strings.Contains(c, "openpak_astroneer")
+		if strings.HasPrefix(c, "PUT ") && strings.HasSuffix(c, "/image") {
+			imagePuts++
+		}
 	}
-	if !sawCreate || !sawPublish || !games || !news || !welcome {
-		t.Errorf("admin calls = %v", admin.calls)
+	if !sawCreate || !sawPublish || !games || !news || !welcome || imagePuts != 3 {
+		t.Errorf("admin calls = %v (imagePuts=%d)", admin.calls, imagePuts)
 	}
 }
 
@@ -112,7 +124,7 @@ func TestLandAlreadyLanded(t *testing.T) {
 	srv := httptest.NewServer(admin)
 	defer srv.Close()
 	l, staff, public := testLander(srv)
-	_, err := l.Land(context.Background(), Landing{Name: "Astroneer"})
+	_, err := l.Land(context.Background(), Landing{Name: "Astroneer", ImageURL: "https://openpak.org/static/announce/astroneer.jpg"})
 	var already *AlreadyError
 	if !errors.As(err, &already) {
 		t.Fatalf("err = %v, want AlreadyError", err)
@@ -128,10 +140,11 @@ func TestLandValidation(t *testing.T) {
 	defer srv.Close()
 	l, _, _ := testLander(srv)
 	for _, req := range []Landing{
-		{Name: ""},
-		{Name: "!!!"},
-		{Name: "X", TitleID: "bogus"},
-		{Name: "X", Blurb: strings.Repeat("b", 1201)},
+		{Name: "", ImageURL: "https://openpak.org/static/announce/x.jpg"},
+		{Name: "!!!", ImageURL: "https://openpak.org/static/announce/x.jpg"},
+		{Name: "X", TitleID: "bogus", ImageURL: "https://openpak.org/static/announce/x.jpg"},
+		{Name: "X", Blurb: strings.Repeat("b", 1201), ImageURL: "https://openpak.org/static/announce/x.jpg"},
+		{Name: "X"}, // missing image_url
 	} {
 		if _, err := l.Land(context.Background(), req); err == nil {
 			t.Errorf("accepted %+v", req)
@@ -147,7 +160,7 @@ func TestLandPartialFailure(t *testing.T) {
 	srv := httptest.NewServer(admin)
 	defer srv.Close()
 	l, staff, public := testLander(srv)
-	_, err := l.Land(context.Background(), Landing{Name: "Astroneer"})
+	_, err := l.Land(context.Background(), Landing{Name: "Astroneer", ImageURL: "https://openpak.org/static/announce/astroneer.jpg"})
 	var failed *LandError
 	if !errors.As(err, &failed) {
 		t.Fatalf("err = %v, want LandError", err)

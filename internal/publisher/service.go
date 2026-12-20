@@ -167,6 +167,9 @@ func (s *Service) validate(a *Action) error {
 		if a.Community == (CommunityRef{}) {
 			return fmt.Errorf("%w: a post needs a community", ErrBadAction)
 		}
+		if a.SendAsNews && strings.TrimSpace(a.ImageURL) == "" {
+			return fmt.Errorf("%w: send_as_news requires an image_url (game screenshot or custom cover image)", ErrBadAction)
+		}
 		if a.Template != "" {
 			if _, _, err := RenderTemplate(a.Category, a.Template, a.Facts); err != nil {
 				return err
@@ -179,6 +182,9 @@ func (s *Service) validate(a *Action) error {
 	case ToolNews:
 		if strings.TrimSpace(a.Title) == "" || strings.TrimSpace(a.Body) == "" {
 			return fmt.Errorf("%w: a News article needs a title and text", ErrBadAction)
+		}
+		if strings.TrimSpace(a.ImageURL) == "" {
+			return fmt.Errorf("%w: a Switch News article needs an image_url (game screenshot or custom cover image)", ErrBadAction)
 		}
 	case ToolSplatfest:
 		if a.Category != CatSplatfest {

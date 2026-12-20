@@ -188,6 +188,32 @@ func (c *Client) PostArticle(ctx context.Context, topic string, req ArticleCreat
 	return &a, nil
 }
 
+// PutArticleImage uploads a JPEG cover image for an article.
+func (c *Client) PutArticleImage(ctx context.Context, topic string, id uint32, jpeg []byte) error {
+	path := fmt.Sprintf("/admin/v1/channels/%s/articles/%d/image", topic, id)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.base+path, bytes.NewReader(jpeg))
+	if err != nil {
+		return err
+	}
+	if c.key != "" {
+		req.Header.Set("X-Internal-Key", c.key)
+	}
+	req.Header.Set("Content-Type", "image/jpeg")
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode/100 != 2 {
+		return &Error{Status: resp.StatusCode, Message: strings.TrimSpace(string(raw))}
+	}
+	return nil
+}
+
 // PublishResult is a successful publish-to-consoles.
 type PublishResult struct {
 	Build         int      `json:"build"`

@@ -149,16 +149,24 @@ func TestLandConflict(t *testing.T) {
 	defer admin.Close()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ann := &stubAnnouncer{}
+	lander := news.NewLander(news.NewClient(admin.URL, "k", time.Second), ann, ann, "staff1", "public1", log)
+	lander.FetchImage = func(context.Context, string) ([]byte, error) { return []byte{0xFF, 0xD8, 0xFF, 0xE0}, nil }
 	srv := New(Options{
-		Lander:  news.NewLander(news.NewClient(admin.URL, "k", time.Second), ann, ann, "staff1", "public1", log),
+		Lander:  lander,
 		MaxRuns: 4,
 		Log:     log,
 	})
 	res := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/v1/land", strings.NewReader(`{"name":"X"}`))
+	req := httptest.NewRequest(http.MethodPost, "/v1/land", strings.NewReader(`{"name":"X","image_url":"https://openpak.org/static/announce/x.jpg"}`))
 	srv.Handler().ServeHTTP(res, req)
 	if res.Code != http.StatusConflict {
 		t.Fatalf("code = %d, body = %s", res.Code, res.Body.String())
+	}
+	res = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/v1/land", strings.NewReader(`{"name":"X"}`))
+	srv.Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("missing image_url code = %d, want 400", res.Code)
 	}
 	res = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/v1/land", strings.NewReader(`oops`))

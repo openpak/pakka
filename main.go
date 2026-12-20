@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -692,10 +693,22 @@ func startLanding(cfg config.Config, b *discord.Bot, log *slog.Logger) *news.Lan
 	}
 	client := news.NewClient(cfg.NewsAdminBase, cfg.NewsAdminKey, 0)
 	log.Info("game landing enabled")
-	return news.NewLander(client,
+	lander := news.NewLander(client,
 		discord.SenderAnnouncer{Sender: b.RedactingSender()},
 		discord.SenderAnnouncer{Sender: b.NewsRedactingSender(cfg.EshopAnnounceChannel)},
 		cfg.AlertsChannel, cfg.EshopAnnounceChannel, log)
+	allowedHosts := publisher.LoadConfig(os.Getenv).ImageHosts
+	if len(allowedHosts) == 0 {
+		allowedHosts = []string{"openpak.org"}
+	}
+	lander.FetchImage = func(ctx context.Context, rawURL string) ([]byte, error) {
+		b64, err := publisher.FetchImage(ctx, rawURL, allowedHosts)
+		if err != nil {
+			return nil, err
+		}
+		return base64.StdEncoding.DecodeString(b64)
+	}
+	return lander
 }
 
 // startReleases launches the stale-release nudge when watched repos are

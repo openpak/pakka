@@ -10,11 +10,13 @@ import (
 )
 
 // landRequest is one game landing: display name, optional 16-hex title id
-// (auto-subscribe + game link), optional one-paragraph blurb.
+// (auto-subscribe + game link), optional one-paragraph blurb, and required
+// cover image_url (JPEG on our own asset hosts).
 type landRequest struct {
-	Name    string `json:"name"`
-	TitleID string `json:"title_id"`
-	Blurb   string `json:"blurb"`
+	Name     string `json:"name"`
+	TitleID  string `json:"title_id"`
+	Blurb    string `json:"blurb"`
+	ImageURL string `json:"image_url"`
 }
 
 // createLanding runs the game-landing flow: news channel + articles,
@@ -30,7 +32,7 @@ func (s *Server) createLanding(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("bad request: %s", err))
 		return
 	}
-	res, err := s.lander.Land(r.Context(), news.Landing{Name: req.Name, TitleID: req.TitleID, Blurb: req.Blurb})
+	res, err := s.lander.Land(r.Context(), news.Landing{Name: req.Name, TitleID: req.TitleID, Blurb: req.Blurb, ImageURL: req.ImageURL})
 	if err != nil {
 		var already *news.AlreadyError
 		if errors.As(err, &already) {

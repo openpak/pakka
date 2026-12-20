@@ -237,13 +237,14 @@ owners keep their download), `shop broken [console]` and `shop runs [console]`.
 
 Game landings: with `PAKKA_NEWS_ADMIN_BASE` (default
 `http://openpak-news-experiment:20043`), `PAKKA_NEWS_ADMIN_KEY` and both
-announce channels set, `POST /v1/land` (`name`, optional 16-hex `title_id`,
-optional one-paragraph `blurb`) lands a game end to end: a news channel for
-the game, launch articles in OpenPak Games, OpenPak News and the new
-channel, publish to consoles, a #announcements post, and a staff report.
+announce channels set, `POST /v1/land` (`name`, required `image_url`,
+optional 16-hex `title_id`, optional one-paragraph `blurb`) lands a game
+end to end: a news channel for the game, launch articles in OpenPak Games,
+OpenPak News and the new channel (all carrying the game's cover image),
+publish to consoles, a #announcements post, and a staff report.
 Re-landing an existing channel answers 409; partial failures name the step
 and what completed, and page staff. Run from the workstation with
-`clients/tools/land-game.sh "Name" [title-id] [blurb...]`.
+`clients/tools/land-game.sh "Name" "<image-url>" [title-id] [blurb...]`.
 
 Deploy confirmations: `POST /v1/announce` (`channel`, `text`) relays one
 operator post to Discord (localhost-only, redacted, 2000 chars max).
@@ -251,16 +252,22 @@ Verify `/healthz` first, then confirm from the workstation with
 `clients/tools/pakka-announce.sh <channel-id> <text...>` — e.g.
 `[Switch - nx-baas] deployed v1.2.3, healthy` to #alerts.
 
-Feature announcements: `clients/tools/announce-feature.sh "<title>" "<text>" [image-url]`
+Feature announcements: `clients/tools/announce-feature.sh "<title>" "<text>" "<image-url>"`
 posts one feature everywhere in one command: Discord #announcements (the
 `/v1/announce` relay; the image URL goes on its own line so Discord embeds
 it), an OpenVerse Announcements post and an OpenPak News article (both queued
 as publisher drafts and approved as the operator, so the audit log records
 them; News gets the image as its banner via `news.publish` `image_url`).
 The script appends the alpha notice ("OpenPak is in alpha: everything here is
-experimental and may change or break.") to every post automatically. The
-image must be a JPEG on our own host, e.g. a file under the website's
-`web/static/announce/` (served at `https://openpak.org/static/announce/`).
+experimental and may change or break.") to every post automatically.
+**A cover `image_url` is required for every Switch News article** (`news.publish`,
+`send_as_news`, and `POST /v1/land` reject requests without one): use a 16:9
+game screenshot or custom artwork featuring the game logo/name for game posts,
+or fitting topic-specific artwork for OpenPak news (never reuse the same
+generic fallback imagery). Keep key text/logos inside the middle 65%
+vertically so both the 358×201 Switch News card and the 800×364 hero crop
+cleanly. The image must be a JPEG on our own host, e.g. a file under
+`https://openpak.org/static/announce/`.
 The OpenVerse Announcements community takes no images, so that post is text
 only. Text must fit Discord's 2000 characters and News's 1200 bytes, in
 points wording, with no claim that has not been tested. `ANNOUNCE_DRY_RUN=1`
