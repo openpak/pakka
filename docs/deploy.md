@@ -58,10 +58,12 @@ guild owner can use staff tools. Check access to each staff channel in Discord.
 
 ### Session storage and startup
 
-Each CLI call gets a private home under `TMPDIR` and removes it on return,
-including CLI errors and timeouts. For containers, mount a private tmpfs at
-`/app/agy-sessions` so abrupt container termination also clears temporary
-data. Size it for peak concurrent requests. Example Quadlet setting:
+Each CLI call gets a private home under `TMPDIR` (plus a separate read-only
+temporary directory when staging up to 4 downloaded user images, capped at
+20 MiB per call) and removes them on return, including CLI errors and timeouts.
+For containers, mount a private tmpfs at `/app/agy-sessions` so abrupt
+container termination also clears temporary data. Size it for peak concurrent
+requests. Example Quadlet setting:
 
 ```ini
 [Container]

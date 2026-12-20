@@ -14,7 +14,7 @@ For maintainers, Pakka will combine network health signals, player feedback and 
 
 ## Current service
 
-Pakka runs as a Go agent harness deployed on an OpenPak server. It connects multi-tier Antigravity CLI (`agy`) model reasoning (a lightweight monitor model for screening/routing and a stronger decision model for investigations, agent replies, and moderation confirmation) to a registered tool set for OpenPak services, with Discord role checks and website-authenticated player chat. Each invocation requests strict CLI permissions and denies built-in command, file, URL and MCP tools. Model credentials stay on the server.
+Pakka runs as a Go agent harness deployed on an OpenPak server. It connects multi-tier Antigravity CLI (`agy`) model reasoning (a lightweight monitor model for screening/routing and a stronger decision model for investigations, agent replies, and moderation confirmation) to a registered tool set for OpenPak services, with Discord role checks and website-authenticated player chat. Text-only invocations request strict CLI permissions and deny all built-in command, file, URL and MCP tools; invocations carrying downloaded user image attachments stage validated images read-only in a dedicated per-call temporary directory (`allowNonWorkspaceAccess: false`, `agentMode: ""`, explicit `read_file` allow for the staged image directory only, explicit deny on session credentials and all command/write/URL/MCP tools) and delete the directory immediately on exit. Model credentials stay on the server.
 
 See [player chat](docs/chat.md) for access and retention settings and [data use](docs/data-use.md) for filtering, moderation and deletion. Console clients and personal-agent collaboration remain planned.
 
@@ -93,14 +93,21 @@ Commands (prefix `!pakka`, configurable via `PAKKA_DISCORD_PREFIX`):
 - `!pakka events [status] [kind]` — Live events status across Splatoon 3 (Big Run, Eggstra Work, Challenges), Mario Kart 8 / 8 Deluxe cups, ARMS Party Crash, Pokémon SV Tera Raids, and Tetris 99 Maximus Cups (staff: `dry-run`, `propose`, `reward`, `approve`, `reject`, `poll`, `cancel <kind> <id>`)
 - `!pakka mod list|show|warn|reverse|dismiss|silence|kick|ban` — review and act on flagged chat moderation cases (staff only)
 
-In configured help channels, players can mention Pakka for support. The
+In configured help channels, players can mention Pakka for support and attach
+screenshots or photos (PNG, JPEG, WebP, GIF, HEIC/HEIF). On channels where
+Pakka replies (`#help`, localized help channels, `#bug-reports`, `#tickets`
+triage and suggested replies, and `@pakka` mentions), Pakka downloads up to 4
+validated image attachments (10 MiB each, 20 MiB total; strict Discord CDN
+HTTPS allowlist with magic-byte validation and GIF-to-PNG normalization),
+including images on a replied-to message or an immediate preceding message from
+the same author, and inspects them visually before answering. The
 privileged agent, moderation and publishing controls, and alert acknowledgements
 require a configured moderator role or the current guild owner. Leaving
 `PAKKA_DISCORD_MOD_ROLES` empty restricts them to the owner. Set
 `PAKKA_MOD_GUILD` to restrict staff tools to one guild. The agent can post
 only to configured staff destinations outside the public status channel.
 Pakka uses speaker labels in support prompts and filters common identifiers
-and secrets. Keep sensitive information out of messages.
+and secrets. Keep sensitive information out of messages and screenshots.
 
 Set `PAKKA_DISCORD_GUILDS` to a comma-separated guild allowlist to restrict
 where the bot answers (empty = everywhere it can read). Live investigations

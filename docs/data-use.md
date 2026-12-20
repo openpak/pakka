@@ -2,9 +2,15 @@
 
 ## Model backend
 
-Pakka invokes `agy` in headless `stream-json` mode with all built-in CLI tools
-(shell commands, file reads/writes, web browsing, MCP, slash commands) denied
-via `--settings` and `--disable-slash-commands`.
+Pakka invokes `agy` in headless `stream-json` mode. For text-only calls, all
+built-in CLI tools (shell commands, file reads/writes, web browsing, MCP, slash
+commands) are denied via `--settings` and `--disable-slash-commands`. When a
+support reply, ticket triage/draft, or `@pakka` mention includes validated user
+image attachments, Pakka stages them read-only in a dedicated per-invocation
+temporary directory separate from the CLI home and permits `read_file` solely
+on that image directory while keeping `agentMode` pinned to default (`""`),
+`allowNonWorkspaceAccess: false`, session credentials explicitly denied, and
+all command, write, URL, and MCP tools denied.
 
 Multi-model tiers are supported through configuration:
 
@@ -41,8 +47,16 @@ Multi-model tiers are supported through configuration:
 
 - Replies use a system prompt, up to 20 recent messages and filtered tool
   summaries such as console names, friend counts and service status.
+- On Discord channels where Pakka replies (`#help`, localized help channels,
+  `#bug-reports`, `#tickets` triage/suggested replies, and `@pakka` mentions),
+  Pakka downloads up to 4 player-sent image attachments (PNG, JPEG, WebP, GIF,
+  HEIC/HEIF; max 10 MiB each, 20 MiB total, fetched only from Discord CDN or
+  player-visible ticket attachments — never internal staff notes) and sends
+  them to Google Antigravity for visual inspection (e.g. reading error codes or
+  console screens). Keep passwords, login codes, tokens, and personal details
+  out of screenshots.
 - When moderation is enabled, screening and optional confirmation use filtered
-  message text, attachment filenames, and temporary speaker labels across any
+  message text, attachment filenames (not image contents), and temporary speaker labels across any
   language. For flagged Discord messages, second-pass confirmation may also
   fetch surrounding messages in that channel (before, replied-to, and after the
   flagged message), all filtered and speaker-anonymized before reaching the
@@ -63,8 +77,10 @@ the saved conversation. If a storage error occurs, retry the request. An
 account erasure can complete in stages and is safe to repeat.
 
 For each model call, Pakka creates a temporary CLI home for local history,
-summaries, logs and caches. It removes that directory when the call finishes
-or times out. Operators should use [memory-backed storage](deploy.md#session-storage-and-startup)
+summaries, logs and caches — and, when user image attachments are inspected, a
+separate read-only temporary directory holding the staged image bytes. It
+removes both directories when the call finishes or times out. Operators should
+use [memory-backed storage](deploy.md#session-storage-and-startup)
 to clear leftover files on container shutdown. Saved chat history and OAuth
 credentials have separate lifetimes.
 

@@ -15,6 +15,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
+	"pakka/internal/agy"
 	"pakka/internal/tickets"
 )
 
@@ -656,6 +657,43 @@ func (tb *TicketBridge) syncForumState(t tickets.Ticket, source string) {
 	}
 }
 
+func (tb *TicketBridge) collectTicketPublicImages(ctx context.Context, ticketID int64, msgs []*tickets.Message) []agy.Image {
+	if tb == nil || tb.store == nil || len(msgs) == 0 {
+		return nil
+	}
+	var out []agy.Image
+	total := 0
+	for _, m := range msgs {
+		if len(out) >= agy.MaxImagesPerCall {
+			break
+		}
+		if m == nil || m.Internal || m.AttachmentName == "" {
+			continue
+		}
+		if !isViewableImageAttachment(m.AttachmentName, m.AttachmentType) {
+			continue
+		}
+		if m.AttachmentSize > agy.MaxImageBytes {
+			continue
+		}
+		up, err := tb.store.FetchAttachment(ctx, ticketID, m.ID)
+		if err != nil {
+			continue
+		}
+		ct := up.ContentType
+		if ct == "" {
+			ct = m.AttachmentType
+		}
+		img, err := agy.PrepareImage(m.AttachmentName, ct, up.Data)
+		if err != nil || total+len(img.Data) > agy.MaxTotalImageBytes {
+			continue
+		}
+		total += len(img.Data)
+		out = append(out, img)
+	}
+	return out
+}
+
 func (tb *TicketBridge) fetchAttachmentForDiscord(ctx context.Context, ticketID int64, msg *tickets.Message) (*tickets.Upload, string) {
 	if msg == nil || msg.AttachmentName == "" || tb.store == nil {
 		return nil, ""
@@ -699,7 +737,7 @@ func (tb *TicketBridge) HandleWebsiteEvent(ctx context.Context, ev tickets.Event
 			if _, err := tb.discord.SendMessage(t.DiscordThreadID, body, nil, up); err != nil {
 				return t.DiscordThreadID, err
 			}
-			tb.submitTicketTriage(t, ev.Source, ev.Message.Body, ev.Message.AttachmentName)
+			tb.submitTicketTriage(t, ev.Source, ev.Message.Body, ev.Message.AttachmentName, up)
 		}
 	case "player_reply":
 		if !created {
@@ -808,11 +846,11 @@ func (tb *TicketBridge) openFromDiscord(ctx context.Context, userID, username, s
 	if up != nil {
 		attName = up.Name
 	}
-	tb.submitTicketTriage(t, "discord", message, attName)
+	tb.submitTicketTriage(t, "discord", message, attName, up)
 	return res, nil
 }
 
-func (tb *TicketBridge) submitTicketTriage(t tickets.Ticket, source, body, attName string) {
+func (tb *TicketBridge) submitTicketTriage(t tickets.Ticket, source, body, attName string, up *tickets.Upload) {
 	if tb == nil || tb.triage == nil || t.DiscordThreadID == "" {
 		return
 	}
@@ -824,6 +862,12 @@ func (tb *TicketBridge) submitTicketTriage(t tickets.Ticket, source, body, attNa
 	if authorName == "" {
 		authorName = authorID
 	}
+	var images []agy.Image
+	if up != nil && len(up.Data) > 0 && isViewableImageAttachment(up.Name, up.ContentType) {
+		if img, err := agy.PrepareImage(up.Name, up.ContentType, up.Data); err == nil {
+			images = append(images, img)
+		}
+	}
 	tb.triage.SubmitTicket(TicketTriageInput{
 		TicketID:       t.ID,
 		Subject:        t.Subject,
@@ -833,6 +877,7 @@ func (tb *TicketBridge) submitTicketTriage(t tickets.Ticket, source, body, attNa
 		AuthorName:     authorName,
 		Body:           body,
 		AttachmentName: attName,
+		Images:         images,
 		ThreadID:       t.DiscordThreadID,
 		AdminURL:       fmt.Sprintf("%s/admin/tickets/%d", tb.publicURL, t.ID),
 	})
@@ -1603,7 +1648,9 @@ func (tb *TicketBridge) AssistTicketDetail(ctx context.Context, id int64, actor,
 	}
 	switch action {
 	case "draft":
-		out, err := tb.triage.evaluateTicket(ctx, in)
+		in.Images = tb.collectTicketPublicImages(ctx, id, res.Messages)
+		images := tb.triage.collectTicketImages(ctx, in)
+		out, err := tb.triage.evaluateTicket(ctx, in, images)
 		if err == nil && strings.TrimSpace(out.SuggestedReply) != "" {
 			return TicketAssistResult{Result: strings.TrimSpace(out.SuggestedReply)}, true
 		}

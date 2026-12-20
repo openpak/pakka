@@ -88,6 +88,8 @@ type Bot struct {
 	redactExtra      []string // internal endpoints/hostnames, never posted to chat
 	log              *slog.Logger
 	gate             func(userID string) (string, bool) // nil = no account gate
+	imageFetcher     ImageFetcher
+	msgAttFetcher    func(channelID, messageID string) ([]AttachmentInfo, error)
 }
 
 // New builds the bot (no network yet). routerClient (typically the fast
@@ -137,6 +139,17 @@ func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investi
 			return nil, err
 		}
 		return m.Roles, nil
+	}
+	b.imageFetcher = NewDiscordImageFetcher(log)
+	b.msgAttFetcher = func(channelID, messageID string) ([]AttachmentInfo, error) {
+		if s == nil || channelID == "" || messageID == "" {
+			return nil, nil
+		}
+		msg, err := s.ChannelMessage(channelID, messageID)
+		if err != nil {
+			return nil, err
+		}
+		return discordAttachments(msg.Attachments), nil
 	}
 	s.AddHandler(b.onMessage)
 	s.AddHandler(b.onMessageUpdate)
@@ -235,9 +248,13 @@ func discordAttachments(atts []*discordgo.MessageAttachment) []AttachmentInfo {
 		if a == nil {
 			continue
 		}
+		rawURL := strings.TrimSpace(a.URL)
+		if rawURL == "" {
+			rawURL = strings.TrimSpace(a.ProxyURL)
+		}
 		out = append(out, AttachmentInfo{
 			Filename:    a.Filename,
-			URL:         a.URL,
+			URL:         rawURL,
 			ContentType: a.ContentType,
 			Size:        a.Size,
 		})
@@ -515,11 +532,11 @@ func (b *Bot) handleMention(ctx context.Context, sender Sender, in Incoming, res
 		return
 	}
 	args := strings.Fields(rest)
-	if len(args) == 0 {
+	if len(args) == 0 && !hasImageAttachment(in.Attachments) && in.ReplyToMessageID == "" {
 		b.reply(sender, in.ChannelID, usage(b.prefix))
 		return
 	}
-	if isCommand(args[0]) {
+	if len(args) > 0 && isCommand(args[0]) {
 		b.runCommand(ctx, sender, in, args)
 		return
 	}
@@ -572,11 +589,37 @@ func (b *Bot) runAgent(ctx context.Context, sender Sender, in Incoming, question
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
-	answer, err := ag.Run(ctx, question)
+	images := b.downloadMentionImages(ctx, in)
+	question = strings.TrimSpace(question)
+	if question == "" {
+		if len(images) == 0 {
+			b.reply(sender, in.ChannelID, usage(b.prefix))
+			return
+		}
+		question = "Please examine the attached image(s) and help with what is shown."
+	}
+	answer, err := ag.RunWithImages(ctx, question, images)
 	if err != nil {
 		answer = "I couldn’t complete that request. Please try again later."
 	}
 	b.reply(sender, in.ChannelID, answer)
+}
+
+func (b *Bot) downloadMentionImages(ctx context.Context, in Incoming) []agy.Image {
+	fetcher := b.imageFetcher
+	if fetcher == nil {
+		fetcher = NewDiscordImageFetcher(b.log)
+	}
+	candidates := filterViewableImageAttachments(in.Attachments)
+	if in.ReplyToMessageID != "" && in.ReplyToAuthorID != b.ownID && len(candidates) < agy.MaxImagesPerCall && b.msgAttFetcher != nil {
+		if atts, err := b.msgAttFetcher(in.ChannelID, in.ReplyToMessageID); err == nil {
+			candidates = append(candidates, filterViewableImageAttachments(atts)...)
+		}
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	return fetcher.DownloadImages(ctx, candidates)
 }
 
 // runCommand dispatches one parsed command and replies.

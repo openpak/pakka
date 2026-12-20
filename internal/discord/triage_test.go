@@ -1062,11 +1062,11 @@ func TestPromptOmitsRequesterIdentity(t *testing.T) {
 	m := &TriageMonitor{}
 	in := Incoming{AuthorName: "PrivateName", AuthorID: "user-secret", Content: "help person@example.org"}
 	recent := []triageHistoryItem{{msg: in, at: time.Now()}}
-	chat := m.formatPrompt(in, recent, time.Now())
+	chat := m.formatPrompt(in, recent, nil, time.Now())
 	if strings.Count(chat, "speaker-1") != 2 {
 		t.Fatal("speaker continuity lost")
 	}
-	ticket := formatTicketPrompt(TicketTriageInput{AuthorName: in.AuthorName, AuthorID: in.AuthorID, Subject: in.Content, Body: in.Content})
+	ticket := formatTicketPrompt(TicketTriageInput{AuthorName: in.AuthorName, AuthorID: in.AuthorID, Subject: in.Content, Body: in.Content}, nil)
 	for _, secret := range []string{in.AuthorName, in.AuthorID, "person@example.org"} {
 		if strings.Contains(chat+ticket, secret) {
 			t.Error("identity in model input")
