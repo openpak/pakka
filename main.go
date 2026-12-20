@@ -27,6 +27,7 @@ import (
 	"pakka/internal/discordgate"
 	"pakka/internal/eshop"
 	"pakka/internal/fairplay"
+	"pakka/internal/helpforum"
 	"pakka/internal/investigate"
 	"pakka/internal/liveevents"
 	"pakka/internal/moderation"
@@ -148,7 +149,8 @@ func run() error {
 	chatSvc := startChat(ctx, cfg, health, investigator, decisionClient, model, st, log)
 	modSvc := startModeration(ctx, cfg, bot, chatSvc, monitorClient, decisionClient, st, log)
 	ticketBridge := startTickets(cfg, bot, log)
-	triageDone := startTriage(ctx, cfg, bot, ticketBridge, runner, decisionClient, st, log)
+	helpForumSvc := startHelpForum(ctx, cfg, bot, log)
+	triageDone := startTriage(ctx, cfg, bot, ticketBridge, helpForumSvc, runner, monitorClient, decisionClient, st, log)
 	var fluxTrigger discord.T3Trigger
 	if cfg.T3WebhookSecret != "" && cfg.T3WebhookURL != "" {
 		fluxTrigger = discord.NewWebhookT3Trigger(cfg.T3WebhookURL, cfg.T3WebhookSecret)
@@ -619,10 +621,50 @@ func startTickets(cfg config.Config, b *discord.Bot, log *slog.Logger) *discord.
 	return tb
 }
 
+// startHelpForum builds the Community Help forum manager & Video Guides catalog.
+// Even when PAKKA_COMMUNITY_URL is unset, the embedded 11-language catalog still
+// powers zero-token Discord redirects to Video Guides and Help forum channels.
+// When PAKKA_COMMUNITY_URL and PAKKA_COMMUNITY_PUBLISH_KEY are configured (and
+// PAKKA_HELP_FORUM_SYNC is true), Pakka also idempotently syncs all catalog
+// entries into openpak-chat across every active Help forum language channel and
+// publishes newly reported problems.
+func startHelpForum(ctx context.Context, cfg config.Config, b *discord.Bot, log *slog.Logger) *helpforum.Service {
+	var backend helpforum.Backend
+	if cfg.HelpForumSyncEnabled && cfg.CommunityURL != "" && cfg.CommunityPublishKey != "" {
+		backend = helpforum.NewHTTPClient(cfg.CommunityURL, cfg.CommunityPublishKey)
+	}
+	redactExtras := discord.RedactExtras(cfg)
+	svc, err := helpforum.New(helpforum.Options{
+		Backend:      backend,
+		MediaBaseURL: cfg.GuidesMediaBaseURL,
+		AutoAdd:      cfg.HelpForumAutoAdd,
+		Redactor:     func(s string) string { return discord.RedactWith(s, redactExtras) },
+		Log:          log,
+	})
+	if err != nil {
+		log.Error("help forum manager failed to initialize", "err", err)
+		return nil
+	}
+	if b != nil {
+		b.SetHelpForum(svc)
+	}
+	if backend != nil {
+		go svc.Run(ctx, cfg.HelpForumSyncInterval)
+		log.Info("community help forum sync started",
+			"catalog_entries", len(svc.Catalog()),
+			"auto_add", cfg.HelpForumAutoAdd,
+			"interval", cfg.HelpForumSyncInterval.String())
+	} else {
+		log.Info("community help forum running in catalog-only mode (set PAKKA_COMMUNITY_URL and PAKKA_COMMUNITY_PUBLISH_KEY to sync posts)",
+			"catalog_entries", len(svc.Catalog()))
+	}
+	return svc
+}
+
 // startTriage monitors #help, #bug-reports, and newly opened support tickets
 // using the Neon decision/triage model, validating each post against docs and
 // live service status and offering one-click T3 Code threads for verified bugs.
-func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, tb *discord.TicketBridge, runner *diagnostics.Runner, decisionClient *agy.Client, st *store.Store, log *slog.Logger) <-chan struct{} {
+func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, tb *discord.TicketBridge, hf *helpforum.Service, runner *diagnostics.Runner, monitorClient, decisionClient *agy.Client, st *store.Store, log *slog.Logger) <-chan struct{} {
 	if b == nil || !cfg.DiscordGateway || !cfg.DiscordTriageEnabled || decisionClient == nil {
 		log.Info("support triage monitor disabled: needs discord gateway, agy CLI, PAKKA_DISCORD_TRIAGE, and help/bug channels")
 		return nil
@@ -632,10 +674,15 @@ func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, tb *dis
 		return nil
 	}
 	triageClient := decisionClient.WithModel(cfg.AgyTriageModel, cfg.AgyTriageEffort)
+	var fastModel investigate.Model
+	if monitorClient != nil {
+		fastModel = investigate.ClientModel{Client: monitorClient}
+	}
 	ccfg := chat.LoadConfig("")
 	t3Trigger := discord.NewWebhookT3Trigger(cfg.T3WebhookURL, cfg.T3WebhookSecret).WithFollowupURL(cfg.T3FollowupWebhookURL)
 	tm := discord.NewTriageMonitor(discord.TriageOptions{
 		Model:          investigate.ClientModel{Client: triageClient},
+		FastModel:      fastModel,
 		ModelLabel:     triageClient.ModelName(),
 		HelpChannel:    cfg.SupportSetupChannel,
 		HelpChannels:   cfg.SupportHelpChannels,
@@ -643,6 +690,7 @@ func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, tb *dis
 		AlertsChannel:  cfg.AlertsChannel,
 		TicketsEnabled: tb != nil,
 		Docs:           chat.NewDocs(ccfg.DocsIndexURL, ccfg.DocsBaseURL),
+		HelpForum:      hf,
 		Monitor:        b.AgentMonitor(),
 		Watcher:        b.AgentWatcher(),
 		Runner:         runner,

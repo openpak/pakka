@@ -54,20 +54,20 @@ func NewFAQ(matchmakingChannel string, cooldown time.Duration, log *slog.Logger)
 			Name:    "patcher-install",
 			Phrases: []string{"patcher", "sd card", "sdcard", "install", "set up", "setup", "getting started", "first time", "cfw", "atmosphere"},
 			MinHits: 2,
-			Answer: fmt.Sprintf("grab your console's patcher from its releases page (Switch: %s · Wii U: %s · 3DS: %s) and follow the instructions there. If a step fails, paste the exact error here.",
+			Answer: fmt.Sprintf("check our short step-by-step **Video guides** (`openpak://guides`) and **Help forum** (`openpak://channel/help`) in the OpenPak Community app (https://openpak.org/downloads), or grab your console's patcher from its releases page (Switch: %s · Wii U: %s · 3DS: %s).",
 				switchPatcherURL, wiiuPatcherURL, dsPatcherURL),
 		},
 		{
 			Name:    "update-homebrew",
 			Phrases: []string{"update", "new version", "out of date", "outdated", "eshop"},
 			MinHits: 2,
-			Answer:  "homebrew updates arrive through the OpenPak eShop on your console — open the eShop and update from there, like a system update.",
+			Answer:  "homebrew updates arrive through the OpenPak eShop on your console — watch the short walkthrough in the OpenPak Community app (**Troubleshooting → Video guides**, `openpak://guides/15-updating-games-eshop`, https://openpak.org/downloads).",
 		},
 		{
 			Name:    "error-code-online",
 			Phrases: []string{"error code", "2124", "2110", "2618", "2811", "can't connect", "cant connect", "failed to connect", "connection failed"},
 			MinHits: 1,
-			Answer:  "connection error codes usually mean your console can't reach the network: check your internet connection, restart the console and router, confirm you're set up on the OpenPak network, then post the full code here if it persists.",
+			Answer:  "search your error code in the OpenPak Community app (**Troubleshooting → Video guides** `openpak://guides` or **Help forum** `openpak://channel/help`, download at https://openpak.org/downloads). If you're still stuck after checking, post the exact error code and platform here.",
 		},
 		{
 			Name:    "find-players",
@@ -79,7 +79,7 @@ func NewFAQ(matchmakingChannel string, cooldown time.Duration, log *slog.Logger)
 			Name:    "supported-consoles",
 			Phrases: []string{"ps3", "ps4", "ps5", "xbox", "wii", "3ds", "supported", "which consoles", "when"},
 			MinHits: 2,
-			Answer:  "the Switch network is fully live; other consoles vary — check the platform channels and #server-status for the current state.",
+			Answer:  "the Switch network is fully live; other consoles vary — check https://openpak.org/titles, the platform channels, and #server-status for the current state.",
 		},
 	}
 	return &FAQ{entries: entries, cooldown: cooldown, log: log, last: map[string]time.Time{}}

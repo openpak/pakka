@@ -419,6 +419,15 @@ The authenticated website bridge can request a private suggested reply, open or 
 
 PAKKA_COMMUNITY_FEED_DIR enables a read-only mirror of Pakka’s own public Discord announcements for Community. See [the publisher guide](docs/publisher.md#community-updates).
 
+### Discord Help Channels, Video Guides & Community Help Forum
+
+In Discord help channels (`PAKKA_DISCORD_SETUP_CHANNEL` and `PAKKA_DISCORD_HELP_CHANNELS`), Pakka avoids repeating long troubleshooting answers and spending LLM tokens on known problems:
+
+- **Zero-token fast path (`internal/helpforum`):** Known error codes (such as `2123-0011`, `2321-4992`, `2618-0201`, `2618-0006`, `2810-1224`, `2124-3001`, `2219-1028`), curated error phrases, and previously reported Help Forum topics match deterministically with **0 LLM calls** and reply in the channel/player's language with direct links to the OpenPak Community app **Video guides** (`openpak://guides/<slug>` and `https://openpak.org/media/guides/videos/<lang>/<slug>.mp4`), the matching **Help forum** post (`openpak://post/<channel>/<id>`), and `https://openpak.org/downloads`. Direct replies to Pakka and "already tried / still stuck" follow-ups bypass the fast path so Neon can troubleshoot them.
+- **Multi-language Community Help Forum sync:** Reusing `PAKKA_COMMUNITY_URL` and `PAKKA_COMMUNITY_PUBLISH_KEY` (`PAKKA_HELP_FORUM_SYNC`, default `true` when configured; interval `PAKKA_HELP_FORUM_SYNC_INTERVAL`, default `15m`), Pakka idempotently seeds and maintains all 19 curated problem guides (all 15 Video Guides plus core recurring troubleshooting topics) across every active public Help forum language channel on `openpak-chat` (`help`, `ayuda`, `ajuda`, `aide`, `hilfe`, `aiuto`, `ヘルプ`, `도움말`, `pomoc`, `hulp`, `помощь`).
+- **Auto-publishing newly reported problems (`PAKKA_HELP_FORUM_AUTO_ADD`, default `true` when sync is enabled):** When Neon triages a newly reported reusable problem (`valid_help` or `valid_bug`) not yet covered by existing guides or forum entries, it returns a plain-language `forum_entry` which Pakka sanitizes, redacts, translates in a single batched call across all active Help forum languages, publishes via `POST /internal/community/help-entries`, links in the Discord reply, and indexes immediately for future zero-token redirects.
+- **Staff commands:** `!pakka help-forum status`, `!pakka help-forum sync`, and `!pakka help-forum add <tag> <slug> | <title> | <body>`.
+
 The optional [native Fluxer Updates mirror](docs/publisher.md#fluxer-updates)
 sends new public Pakka announcements with an optional image to a read-only
 channel. The bot applies corrections to recent posts. It starts with a silent baseline and is disabled by default.

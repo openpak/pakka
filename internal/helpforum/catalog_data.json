@@ -1,0 +1,2889 @@
+[
+  {
+    "key": "guide-01-install-switch-patcher",
+    "guide_slug": "01-install-switch-patcher",
+    "tag": "Setup",
+    "error_codes": [],
+    "exact_phrases": [
+      "install switch patcher",
+      "instalar switch patcher",
+      "instalar o openpak switch patcher",
+      "how to install openpak",
+      "como instalar openpak",
+      "first-time setup",
+      "first time setup"
+    ],
+    "keyword_groups": [
+      [
+        "install",
+        "switch patcher"
+      ],
+      [
+        "instalar",
+        "switch patcher"
+      ],
+      [
+        "install",
+        "patcher",
+        "switch"
+      ],
+      [
+        "instalar",
+        "patcher",
+        "switch"
+      ],
+      [
+        "setup",
+        "switch patcher"
+      ],
+      [
+        "boot",
+        "zip",
+        "nsp"
+      ],
+      [
+        "more configs",
+        "hekate"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Install OpenPak Switch Patcher (First-Time Setup)",
+        "steps": [
+          "Install OpenPak Switch Patcher on a modded Switch running official Atmosphère and hekate.",
+          "Step 1: Download both the Boot ZIP and the NSP, then extract the Boot ZIP to your SD card root.",
+          "Step 2: In hekate, open More configs and launch OpenPak (emuMMC) for this first setup.",
+          "Step 3: Install the NSP with DBI, Goldleaf, or Tinfoil, then launch it from the HOME menu.",
+          "Step 4: Select OpenPak and accept the reboot. Your regular hekate entry now boots OpenPak.",
+          "After reboot: eShop opens OpenPak’s store, and hold R on Album for the Homebrew Menu.",
+          "Full guide and latest supported firmware at docs.openpak.org."
+        ]
+      },
+      "es": {
+        "title": "Instalar OpenPak Switch Patcher (Primera vez)",
+        "steps": [
+          "Instala OpenPak Switch Patcher en tu Switch con Atmosphère oficial y hekate.",
+          "Paso 1: Descarga el Boot ZIP y el NSP, y extrae el Boot ZIP en la raíz de la microSD.",
+          "Paso 2: En hekate, abre More configs e inicia OpenPak (emuMMC) solo para esta primera vez.",
+          "Paso 3: Instala el NSP con DBI, Goldleaf o Tinfoil y ábrelo desde el menú HOME.",
+          "Paso 4: Elige OpenPak y acepta reiniciar. Tu entrada normal de hekate ya arrancará OpenPak.",
+          "Al reiniciar: eShop abre la tienda de OpenPak, y mantén R en Álbum para Homebrew Menu.",
+          "Guía completa y firmwares compatibles en docs.openpak.org."
+        ]
+      },
+      "pt": {
+        "title": "Instalar o OpenPak Switch Patcher (Primeira vez)",
+        "steps": [
+          "Instale o OpenPak Switch Patcher em um Switch com Atmosphère oficial e hekate.",
+          "Passo 1: Baixe o Boot ZIP e o NSP, e extraia o Boot ZIP na raiz do microSD.",
+          "Passo 2: No hekate, abra More configs e inicie OpenPak (emuMMC) só nesta primeira vez.",
+          "Passo 3: Instale o NSP com DBI, Goldleaf ou Tinfoil e abra pelo menu HOME.",
+          "Passo 4: Escolha OpenPak e aceite reiniciar. Sua entrada comum do hekate já iniciará no OpenPak.",
+          "Depois de reiniciar: a eShop abre a loja do OpenPak, e segure R no Álbum para o Homebrew Menu.",
+          "Guia completo e firmwares compatíveis em docs.openpak.org."
+        ]
+      },
+      "de": {
+        "title": "OpenPak Switch Patcher installieren (Ersteinrichtung)",
+        "steps": [
+          "Installiere OpenPak Switch Patcher auf einer gemoddeten Switch mit offiziellem Atmosphère und hekate.",
+          "Schritt 1: Boot-ZIP und NSP herunterladen und die Boot-ZIP direkt auf die microSD entpacken.",
+          "Schritt 2: In hekate auf More configs tippen und OpenPak (emuMMC) für die Ersteinrichtung starten.",
+          "Schritt 3: NSP mit DBI, Goldleaf oder Tinfoil installieren und aus dem HOME-Menü starten.",
+          "Schritt 4: OpenPak wählen und neu starten. Dein normaler hekate-Eintrag startet nun OpenPak.",
+          "Nach dem Neustart: eShop öffnet den OpenPak-Store, und R auf Album öffnet das Homebrew-Menü.",
+          "Komplette Anleitung und unterstützte Firmware auf docs.openpak.org."
+        ]
+      },
+      "fr": {
+        "title": "Installer OpenPak Switch Patcher (Première fois)",
+        "steps": [
+          "Installe OpenPak Switch Patcher sur une Switch moddée avec Atmosphère officiel et hekate.",
+          "Étape 1 : Télécharge le Boot ZIP et le NSP, puis extrais le Boot ZIP à la racine de la microSD.",
+          "Étape 2 : Dans hekate, ouvre More configs et lance OpenPak (emuMMC) pour cette première fois.",
+          "Étape 3 : Installe le NSP avec DBI, Goldleaf ou Tinfoil, puis lance-le depuis le menu HOME.",
+          "Étape 4 : Choisis OpenPak et accepte le redémarrage. Ton entrée hekate normale lancera OpenPak.",
+          "Après redémarrage : l’eShop ouvre la boutique OpenPak, et maintiens R sur Album pour Homebrew Menu.",
+          "Guide complet et firmwares compatibles sur docs.openpak.org."
+        ]
+      },
+      "it": {
+        "title": "Installare OpenPak Switch Patcher (Prima volta)",
+        "steps": [
+          "Installa OpenPak Switch Patcher su una Switch modificata con Atmosphère ufficiale e hekate.",
+          "Passo 1: Scarica Boot ZIP e NSP, poi estrai il Boot ZIP nella root della microSD.",
+          "Passo 2: In hekate apri More configs e avvia OpenPak (emuMMC) solo per questa prima volta.",
+          "Passo 3: Installa l’NSP con DBI, Goldleaf o Tinfoil, poi avvialo dal menu HOME.",
+          "Passo 4: Scegli OpenPak e accetta il riavvio. La tua voce hekate normale avvierà OpenPak.",
+          "Al riavvio: eShop apre lo store OpenPak, e tieni R su Album per l’Homebrew Menu.",
+          "Guida completa e firmware supportati su docs.openpak.org."
+        ]
+      },
+      "ja": {
+        "title": "OpenPak Switch Patcher の導入（初回セットアップ）",
+        "steps": [
+          "公式Atmosphèreとhekate動作中のSwitchにOpenPak Switch Patcherを導入します。",
+          "手順1：Boot ZIPとNSPをダウンロードし、Boot ZIPをSDカードのルートに展開します。",
+          "手順2：hekateのMore configsからOpenPak (emuMMC)を起動します。",
+          "手順3：DBIなどでNSPをインストールし、HOMEメニューから起動します。",
+          "手順4：OpenPakを選択して再起動します。次回から通常項目でOpenPakが起動します。",
+          "再起動後：eShopでOpenPakストアが開き、R＋アルバムでHomebrew Menuが起動します。",
+          "詳細ガイドと最新対応ファームウェアは docs.openpak.org をご覧ください。"
+        ]
+      },
+      "ko": {
+        "title": "OpenPak Switch Patcher 설치 (최초 설정)",
+        "steps": [
+          "공식 Atmosphère와 hekate가 설치된 Switch에 OpenPak Switch Patcher를 설치합니다.",
+          "1단계: Boot ZIP과 NSP를 받은 뒤 Boot ZIP을 SD 카드 루트에 압축 해제하세요.",
+          "2단계: hekate의 More configs에서 OpenPak (emuMMC)로 부팅하세요.",
+          "3단계: DBI, Goldleaf 또는 Tinfoil로 NSP를 설치하고 홈 메뉴에서 실행하세요.",
+          "4단계: OpenPak을 선택하고 재부팅하세요. 이제 기본 hekate 항목으로 OpenPak이 부팅됩니다.",
+          "재부팅 후: eShop은 OpenPak 스토어를 열고, R+앨범으로 Homebrew Menu에 진입합니다.",
+          "전체 가이드와 최신 지원 펌웨어는 docs.openpak.org에서 확인하세요."
+        ]
+      },
+      "pl": {
+        "title": "Instalacja OpenPak Switch Patcher (pierwsza konfiguracja)",
+        "steps": [
+          "Zainstaluj OpenPak Switch Patcher na Switchu z oficjalnym Atmosphère i hekate.",
+          "Krok 1: Pobierz Boot ZIP i NSP, a potem rozpakuj Boot ZIP do katalogu głównego karty SD.",
+          "Krok 2: W hekate otwórz More configs i uruchom OpenPak (emuMMC) na pierwsze uruchomienie.",
+          "Krok 3: Zainstaluj NSP przez DBI, Goldleaf lub Tinfoil, a potem otwórz go z menu HOME.",
+          "Krok 4: Wybierz OpenPak i zaakceptuj restart. Zwykły wpis hekate uruchomi teraz OpenPak.",
+          "Po restarcie: eShop otwiera sklep OpenPak, a R + Album uruchamia Homebrew Menu.",
+          "Pełny poradnik i wspierane wersje firmware na docs.openpak.org."
+        ]
+      },
+      "nl": {
+        "title": "OpenPak Switch Patcher installeren (eerste installatie)",
+        "steps": [
+          "Installeer OpenPak Switch Patcher op een Switch met officiële Atmosphère en hekate.",
+          "Stap 1: Download de Boot ZIP en NSP, en pak de Boot ZIP uit in de hoofdmap van je SD-kaart.",
+          "Stap 2: Open in hekate More configs en start OpenPak (emuMMC) voor deze eerste keer.",
+          "Stap 3: Installeer de NSP met DBI, Goldleaf of Tinfoil en open hem vanuit het HOME-menu.",
+          "Stap 4: Kies OpenPak en herstart. Je normale hekate-optie start nu OpenPak op.",
+          "Na herstart: eShop opent OpenPak’s winkel, en houd R op Album voor het Homebrew Menu.",
+          "Volledige gids en ondersteunde firmware op docs.openpak.org."
+        ]
+      },
+      "ru": {
+        "title": "Установка OpenPak Switch Patcher (первичная настройка)",
+        "steps": [
+          "Скачайте архив Boot ZIP и файл NSP из последнего релиза OpenPak Switch Patcher на openpak.org/downloads.",
+          "Распакуйте Boot ZIP в корень microSD-карты, чтобы Switch мог запускать загрузчик OpenPak.",
+          "Загрузитесь в hekate, откройте More configs и выберите OpenPak emuMMC.",
+          "Установите файл NSP (через DBI, Goldleaf и т.п.), откройте OpenPak Switch Patcher, выберите OpenPak и перезагрузите консоль.",
+          "После установки обычно запускайте Switch через обычную запись Launch в hekate."
+        ]
+      }
+    }
+  },
+  {
+    "key": "guide-02-update-firmware-atmosphere",
+    "guide_slug": "02-update-firmware-atmosphere",
+    "tag": "Setup",
+    "error_codes": [],
+    "exact_phrases": [
+      "openpak_ksp",
+      "failed to apply 'openpak_ksp'",
+      "failed to apply openpak_ksp",
+      "update firmware",
+      "actualizar firmware",
+      "atualizar firmware"
+    ],
+    "keyword_groups": [
+      [
+        "update",
+        "firmware",
+        "atmosphere"
+      ],
+      [
+        "actualizar",
+        "firmware",
+        "atmosphere"
+      ],
+      [
+        "atualizar",
+        "firmware",
+        "atmosphere"
+      ],
+      [
+        "daybreak",
+        "openpak"
+      ],
+      [
+        "22.5.0",
+        "23."
+      ],
+      [
+        "update",
+        "atmosphere",
+        "openpak"
+      ],
+      [
+        "atualizar",
+        "atmosphere",
+        "openpak"
+      ],
+      [
+        "actualizar",
+        "atmosphere",
+        "openpak"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Safely Update Firmware & Atmosphère (22.5.0 → 23.x)",
+        "steps": [
+          "Always disable OpenPak before updating Switch firmware, hekate, or Atmosphère.",
+          "The safe order: 1) Select Nintendo, 2) Update hekate & Atmosphère, 3) Update firmware, 4) Re-enable OpenPak.",
+          "Step 1: Select Nintendo in Switch Patcher and reboot before touching your SD card or firmware.",
+          "Steps 2–3: Update hekate and official Atmosphère first, then update firmware via Daybreak.",
+          "Step 4: Select OpenPak again and reboot so package3-openpak is rebuilt for your new firmware.",
+          "Forgot Step 1? At 'Failed to apply openpak_ksp', press POWER to boot, then select Nintendo.",
+          "Always check docs.openpak.org before updating your console."
+        ]
+      },
+      "es": {
+        "title": "Actualizar firmware y Atmosphère sin errores (22.5.0 → 23.x)",
+        "steps": [
+          "Desactiva siempre OpenPak antes de actualizar el firmware, hekate o Atmosphère.",
+          "El orden seguro: 1) Elige Nintendo, 2) Actualiza hekate y Atmosphère, 3) Actualiza firmware, 4) Reactiva OpenPak.",
+          "Paso 1: Elige Nintendo en Switch Patcher y reinicia antes de tocar tu SD o firmware.",
+          "Pasos 2–3: Actualiza hekate y Atmosphère oficial primero, luego el firmware con Daybreak.",
+          "Paso 4: Selecciona OpenPak de nuevo y reinicia para reconstruir package3-openpak.",
+          "¿Olvidaste el paso 1? En 'Failed to apply openpak_ksp', pulsa POWER y elige Nintendo.",
+          "Revisa siempre docs.openpak.org antes de actualizar tu consola."
+        ]
+      },
+      "pt": {
+        "title": "Atualizar firmware e Atmosphère com segurança (22.5.0 → 23.x)",
+        "steps": [
+          "Sempre desative o OpenPak antes de atualizar firmware, hekate ou Atmosphère.",
+          "Ordem segura: 1) Escolha Nintendo, 2) Atualize hekate e Atmosphère, 3) Atualize firmware, 4) Reative OpenPak.",
+          "Passo 1: Escolha Nintendo no Switch Patcher e reinicie antes de mexer no SD ou no firmware.",
+          "Passos 2–3: Atualize hekate e Atmosphère oficial primeiro, depois o firmware pelo Daybreak.",
+          "Passo 4: Selecione OpenPak novamente e reinicie para recriar o package3-openpak.",
+          "Esqueceu o passo 1? Em 'Failed to apply openpak_ksp', aperte POWER e escolha Nintendo.",
+          "Sempre confira docs.openpak.org antes de atualizar seu console."
+        ]
+      },
+      "de": {
+        "title": "Firmware & Atmosphère sicher updaten (22.5.0 → 23.x)",
+        "steps": [
+          "Deaktiviere OpenPak immer, bevor du Switch-Firmware, hekate oder Atmosphère updatest.",
+          "Sichere Reihenfolge: 1) Nintendo wählen, 2) hekate & Atmosphère updaten, 3) Firmware, 4) OpenPak aktivieren.",
+          "Schritt 1: Wähle Nintendo im Switch Patcher und starte neu, bevor du SD oder Firmware änderst.",
+          "Schritte 2–3: Erst hekate und offizielles Atmosphère updaten, dann Firmware über Daybreak.",
+          "Schritt 4: OpenPak erneut wählen und neu starten, damit package3-openpak neu gebaut wird.",
+          "Schritt 1 vergessen? Bei 'Failed to apply openpak_ksp' POWER drücken, dann Nintendo wählen.",
+          "Prüfe immer docs.openpak.org, bevor du deine Konsole aktualisierst."
+        ]
+      },
+      "fr": {
+        "title": "Mettre à jour firmware et Atmosphère sans erreur (22.5.0 → 23.x)",
+        "steps": [
+          "Désactive toujours OpenPak avant de mettre à jour le firmware, hekate ou Atmosphère.",
+          "Ordre sûr : 1) Choisir Nintendo, 2) Maj hekate et Atmosphère, 3) Maj firmware, 4) Réactiver OpenPak.",
+          "Étape 1 : Choisis Nintendo dans Switch Patcher et redémarre avant de toucher la SD ou le firmware.",
+          "Étapes 2–3 : Mets à jour hekate et Atmosphère officiel d’abord, puis le firmware via Daybreak.",
+          "Étape 4 : Choisis OpenPak à nouveau et redémarre pour reconstruire package3-openpak.",
+          "Étape 1 oubliée ? Sur 'Failed to apply openpak_ksp', appuie sur POWER puis choisis Nintendo.",
+          "Vérifie toujours docs.openpak.org avant de mettre à jour ta console."
+        ]
+      },
+      "it": {
+        "title": "Aggiornare firmware e Atmosphère in sicurezza (22.5.0 → 23.x)",
+        "steps": [
+          "Disattiva sempre OpenPak prima di aggiornare firmware, hekate o Atmosphère.",
+          "Ordine sicuro: 1) Scegli Nintendo, 2) Aggiorna hekate e Atmosphère, 3) Firmware, 4) Riattiva OpenPak.",
+          "Passo 1: Scegli Nintendo nello Switch Patcher e riavvia prima di toccare SD o firmware.",
+          "Passi 2–3: Aggiorna prima hekate e Atmosphère ufficiale, poi il firmware con Daybreak.",
+          "Passo 4: Scegli di nuovo OpenPak e riavvia per ricreare package3-openpak.",
+          "Dimenticato il passo 1? Su 'Failed to apply openpak_ksp' premi POWER, poi scegli Nintendo.",
+          "Controlla sempre docs.openpak.org prima di aggiornare la console."
+        ]
+      },
+      "ja": {
+        "title": "ファームウェアとAtmosphèreの安全な更新手順 (22.5.0 → 23.x)",
+        "steps": [
+          "Switchのファームウェア、hekate、Atmosphère更新前は必ずOpenPakを無効にしてください。",
+          "安全な順番：1) Nintendo選択、2) hekate & Atmosphère更新、3) FW更新、4) OpenPak再有効化。",
+          "手順1：SDやFWを触る前に、Switch PatcherでNintendoを選んで再起動します。",
+          "手順2〜3：hekateと公式Atmosphèreを先に更新し、次にDaybreakでFWを更新します。",
+          "手順4：再びOpenPakを選んで再起動すると、新FW用のpackage3-openpakが再生成されます。",
+          "手順1を忘れた場合：POWERで起動を続け、PatcherでNintendoを選択してください。",
+          "本体更新の前に必ず docs.openpak.org をご確認ください。"
+        ]
+      },
+      "ko": {
+        "title": "펌웨어 및 Atmosphère 안전 업데이트 (22.5.0 → 23.x)",
+        "steps": [
+          "펌웨어, hekate, Atmosphère 업데이트 전에는 항상 OpenPak을 먼저 끄세요.",
+          "안전 순서: 1) Nintendo 선택, 2) hekate & Atmosphère 업데이트, 3) 펌웨어 업데이트, 4) OpenPak 재활성화.",
+          "1단계: SD 카드나 펌웨어를 건드리기 전에 Switch Patcher에서 Nintendo를 선택하고 재부팅하세요.",
+          "2~3단계: hekate와 공식 Atmosphère를 먼저 올린 뒤 Daybreak로 펌웨어를 업데이트하세요.",
+          "4단계: OpenPak을 다시 선택하고 재부팅하면 새 펌웨어용 package3-openpak이 재생성됩니다.",
+          "1단계를 잊었나요? 'Failed to apply openpak_ksp'에서 POWER로 부팅 후 Nintendo를 선택하세요.",
+          "콘솔 업데이트 전에 항상 docs.openpak.org를 확인하세요."
+        ]
+      },
+      "pl": {
+        "title": "Bezpieczna aktualizacja firmware i Atmosphère (22.5.0 → 23.x)",
+        "steps": [
+          "Zawsze wyłączaj OpenPak przed aktualizacją firmware Switcha, hekate lub Atmosphère.",
+          "Kolejność: 1) Wybierz Nintendo, 2) Zaktualizuj hekate i Atmosphère, 3) Firmware, 4) Włącz OpenPak.",
+          "Krok 1: Wybierz Nintendo w Switch Patcher i zrestartuj, zanim ruszysz kartę SD lub firmware.",
+          "Kroki 2–3: Najpierw wgraj hekate i oficjalne Atmosphère, potem firmware przez Daybreak.",
+          "Krok 4: Ponownie wybierz OpenPak i zrestartuj, by odbudować package3-openpak.",
+          "Zapomniałeś kroku 1? Przy openpak_ksp naciśnij POWER, potem wybierz Nintendo.",
+          "Zawsze sprawdzaj docs.openpak.org przed aktualizacją konsoli."
+        ]
+      },
+      "nl": {
+        "title": "Firmware & Atmosphère veilig updaten (22.5.0 → 23.x)",
+        "steps": [
+          "Schakel OpenPak altijd uit voordat je firmware, hekate of Atmosphère bijwerkt.",
+          "Veilige volgorde: 1) Kies Nintendo, 2) Update hekate & Atmosphère, 3) Update firmware, 4) OpenPak aan.",
+          "Stap 1: Kies Nintendo in Switch Patcher en herstart voordat je de SD-kaart of firmware aanraakt.",
+          "Stap 2–3: Werk eerst hekate en officiële Atmosphère bij, daarna firmware via Daybreak.",
+          "Stap 4: Kies opnieuw OpenPak en herstart zodat package3-openpak opnieuw wordt opgebouwd.",
+          "Stap 1 vergeten? Druk bij openpak_ksp op POWER om te starten en kies Nintendo.",
+          "Controleer altijd docs.openpak.org voordat je je console bijwerkt."
+        ]
+      },
+      "ru": {
+        "title": "Безопасное обновление прошивки и Atmosphère (22.5.0 → 23.x)",
+        "steps": [
+          "Сначала откройте OpenPak Switch Patcher, переключитесь на Nintendo и перезагрузите консоль, чтобы вернуть исходные файлы загрузки.",
+          "Обновите hekate и официальную сборку Atmosphère до поддерживаемой версии.",
+          "Обновите прошивку через Daybreak до поддерживаемой версии (23.0.0, 23.0.1, 23.5.0 или 23.6.0).",
+          "После обновления снова откройте OpenPak Switch Patcher, выберите OpenPak и перезагрузите консоль.",
+          "Если при загрузке возникла ошибка openpak_ksp, нажмите POWER, переключитесь в Switch Patcher на Nintendo и обновите патчер."
+        ]
+      }
+    }
+  },
+  {
+    "key": "guide-03-fix-unknown-package3",
+    "guide_slug": "03-fix-unknown-package3",
+    "tag": "Switch",
+    "error_codes": [],
+    "exact_phrases": [
+      "unknown package3",
+      "use official atmosphere",
+      "official atmosphere"
+    ],
+    "keyword_groups": [
+      [
+        "package3",
+        "cnx"
+      ],
+      [
+        "package3",
+        "hats"
+      ],
+      [
+        "package3",
+        "kefir"
+      ],
+      [
+        "patcher",
+        "cnx"
+      ],
+      [
+        "patcher",
+        "hats"
+      ],
+      [
+        "patcher",
+        "kefir"
+      ],
+      [
+        "unknown",
+        "package3"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Fix “Unknown package3” / Official Atmosphère (CNX, HATS, Kefir)",
+        "steps": [
+          "How to fix Unknown package3, official Atmosphère, and fusee.bin errors in Switch Patcher.",
+          "OpenPak refuses modified package3 builds on purpose to avoid corrupting your SD card.",
+          "Step 1: Download official Atmosphère from GitHub and replace /atmosphere/package3 on your SD.",
+          "Step 2: In hekate_ipl.ini, replace payload=.../fusee.bin with fss0=atmosphere/package3.",
+          "Step 3: Boot, select OpenPak, and reboot. If prompted, delete boot.* inside /switch/openpak/system/.",
+          "Verify the exact Atmosphère build at docs.openpak.org."
+        ]
+      },
+      "es": {
+        "title": "Solucionar “Unknown package3” / Atmosphère oficial (CNX, HATS, Kefir)",
+        "steps": [
+          "Cómo arreglar Unknown package3, Atmosphère oficial y fusee.bin en Switch Patcher.",
+          "OpenPak rechaza archivos package3 modificados a propósito para proteger tu tarjeta SD.",
+          "Paso 1: Descarga Atmosphère oficial de GitHub y reemplaza /atmosphere/package3 en tu SD.",
+          "Paso 2: En hekate_ipl.ini, cambia payload=.../fusee.bin por fss0=atmosphere/package3.",
+          "Paso 3: Inicia, elige OpenPak y reinicia. Si pide, borra solo boot.* en /switch/openpak/system/.",
+          "Verifica la build exacta de Atmosphère en docs.openpak.org."
+        ]
+      },
+      "pt": {
+        "title": "Corrigir “Unknown package3” / Atmosphère oficial (CNX, HATS, Kefir)",
+        "steps": [
+          "Como corrigir Unknown package3, Atmosphère oficial e fusee.bin no Switch Patcher.",
+          "O OpenPak recusa package3 modificado de propósito para proteger seu cartão SD.",
+          "Passo 1: Baixe o Atmosphère oficial no GitHub e substitua /atmosphere/package3 no SD.",
+          "Passo 2: No hekate_ipl.ini, troque payload=.../fusee.bin por fss0=atmosphere/package3.",
+          "Passo 3: Inicie, escolha OpenPak e reinicie. Se pedir, apague só boot.* em /switch/openpak/system/.",
+          "Confirme a build exata do Atmosphère em docs.openpak.org."
+        ]
+      },
+      "de": {
+        "title": "„Unknown package3“ / Offizielles Atmosphère beheben (CNX, HATS, Kefir)",
+        "steps": [
+          "So behebst du Unknown package3, offizielles Atmosphère und fusee.bin-Fehler im Switch Patcher.",
+          "OpenPak lehnt geänderte package3-Dateien absichtlich ab, um deine SD-Karte nicht zu beschädigen.",
+          "Schritt 1: Offizielles Atmosphère von GitHub laden und /atmosphere/package3 auf der SD ersetzen.",
+          "Schritt 2: In hekate_ipl.ini payload=.../fusee.bin durch fss0=atmosphere/package3 ersetzen.",
+          "Schritt 3: Starten, OpenPak wählen und neu starten. Falls nötig, boot.* in /switch/openpak/system/ löschen.",
+          "Prüfe den exakten Atmosphère-Build auf docs.openpak.org."
+        ]
+      },
+      "fr": {
+        "title": "Corriger « Unknown package3 » / Atmosphère officiel (CNX, HATS, Kefir)",
+        "steps": [
+          "Comment corriger Unknown package3, Atmosphère officiel et fusee.bin dans Switch Patcher.",
+          "OpenPak refuse volontairement les package3 modifiés pour protéger ta carte SD.",
+          "Étape 1 : Télécharge Atmosphère officiel sur GitHub et remplace /atmosphere/package3 sur ta SD.",
+          "Étape 2 : Dans hekate_ipl.ini, remplace payload=.../fusee.bin par fss0=atmosphere/package3.",
+          "Étape 3 : Démarre, choisis OpenPak et redémarre. Si demandé, supprime boot.* dans /switch/openpak/system/.",
+          "Vérifie la build exacte d’Atmosphère sur docs.openpak.org."
+        ]
+      },
+      "it": {
+        "title": "Risolvere “Unknown package3” / Atmosphère ufficiale (CNX, HATS, Kefir)",
+        "steps": [
+          "Come risolvere Unknown package3, Atmosphère ufficiale ed errori fusee.bin nello Switch Patcher.",
+          "OpenPak rifiuta i package3 modificati di proposito per non danneggiare la scheda SD.",
+          "Passo 1: Scarica Atmosphère ufficiale da GitHub e sostituisci /atmosphere/package3 sulla SD.",
+          "Passo 2: In hekate_ipl.ini sostituisci payload=.../fusee.bin con fss0=atmosphere/package3.",
+          "Passo 3: Avvia, scegli OpenPak e riavvia. Se richiesto, elimina solo boot.* in /switch/openpak/system/.",
+          "Verifica la build esatta di Atmosphère su docs.openpak.org."
+        ]
+      },
+      "ja": {
+        "title": "「Unknown package3」/ 公式Atmosphère エラー対処（CNX, HATS, Kefir）",
+        "steps": [
+          "Switch PatcherのUnknown package3、公式Atmosphère、fusee.binエラーを直す方法。",
+          "OpenPakはSDカード破損を防ぐため、改変されたpackage3を意図的に拒否します。",
+          "手順1：GitHubから公式Atmosphèreを入手し、SD上の/atmosphere/package3を置換します。",
+          "手順2：hekate_ipl.iniのpayload=.../fusee.binをfss0=atmosphere/package3に変更します。",
+          "手順3：起動してOpenPakを選び再起動します。表示が出たらboot.*を削除して再試行。",
+          "正確なAtmosphèreビルドは docs.openpak.org で確認してください。"
+        ]
+      },
+      "ko": {
+        "title": "“Unknown package3” / 공식 Atmosphère 오류 해결 (CNX, HATS, Kefir)",
+        "steps": [
+          "Switch Patcher의 Unknown package3, 공식 Atmosphère, fusee.bin 오류 해결 방법.",
+          "OpenPak은 SD 카드 손상을 막기 위해 수정된 package3 빌드를 의도적으로 거부합니다.",
+          "1단계: GitHub에서 공식 Atmosphère를 받아 SD의 /atmosphere/package3를 교체하세요.",
+          "2단계: hekate_ipl.ini에서 payload=.../fusee.bin을 fss0=atmosphere/package3로 바꾸세요.",
+          "3단계: 부팅 후 OpenPak을 선택하고 재부팅하세요. 메시지가 뜨면 boot.*만 삭제하세요.",
+          "docs.openpak.org에서 정확한 Atmosphère 빌드를 확인하세요."
+        ]
+      },
+      "pl": {
+        "title": "Naprawa „Unknown package3” / Oficjalne Atmosphère (CNX, HATS, Kefir)",
+        "steps": [
+          "Jak naprawić błędy Unknown package3, oficjalnego Atmosphère i fusee.bin w Switch Patcher.",
+          "OpenPak celowo odrzuca zmodyfikowane package3, aby nie uszkodzić karty SD.",
+          "Krok 1: Pobierz oficjalne Atmosphère z GitHuba i podmień /atmosphere/package3 na SD.",
+          "Krok 2: W hekate_ipl.ini zamień payload=.../fusee.bin na fss0=atmosphere/package3.",
+          "Krok 3: Uruchom, wybierz OpenPak i zrestartuj. W razie potrzeby usuń boot.* w /switch/openpak/system/.",
+          "Sprawdź dokładną wersję Atmosphère na docs.openpak.org."
+        ]
+      },
+      "nl": {
+        "title": "“Unknown package3” / Officiële Atmosphère oplossen (CNX, HATS, Kefir)",
+        "steps": [
+          "Zo los je Unknown package3, officiële Atmosphère en fusee.bin-fouten op in Switch Patcher.",
+          "OpenPak weigert aangepaste package3-builds om je SD-kaart te beschermen.",
+          "Stap 1: Download officiële Atmosphère van GitHub en vervang /atmosphere/package3 op je SD.",
+          "Stap 2: Vervang in hekate_ipl.ini payload=.../fusee.bin door fss0=atmosphere/package3.",
+          "Stap 3: Start op, kies OpenPak en herstart. Verwijder zo nodig boot.* in /switch/openpak/system/.",
+          "Controleer de exacte Atmosphère-build op docs.openpak.org."
+        ]
+      },
+      "ru": {
+        "title": "Исправление ошибки «Unknown package3» / официальный Atmosphère (CNX, HATS, Kefir)",
+        "steps": [
+          "OpenPak проверяет файл package3 перед патчингом. Сборки вроде CNX, HATS или Kefir часто изменяют этот файл.",
+          "Форматировать microSD-карту не нужно.",
+          "Скачайте официальную сборку Atmosphère с её страницы релизов на GitHub и замените папку atmosphere и fusee.bin (или package3).",
+          "Убедитесь, что ваша запись в bootloader/hekate_ipl.ini использует fss0=atmosphere/package3 или pkg3=atmosphere/package3.",
+          "Откройте OpenPak Switch Patcher, выберите OpenPak и перезагрузите консоль."
+        ]
+      }
+    }
+  },
+  {
+    "key": "guide-04-fix-2123-0011",
+    "guide_slug": "04-fix-2123-0011",
+    "tag": "Switch",
+    "error_codes": [
+      "2123-0011"
+    ],
+    "exact_phrases": [
+      "blank_prodinfo",
+      "blanked prodinfo"
+    ],
+    "keyword_groups": [
+      [
+        "2123-0011"
+      ],
+      [
+        "prodinfo",
+        "exosphere"
+      ],
+      [
+        "prodinfo",
+        "incognito",
+        "openpak"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Fix Error 2123-0011 (Blanked PRODINFO / Exosphère)",
+        "steps": [
+          "How to fix Switch error 2123-0011 on OpenPak without exposing your real serial number.",
+          "2123-0011 means the device certificate was unavailable — usually an old patcher or wrong boot entry.",
+          "Keep blank_prodinfo_emummc=1 enabled — Switch Patcher v0.4.0+ handles it automatically.",
+          "Step 2: Update Switch Patcher to v0.4.2+, select OpenPak again, and reboot.",
+          "Step 3: Confirm your hekate entry boots package3-openpak (not stock package3 or fusee.bin).",
+          "More troubleshooting at docs.openpak.org and openpak.org/help."
+        ]
+      },
+      "es": {
+        "title": "Solucionar error 2123-0011 (PRODINFO / Exosphère)",
+        "steps": [
+          "Cómo arreglar el error 2123-0011 en OpenPak sin exponer tu número de serie real.",
+          "2123-0011 indica que falta el certificado — suele ser un patcher viejo o la entrada de arranque equivocada.",
+          "Deja blank_prodinfo_emummc=1 activado — Switch Patcher v0.4.0+ lo gestiona solo.",
+          "Paso 2: Actualiza Switch Patcher a v0.4.2+, vuelve a elegir OpenPak y reinicia.",
+          "Paso 3: Confirma que hekate arranca package3-openpak (no package3 normal ni fusee.bin).",
+          "Más soluciones en docs.openpak.org y openpak.org/help."
+        ]
+      },
+      "pt": {
+        "title": "Corrigir erro 2123-0011 (PRODINFO / Exosphère)",
+        "steps": [
+          "Como corrigir o erro 2123-0011 no OpenPak sem expor seu número de série real.",
+          "2123-0011 indica falta de certificado — geralmente patcher antigo ou entrada de boot errada.",
+          "Mantenha blank_prodinfo_emummc=1 ativo — o Switch Patcher v0.4.0+ cuida disso sozinho.",
+          "Passo 2: Atualize o Switch Patcher para v0.4.2+, escolha OpenPak de novo e reinicie.",
+          "Passo 3: Confirme que o hekate inicia package3-openpak (não package3 comum nem fusee.bin).",
+          "Mais soluções em docs.openpak.org e openpak.org/help."
+        ]
+      },
+      "de": {
+        "title": "Fehler 2123-0011 beheben (PRODINFO / Exosphère)",
+        "steps": [
+          "So behebst du den Switch-Fehler 2123-0011 auf OpenPak, ohne deine echte Seriennummer preiszugeben.",
+          "2123-0011 bedeutet fehlendes Zertifikat — meist ein alter Patcher oder der falsche Starteintrag.",
+          "Lass blank_prodinfo_emummc=1 aktiv — Switch Patcher v0.4.0+ erledigt das automatisch.",
+          "Schritt 2: Switch Patcher auf v0.4.2+ updaten, OpenPak erneut wählen und neu starten.",
+          "Schritt 3: Prüfe, ob hekate package3-openpak startet (nicht package3 oder fusee.bin).",
+          "Weitere Hilfe auf docs.openpak.org und openpak.org/help."
+        ]
+      },
+      "fr": {
+        "title": "Corriger l’erreur 2123-0011 (PRODINFO / Exosphère)",
+        "steps": [
+          "Comment corriger l’erreur 2123-0011 sur OpenPak sans exposer ton vrai numéro de série.",
+          "2123-0011 indique un certificat manquant — souvent un vieux patcher ou une mauvaise entrée de boot.",
+          "Garde blank_prodinfo_emummc=1 activé — Switch Patcher v0.4.0+ le gère tout seul.",
+          "Étape 2 : Mets à jour Switch Patcher en v0.4.2+, rechoisis OpenPak et redémarre.",
+          "Étape 3 : Confirme que hekate lance package3-openpak (pas package3 normal ni fusee.bin).",
+          "Plus de solutions sur docs.openpak.org et openpak.org/help."
+        ]
+      },
+      "it": {
+        "title": "Risolvere l’errore 2123-0011 (PRODINFO / Exosphère)",
+        "steps": [
+          "Come risolvere l’errore 2123-0011 su OpenPak senza esporre il tuo vero numero di serie.",
+          "2123-0011 indica un certificato mancante — di solito patcher vecchio o voce di avvio errata.",
+          "Lascia attivo blank_prodinfo_emummc=1 — Switch Patcher v0.4.0+ lo gestisce in automatico.",
+          "Passo 2: Aggiorna Switch Patcher a v0.4.2+, scegli di nuovo OpenPak e riavvia.",
+          "Passo 3: Conferma che hekate avvii package3-openpak (non package3 standard né fusee.bin).",
+          "Altre soluzioni su docs.openpak.org e openpak.org/help."
+        ]
+      },
+      "ja": {
+        "title": "エラー 2123-0011 の対処法（PRODINFO 無効化 / Exosphère）",
+        "steps": [
+          "実シリアル番号を公開せずにSwitchのエラー2123-0011を直す方法。",
+          "2123-0011は証明書不足です。多くは古いPatcherか誤った起動項目が原因です。",
+          "blank_prodinfo_emummc=1は有効のままでOK。v0.4.0+が自動で処理します。",
+          "手順2：Switch Patcherをv0.4.2+に更新し、再度OpenPakを選んで再起動します。",
+          "手順3：hekate項目がpackage3-openpakを起動することを確認してください。",
+          "詳しい対処法は docs.openpak.org と openpak.org/help をご覧ください。"
+        ]
+      },
+      "ko": {
+        "title": "오류 2123-0011 해결 (PRODINFO 숨김 / Exosphère)",
+        "steps": [
+          "실제 시리얼 번호를 노출하지 않고 Switch 오류 2123-0011을 해결하는 방법.",
+          "2123-0011은 기기 인증서 누락입니다 — 보통 구버전 패처나 잘못된 부팅 항목 때문입니다.",
+          "blank_prodinfo_emummc=1을 유지하세요 — Switch Patcher v0.4.0+가 자동 처리합니다.",
+          "2단계: Switch Patcher를 v0.4.2+로 업데이트하고 OpenPak을 다시 선택한 뒤 재부팅하세요.",
+          "3단계: hekate 항목이 package3-openpak으로 부팅하는지 확인하세요.",
+          "자세한 해결법은 docs.openpak.org 및 openpak.org/help를 확인하세요."
+        ]
+      },
+      "pl": {
+        "title": "Naprawa błędu 2123-0011 (ukryte PRODINFO / Exosphère)",
+        "steps": [
+          "Jak naprawić błąd 2123-0011 na OpenPak bez ujawniania prawdziwego numeru seryjnego.",
+          "2123-0011 oznacza brak certyfikatu urządzenia — zwykle stary patcher lub zły wpis startowy.",
+          "Zostaw blank_prodinfo_emummc=1 włączone — Switch Patcher v0.4.0+ obsługuje to automatycznie.",
+          "Krok 2: Zaktualizuj Switch Patcher do v0.4.2+, wybierz ponownie OpenPak i zrestartuj.",
+          "Krok 3: Upewnij się, że hekate uruchamia package3-openpak (nie package3 ani fusee.bin).",
+          "Więcej porad na docs.openpak.org oraz openpak.org/help."
+        ]
+      },
+      "nl": {
+        "title": "Fout 2123-0011 oplossen (verborgen PRODINFO / Exosphère)",
+        "steps": [
+          "Zo los je Switch-fout 2123-0011 op OpenPak op zonder je echte serienummer te tonen.",
+          "2123-0011 betekent dat het apparaatcertificaat ontbreekt — vaak een oude patcher of verkeerde opstartoptie.",
+          "Laat blank_prodinfo_emummc=1 aan — Switch Patcher v0.4.0+ regelt dit automatisch.",
+          "Stap 2: Update Switch Patcher naar v0.4.2+, kies opnieuw OpenPak en herstart.",
+          "Stap 3: Bevestig dat hekate package3-openpak start (niet standaard package3 of fusee.bin).",
+          "Meer oplossingen op docs.openpak.org en openpak.org/help."
+        ]
+      },
+      "ru": {
+        "title": "Исправление ошибки 2123-0011 (скрытый PRODINFO / Exosphère)",
+        "steps": [
+          "Ошибка 2123-0011 возникает, когда недоступен сертификат устройства — обычно из-за старого патчера или неверной записи загрузки.",
+          "Не отключайте blank_prodinfo_emummc=1 в exosphere.ini — раскрывать настоящий серийный номер не нужно.",
+          "Обновите OpenPak Switch Patcher до версии v0.4.2 или новее, снова выберите OpenPak и перезагрузите консоль.",
+          "Убедитесь, что hekate запускает atmosphere/package3-openpak, а не обычный package3 или fusee.bin."
+        ]
+      }
+    }
+  },
+  {
+    "key": "guide-05-link-account-2810-1224",
+    "guide_slug": "05-link-account-2810-1224",
+    "tag": "Account",
+    "error_codes": [
+      "2810-1224",
+      "2123-0308"
+    ],
+    "exact_phrases": [
+      "link nintendo account",
+      "vincular cuenta",
+      "vincular conta"
+    ],
+    "keyword_groups": [
+      [
+        "2810-1224"
+      ],
+      [
+        "2123-0308"
+      ],
+      [
+        "link",
+        "account",
+        "switch"
+      ],
+      [
+        "link",
+        "account",
+        "qr"
+      ],
+      [
+        "vincular",
+        "conta",
+        "switch"
+      ],
+      [
+        "vincular",
+        "cuenta",
+        "switch"
+      ],
+      [
+        "linkalho",
+        "openpak"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Link Your OpenPak Account (+ Fix 2810-1224)",
+        "steps": [
+          "How to link your OpenPak account on Switch and fix common SSL/clock error 2810-1224.",
+          "Tip: If your profile already has a fake Linkalho link, unlink it first or use a fresh user.",
+          "Step 1: System Settings → Users → Link Nintendo Account → scan QR → enter 6-digit PIN → Approve.",
+          "Error 2810-1224? Sync your emuMMC date & time with SwitchTime or QuickNTP and retry.",
+          "Clock already right? Re-select OpenPak, run X → Repair network config, and reboot via package3-openpak.",
+          "Check openpak.org/account under Linked platforms, then open your Friend List."
+        ]
+      },
+      "es": {
+        "title": "Vincula tu cuenta OpenPak (+ Error 2810-1224)",
+        "steps": [
+          "Cómo vincular tu cuenta de OpenPak en Switch y arreglar el error 2810-1224.",
+          "Consejo: si tu perfil tiene un vínculo falso de Linkalho, desvincúlalo antes o usa un usuario nuevo.",
+          "Paso 1: Configuración → Usuarios → Vincular cuenta Nintendo → escanea QR → PIN de 6 dígitos → Aprobar.",
+          "¿Error 2810-1224? Sincroniza fecha y hora en emuMMC con SwitchTime o QuickNTP y reintenta.",
+          "¿Reloj correcto? Vuelve a elegir OpenPak, ejecuta X → Repair network config y reinicia.",
+          "Revisa openpak.org/account en plataformas vinculadas y abre tu Lista de amigos."
+        ]
+      },
+      "pt": {
+        "title": "Vincule sua conta OpenPak (+ Erro 2810-1224)",
+        "steps": [
+          "Como vincular sua conta OpenPak no Switch e corrigir o erro 2810-1224.",
+          "Dica: se seu perfil tiver vínculo falso do Linkalho, desvincule primeiro ou crie um novo usuário.",
+          "Passo 1: Configurações → Usuários → Vincular conta Nintendo → escaneie QR → PIN de 6 dígitos → Aprovar.",
+          "Erro 2810-1224? Sincronize data e hora na emuMMC com SwitchTime ou QuickNTP e tente de novo.",
+          "Relógio certo? Escolha OpenPak de novo, rode X → Repair network config e reinicie.",
+          "Confira openpak.org/account em plataformas vinculadas e abra sua Lista de amigos."
+        ]
+      },
+      "de": {
+        "title": "OpenPak-Konto verknüpfen (+ Fehler 2810-1224)",
+        "steps": [
+          "So verknüpfst du dein OpenPak-Konto auf der Switch und behebst Fehler 2810-1224.",
+          "Tipp: Bei einem Fake-Link von Linkalho zuerst trennen oder einen neuen Switch-Nutzer erstellen.",
+          "Schritt 1: Systemeinstellungen → Nutzer → Nintendo-Account verknüpfen → QR scannen → PIN → Bestätigen.",
+          "Fehler 2810-1224? Datum und Uhrzeit in emuMMC mit SwitchTime oder QuickNTP synchronisieren.",
+          "Uhr stimmt schon? OpenPak erneut wählen, X → Repair network config und über package3-openpak neu starten.",
+          "Prüfe openpak.org/account unter verknüpfte Plattformen und öffne deine Freundesliste."
+        ]
+      },
+      "fr": {
+        "title": "Lier ton compte OpenPak (+ Erreur 2810-1224)",
+        "steps": [
+          "Comment lier ton compte OpenPak sur Switch et corriger l’erreur SSL/horloge 2810-1224.",
+          "Astuce : si ton profil a un faux lien Linkalho, délie-le d’abord ou crée un nouvel utilisateur.",
+          "Étape 1 : Paramètres → Utilisateurs → Lier un compte Nintendo → scanne QR → PIN → Approuver.",
+          "Erreur 2810-1224 ? Synchronise date et heure sur emuMMC avec SwitchTime ou QuickNTP.",
+          "Horloge déjà bonne ? Rechoisis OpenPak, lance X → Repair network config et redémarre.",
+          "Vérifie openpak.org/account dans les plateformes liées, puis ouvre ta liste d’amis."
+        ]
+      },
+      "it": {
+        "title": "Collegare l’account OpenPak (+ Errore 2810-1224)",
+        "steps": [
+          "Come collegare l’account OpenPak su Switch e risolvere l’errore SSL/orologio 2810-1224.",
+          "Consiglio: se il profilo ha un link falso di Linkalho, scollegalo prima o crea un nuovo utente.",
+          "Passo 1: Impostazioni → Utenti → Collega account Nintendo → scansiona QR → PIN → Approva.",
+          "Errore 2810-1224? Sincronizza data e ora su emuMMC con SwitchTime o QuickNTP e riprova.",
+          "Ora già corretta? Scegli di nuovo OpenPak, esegui X → Repair network config e riavvia.",
+          "Controlla openpak.org/account nelle piattaforme collegate e apri la Lista amici."
+        ]
+      },
+      "ja": {
+        "title": "OpenPak アカウントの連携手順（＋エラー 2810-1224 対処）",
+        "steps": [
+          "SwitchでOpenPakアカウントを連携する方法と、SSL/時計エラー2810-1224の対処法。",
+          "ヒント：Linkalhoの仮連携がある場合は先に解除するか、新しいユーザーを使ってください。",
+          "手順1：設定 → ユーザー → アカウント連携 → QRスキャン → 6桁PIN入力 → Approve。",
+          "エラー2810-1224が出たら、SwitchTimeやQuickNTPでemuMMCの日時を同期して再試行。",
+          "時計が正しい場合はOpenPakを再選択し、package3-openpakで再起動してください。",
+          "openpak.org/accountで連携を確認し、フレンドリストを開いてみましょう。"
+        ]
+      },
+      "ko": {
+        "title": "OpenPak 계정 연동 (+ 오류 2810-1224 해결)",
+        "steps": [
+          "Switch에서 OpenPak 계정을 연동하고 SSL/시간 오류 2810-1224를 해결하는 방법.",
+          "팁: 프로필에 Linkalho 가짜 연동이 있다면 먼저 해제하거나 새 유저를 사용하세요.",
+          "1단계: 설정 → 유저 → 닌텐도 어카운트 연동 → QR 스캔 → 6자리 PIN → Approve.",
+          "오류 2810-1224? SwitchTime 또는 QuickNTP로 emuMMC 시간을 동기화하고 다시 시도하세요.",
+          "시간이 맞다면 OpenPak을 다시 선택하고 package3-openpak으로 재부팅하세요.",
+          "openpak.org/account에서 연동을 확인한 뒤 친구 목록을 열어 보세요."
+        ]
+      },
+      "pl": {
+        "title": "Łączenie konta OpenPak (+ naprawa 2810-1224)",
+        "steps": [
+          "Jak połączyć konto OpenPak na Switchu i naprawić błąd SSL/zegara 2810-1224.",
+          "Wskazówka: Jeśli profil ma fałszywe połączenie Linkalho, odłącz je lub użyj nowego profilu.",
+          "Krok 1: Ustawienia → Użytkownicy → Połącz konto → skan QR → 6-cyfrowy PIN → Approve.",
+          "Błąd 2810-1224? Zsynchronizuj datę i czas emuMMC przez SwitchTime lub QuickNTP.",
+          "Zegar poprawny? Wybierz OpenPak, użyj X → Repair network config i zrestartuj przez package3-openpak.",
+          "Sprawdź openpak.org/account, a potem otwórz listę znajomych."
+        ]
+      },
+      "nl": {
+        "title": "Je OpenPak-account koppelen (+ fout 2810-1224 oplossen)",
+        "steps": [
+          "Zo koppel je je OpenPak-account op Switch en los je SSL/klokfout 2810-1224 op.",
+          "Tip: Heeft je profiel een nepkoppeling van Linkalho? Ontkoppel die eerst of gebruik een nieuw profiel.",
+          "Stap 1: Systeeminstellingen → Gebruikers → Nintendo-account koppelen → scan QR → 6-cijferige PIN → Approve.",
+          "Fout 2810-1224? Synchroniseer je emuMMC-klok met SwitchTime of QuickNTP en probeer opnieuw.",
+          "Klok al goed? Kies opnieuw OpenPak, voer X → Repair network config uit en herstart via package3-openpak.",
+          "Kijk op openpak.org/account onder Gekoppelde platforms en open je Vriendenlijst."
+        ]
+      },
+      "ru": {
+        "title": "Привязка аккаунта OpenPak (+ исправление 2810-1224)",
+        "steps": [
+          "Убедитесь, что у вас есть аккаунт на openpak.org и на Switch включён режим OpenPak после перезагрузки.",
+          "Если профиль был привязан через Linkalho, сначала отвяжите его или создайте нового пользователя.",
+          "Откройте Настройки → Пользователи → Привязать учётную запись Nintendo и отсканируйте QR-код / введите код на openpak.org.",
+          "При ошибке 2810-1224 или 2123-0308 проверьте точное время и часовой пояс на консоли (синхронизируйте часы через интернет)."
+        ]
+      }
+    }
+  },
+  {
+    "key": "guide-06-fix-boot-config-changed",
+    "guide_slug": "06-fix-boot-config-changed",
+    "tag": "Switch",
+    "error_codes": [],
+    "exact_phrases": [
+      "boot configuration changed",
+      "existing file preserved",
+      "hekate conflict",
+      "boot.original",
+      "boot.managed",
+      "boot.absent"
+    ],
+    "keyword_groups": [
+      [
+        "boot",
+        "configuration",
+        "changed"
+      ],
+      [
+        "hekate",
+        "conflict"
+      ],
+      [
+        "hekate_ipl.ini",
+        "preserved"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Fix “Boot configuration changed” / “Hekate conflict”",
+        "steps": [
+          "How to fix “Boot configuration changed” and “Hekate conflict” in Switch Patcher.",
+          "The patcher refuses to overwrite hekate_ipl.ini if it was edited outside the app.",
+          "Step 1: Confirm hekate_ipl.ini uses fss0=atmosphere/package3 or pkg3=atmosphere/package3.",
+          "Step 2: Delete only boot.original, boot.managed, and boot.absent — keep certificate.* intact.",
+          "Step 3: Re-select OpenPak with A in Switch Patcher and accept the reboot.",
+          "More troubleshooting at docs.openpak.org and openpak.org/help."
+        ]
+      },
+      "es": {
+        "title": "Solucionar “Boot configuration changed” / “Hekate conflict”",
+        "steps": [
+          "Cómo solucionar “Boot configuration changed” y “Hekate conflict” en Switch Patcher.",
+          "El patcher no sobrescribe hekate_ipl.ini si se editó fuera de la aplicación.",
+          "Paso 1: Confirma que hekate_ipl.ini use fss0=atmosphere/package3 o pkg3=atmosphere/package3.",
+          "Paso 2: Borra solo boot.original, boot.managed y boot.absent — deja certificate.* intacto.",
+          "Paso 3: Vuelve a elegir OpenPak con A en Switch Patcher y acepta el reinicio.",
+          "Más soluciones en docs.openpak.org y openpak.org/help."
+        ]
+      },
+      "pt": {
+        "title": "Corrigir “Boot configuration changed” / “Hekate conflict”",
+        "steps": [
+          "Como corrigir “Boot configuration changed” e “Hekate conflict” no Switch Patcher.",
+          "O patcher não sobrescreve hekate_ipl.ini se ele foi editado fora do aplicativo.",
+          "Passo 1: Confirme que hekate_ipl.ini usa fss0=atmosphere/package3 ou pkg3=atmosphere/package3.",
+          "Passo 2: Apague só boot.original, boot.managed e boot.absent — mantenha certificate.* intacto.",
+          "Passo 3: Selecione OpenPak novamente com A no Switch Patcher e aceite reiniciar.",
+          "Mais soluções em docs.openpak.org e openpak.org/help."
+        ]
+      },
+      "de": {
+        "title": "“Boot configuration changed” / “Hekate conflict” beheben",
+        "steps": [
+          "So behebst du “Boot configuration changed” und “Hekate conflict” im Switch Patcher.",
+          "Der Patcher überschreibt hekate_ipl.ini nicht, wenn sie extern geändert wurde.",
+          "Schritt 1: Prüfe, ob hekate_ipl.ini fss0=atmosphere/package3 oder pkg3=atmosphere/package3 nutzt.",
+          "Schritt 2: Lösche nur boot.original, boot.managed und boot.absent — behalte certificate.*.",
+          "Schritt 3: Wähle OpenPak im Switch Patcher erneut mit A und starte neu.",
+          "Weitere Hilfe auf docs.openpak.org und openpak.org/help."
+        ]
+      },
+      "fr": {
+        "title": "Corriger « Boot configuration changed » / « Hekate conflict »",
+        "steps": [
+          "Comment corriger « Boot configuration changed » et « Hekate conflict » dans Switch Patcher.",
+          "Le patcher refuse d’écraser hekate_ipl.ini s’il a été modifié hors de l’application.",
+          "Étape 1 : Vérifiez que hekate_ipl.ini utilise fss0=atmosphere/package3 ou pkg3=atmosphere/package3.",
+          "Étape 2 : Supprimez uniquement boot.original, boot.managed et boot.absent — gardez certificate.*.",
+          "Étape 3 : Resélectionnez OpenPak avec A dans Switch Patcher et redémarrez.",
+          "Plus d’aide sur docs.openpak.org et openpak.org/help."
+        ]
+      },
+      "it": {
+        "title": "Risolvere “Boot configuration changed” / “Hekate conflict”",
+        "steps": [
+          "Come risolvere “Boot configuration changed” e “Hekate conflict” in Switch Patcher.",
+          "Il patcher non sovrascrive hekate_ipl.ini se è stato modificato fuori dall’app.",
+          "Passo 1: Verifica che hekate_ipl.ini usi fss0=atmosphere/package3 o pkg3=atmosphere/package3.",
+          "Passo 2: Elimina solo boot.original, boot.managed e boot.absent — tieni certificate.*.",
+          "Passo 3: Riseleziona OpenPak con A in Switch Patcher e accetta il riavvio.",
+          "Altre soluzioni su docs.openpak.org e openpak.org/help."
+        ]
+      },
+      "ja": {
+        "title": "「Boot configuration changed」/「Hekate conflict」の修正",
+        "steps": [
+          "Switch Patcherの「Boot configuration changed」と「Hekate conflict」を修正する方法。",
+          "アプリ外で編集された hekate_ipl.ini は、保護のため上書きされません。",
+          "ステップ1：hekate_ipl.ini が fss0 または pkg3 で atmosphere/package3 を指すか確認します。",
+          "ステップ2：boot.original、boot.managed、boot.absent のみを削除し、certificate.* は残します。",
+          "ステップ3：Switch PatcherでAを押してOpenPakを再選択し、再起動します。",
+          "詳しい対処法は docs.openpak.org と openpak.org/help をご覧ください。"
+        ]
+      },
+      "ko": {
+        "title": "“Boot configuration changed” / “Hekate conflict” 해결하기",
+        "steps": [
+          "Switch Patcher에서 “Boot configuration changed”와 “Hekate conflict” 오류를 해결하는 방법.",
+          "앱 외부에서 hekate_ipl.ini를 수정하면 패처가 파일을 보호하기 위해 덮어쓰지 않아요.",
+          "1단계: hekate_ipl.ini가 fss0=atmosphere/package3 또는 pkg3=atmosphere/package3를 쓰는지 확인하세요.",
+          "2단계: boot.original, boot.managed, boot.absent만 삭제하고 certificate.*는 그대로 두세요.",
+          "3단계: Switch Patcher에서 A로 OpenPak을 다시 선택하고 재부팅하세요.",
+          "더 많은 해결 방법은 docs.openpak.org와 openpak.org/help에서 확인하세요."
+        ]
+      },
+      "pl": {
+        "title": "Jak naprawić „Boot configuration changed” / „Hekate conflict”",
+        "steps": [
+          "Jak naprawić błędy „Boot configuration changed” i „Hekate conflict” w Switch Patcherze.",
+          "Patcher nie nadpisze hekate_ipl.ini, jeśli plik był edytowany poza aplikacją.",
+          "Krok 1: Sprawdź, czy hekate_ipl.ini używa fss0=atmosphere/package3 lub pkg3=atmosphere/package3.",
+          "Krok 2: Usuń tylko boot.original, boot.managed i boot.absent — zostaw certificate.*.",
+          "Krok 3: Wybierz ponownie OpenPak przyciskiem A w Switch Patcherze i zrestartuj.",
+          "Więcej pomocy na docs.openpak.org oraz openpak.org/help."
+        ]
+      },
+      "nl": {
+        "title": "“Boot configuration changed” / “Hekate conflict” oplossen",
+        "steps": [
+          "Zo los je “Boot configuration changed” en “Hekate conflict” op in Switch Patcher.",
+          "De patcher overschrijft hekate_ipl.ini niet als het buiten de app is bewerkt.",
+          "Stap 1: Controleer of hekate_ipl.ini fss0=atmosphere/package3 of pkg3=atmosphere/package3 gebruikt.",
+          "Stap 2: Verwijder alleen boot.original, boot.managed en boot.absent — behoud certificate.*.",
+          "Stap 3: Kies OpenPak opnieuw met A in Switch Patcher en bevestig de herstart.",
+          "Meer hulp op docs.openpak.org en openpak.org/help."
+        ]
+      },
+      "ru": {
+        "title": "Исправление «Boot configuration changed» / «Hekate conflict»",
+        "steps": [
+          "Эта ошибка появляется, если bootloader/hekate_ipl.ini был изменён вручную или обновлением сборки после установки патчера.",
+          "Откройте bootloader/hekate_ipl.ini и убедитесь, что запись использует fss0=atmosphere/package3 или pkg3=atmosphere/package3.",
+          "В папке /switch/openpak/system/ удалите ТОЛЬКО файлы boot.original, boot.managed и boot.absent (не трогайте сертификаты и саму папку).",
+          "Снова откройте OpenPak Switch Patcher, выберите OpenPak и перезагрузите консоль."
+        ]
+      }
+    }
+  },
+  {
+    "key": "guide-07-fix-2321-4992",
+    "guide_slug": "07-fix-2321-4992",
+    "tag": "Switch",
+    "error_codes": [
+      "2321-4992"
+    ],
+    "exact_phrases": [
+      "package3-openpak"
+    ],
+    "keyword_groups": [
+      [
+        "2321-4992"
+      ],
+      [
+        "which",
+        "hekate",
+        "entry"
+      ],
+      [
+        "fusee.bin",
+        "openpak"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Fix Error 2321-4992 & Which Hekate Entry to Boot",
+        "steps": [
+          "How to fix Switch error 2321-4992 and pick the right Hekate boot entry for OpenPak.",
+          "2321-4992 hits newer Switch online games (such as Splatoon 3, Super Mario Bros. Wonder, and Pokémon) when the Switch boots stock package3 or fusee.bin instead of package3-openpak.",
+          "Always boot your regular Hekate Launch entry — More configs is only for the first install.",
+          "Step 1: Verify package3-openpak in hekate_ipl.ini and check /bootloader/ini/ for overrides.",
+          "Step 2: Update Switch Patcher to v{{PATCHER_VER}}+, select OpenPak again, and reboot.",
+          "Check status.openpak.org, update your game, or visit openpak.org/help."
+        ]
+      },
+      "es": {
+        "title": "Solucionar error 2321-4992 y qué entrada de Hekate usar",
+        "steps": [
+          "Cómo arreglar el error 2321-4992 y elegir la entrada correcta de Hekate para OpenPak.",
+          "2321-4992 sale en juegos online recientes de Switch (como Splatoon 3, Super Mario Bros. Wonder y Pokémon) cuando la Switch arranca package3 normal o fusee.bin.",
+          "Arranca siempre tu entrada habitual en Launch — More configs es solo para la primera instalación.",
+          "Paso 1: Verifica package3-openpak en hekate_ipl.ini y revisa /bootloader/ini/.",
+          "Paso 2: Actualiza Switch Patcher a v{{PATCHER_VER}}+, vuelve a elegir OpenPak y reinicia.",
+          "Revisa status.openpak.org, actualiza el juego o visita openpak.org/help."
+        ]
+      },
+      "pt": {
+        "title": "Corrigir erro 2321-4992 e qual entrada do Hekate iniciar",
+        "steps": [
+          "Como corrigir o erro 2321-4992 e escolher a entrada certa do Hekate para o OpenPak.",
+          "2321-4992 aparece em jogos online recentes de Switch (como Splatoon 3, Super Mario Bros. Wonder e Pokémon) quando o Switch inicia package3 comum ou fusee.bin.",
+          "Inicie sempre pela entrada normal em Launch — More configs é só para a primeira instalação.",
+          "Passo 1: Confirme package3-openpak em hekate_ipl.ini e veja /bootloader/ini/.",
+          "Passo 2: Atualize o Switch Patcher para v{{PATCHER_VER}}+, escolha OpenPak e reinicie.",
+          "Veja status.openpak.org, atualize o jogo ou acesse openpak.org/help."
+        ]
+      },
+      "de": {
+        "title": "Fehler 2321-4992 beheben & welchen Hekate-Eintrag starten",
+        "steps": [
+          "So behebst du Fehler 2321-4992 und wählst den richtigen Hekate-Eintrag.",
+          "2321-4992 trifft neuere Switch-Online-Spiele (wie Splatoon 3, Super Mario Bros. Wonder und Pokémon), wenn normales package3 oder fusee.bin gestartet wurde.",
+          "Starte immer deinen normalen Launch-Eintrag — More configs ist nur für die Erstinstallation.",
+          "Schritt 1: Prüfe package3-openpak in hekate_ipl.ini und /bootloader/ini/ auf Overrides.",
+          "Schritt 2: Aktualisiere Switch Patcher auf v{{PATCHER_VER}}+, wähle OpenPak und starte neu.",
+          "Prüfe status.openpak.org, aktualisiere dein Spiel oder besuche openpak.org/help."
+        ]
+      },
+      "fr": {
+        "title": "Corriger l’erreur 2321-4992 et quelle entrée Hekate lancer",
+        "steps": [
+          "Comment corriger l’erreur 2321-4992 et choisir la bonne entrée Hekate pour OpenPak.",
+          "2321-4992 touche les jeux en ligne récents sur Switch (comme Splatoon 3, Super Mario Bros. Wonder et Pokémon) quand la Switch démarre package3 standard ou fusee.bin.",
+          "Lancez toujours votre entrée Launch habituelle — More configs sert uniquement la première fois.",
+          "Étape 1 : Vérifiez package3-openpak dans hekate_ipl.ini et /bootloader/ini/.",
+          "Étape 2 : Mettez à jour Switch Patcher en v{{PATCHER_VER}}+, choisissez OpenPak et redémarrez.",
+          "Consultez status.openpak.org, mettez le jeu à jour ou allez sur openpak.org/help."
+        ]
+      },
+      "it": {
+        "title": "Risolvere errore 2321-4992 e quale voce Hekate avviare",
+        "steps": [
+          "Come risolvere l’errore 2321-4992 e scegliere la voce Hekate giusta per OpenPak.",
+          "2321-4992 colpisce i giochi online recenti per Switch (come Splatoon 3, Super Mario Bros. Wonder e Pokémon) quando la Switch avvia package3 stock o fusee.bin.",
+          "Avvia sempre la solita voce in Launch — More configs serve solo la prima volta.",
+          "Passo 1: Verifica package3-openpak in hekate_ipl.ini e controlla /bootloader/ini/.",
+          "Passo 2: Aggiorna Switch Patcher alla v{{PATCHER_VER}}+, scegli OpenPak e riavvia.",
+          "Controlla status.openpak.org, aggiorna il gioco o visita openpak.org/help."
+        ]
+      },
+      "ja": {
+        "title": "エラー 2321-4992 の修正と起動するHekateエントリ",
+        "steps": [
+          "エラー2321-4992を修正し、OpenPak用の正しいHekateエントリを選ぶ方法。",
+          "package3-openpak ではなく標準の package3 や fusee.bin で起動すると、Splatoon 3 やマリオワンダーなどのオンライン対応ゲームで2321-4992が出ます。",
+          "普段は必ずHekateのLaunchから起動してください。More configsは初回のみです。",
+          "ステップ1：hekate_ipl.ini の package3-openpak と /bootloader/ini/ の上書きを確認します。",
+          "ステップ2：Switch Patcherを v{{PATCHER_VER}}+ に更新し、OpenPakを再選択して再起動します。",
+          "status.openpak.org の確認、ゲーム更新、または openpak.org/help へご相談ください。"
+        ]
+      },
+      "ko": {
+        "title": "오류 2321-4992 해결 및 부팅할 Hekate 항목",
+        "steps": [
+          "Switch 오류 2321-4992를 해결하고 올바른 Hekate 부팅 항목을 고르는 방법.",
+          "package3-openpak 대신 기본 package3나 fusee.bin으로 부팅하면 스플래툰 3, 슈퍼 마리오브라더스 원더 같은 최신 온라인 게임에서 2321-4992가 떠요.",
+          "항상 평소 Hekate Launch 항목으로 부팅하세요 — More configs는 첫 설치 때만 필요해요.",
+          "1단계: hekate_ipl.ini에서 package3-openpak을 확인하고 /bootloader/ini/도 점검하세요.",
+          "2단계: Switch Patcher를 v{{PATCHER_VER}}+로 업데이트하고 OpenPak을 다시 선택한 뒤 재부팅하세요.",
+          "status.openpak.org를 확인하거나 게임을 업데이트하고 openpak.org/help에 문의하세요."
+        ]
+      },
+      "pl": {
+        "title": "Napraw błąd 2321-4992 i wybierz wpis Hekate",
+        "steps": [
+          "Jak naprawić błąd 2321-4992 na Switchu i wybrać właściwy wpis Hekate dla OpenPak.",
+          "2321-4992 pojawia się w nowszych grach online na Switcha (np. Splatoon 3, Super Mario Bros. Wonder i Pokémon), gdy Switch uruchamia zwykłe package3 lub fusee.bin.",
+          "Zawsze uruchamiaj zwykły wpis w Hekate Launch — More configs służy tylko przy pierwszej instalacji.",
+          "Krok 1: Sprawdź package3-openpak w hekate_ipl.ini oraz /bootloader/ini/ pod kątem nadpisań.",
+          "Krok 2: Zaktualizuj Switch Patcher do v{{PATCHER_VER}}+, wybierz OpenPak i zrestartuj.",
+          "Sprawdź status.openpak.org, zaktualizuj grę lub wejdź na openpak.org/help."
+        ]
+      },
+      "nl": {
+        "title": "Fout 2321-4992 oplossen & welke Hekate-regel kiezen",
+        "steps": [
+          "Zo los je Switch-fout 2321-4992 op en kies je de juiste Hekate-opstartregel voor OpenPak.",
+          "2321-4992 treft nieuwere Switch-onlinegames (zoals Splatoon 3, Super Mario Bros. Wonder en Pokémon) wanneer de Switch standaard package3 of fusee.bin start.",
+          "Start altijd je gewone Hekate Launch-regel — More configs is alleen voor de eerste installatie.",
+          "Stap 1: Controleer package3-openpak in hekate_ipl.ini en check /bootloader/ini/.",
+          "Stap 2: Update Switch Patcher naar v{{PATCHER_VER}}+, kies OpenPak opnieuw en herstart.",
+          "Bekijk status.openpak.org, update je game of ga naar openpak.org/help."
+        ]
+      },
+      "ru": {
+        "title": "Исправление ошибки 2321-4992 и выбор правильной записи Hekate",
+        "steps": [
+          "Ошибка 2321-4992 возникает в новых онлайн-играх (Splatoon 3, Super Mario Bros. Wonder, Pokémon и др.), если консоль загрузила обычный package3 или fusee.bin вместо package3-openpak.",
+          "После первой установки всегда запускайте консоль через обычную запись Launch в hekate (More configs нужен только для первого запуска).",
+          "Проверьте bootloader/hekate_ipl.ini и папку /bootloader/ini/, чтобы использовался atmosphere/package3-openpak.",
+          "Обновите OpenPak Switch Patcher, выберите OpenPak ещё раз и перезагрузите консоль."
+        ]
+      }
+    }
+  },
+  {
+    "key": "guide-08-fix-nat-type-f",
+    "guide_slug": "08-fix-nat-type-f",
+    "tag": "Switch",
+    "error_codes": [
+      "2618-0201",
+      "2618-0006",
+      "2618-0513"
+    ],
+    "exact_phrases": [
+      "nat type f",
+      "nat tipo f",
+      "nat-typ f",
+      "nat de type f"
+    ],
+    "keyword_groups": [
+      [
+        "2618-0201"
+      ],
+      [
+        "2618-0006"
+      ],
+      [
+        "2618-0513"
+      ],
+      [
+        "nat",
+        "type",
+        "f"
+      ],
+      [
+        "nat",
+        "tipo",
+        "f"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Fix NAT Type F & 2618-0201 / 2618-0006",
+        "steps": [
+          "How to fix NAT Type F and errors 2618-0201 or 2618-0006 on OpenPak.",
+          "2618-0201 blocks joining peers; 2618-0006 and NAT Type F mean the NAT check failed.",
+          "Step 1: Update Switch Patcher to v0.4.1+ (fixes UDP/% DNS and routes nncs1/nncs2).",
+          "Step 2: Press X (Network Diagnostics), A (Repair network configuration), A to confirm, then reboot.",
+          "Step 3: Rule out ISP CGNAT or hotspots, or press Y to save /switch/openpak/diagnostics.txt.",
+          "Full NAT guide at docs.openpak.org and support at openpak.org/help."
+        ]
+      },
+      "es": {
+        "title": "Solucionar NAT tipo F y 2618-0201 / 2618-0006",
+        "steps": [
+          "Cómo solucionar NAT tipo F y los errores 2618-0201 o 2618-0006 en OpenPak.",
+          "2618-0201 impide unirte a otros; 2618-0006 y NAT tipo F indican fallo en la prueba NAT.",
+          "Paso 1: Actualiza Switch Patcher a v0.4.1+ (corrige UDP/% y enruta nncs1/nncs2).",
+          "Paso 2: Pulsa X (Network Diagnostics), A (Repair network configuration), A y reinicia.",
+          "Paso 3: Descarta CGNAT o datos móviles, o pulsa Y para guardar /switch/openpak/diagnostics.txt.",
+          "Guía NAT en docs.openpak.org y soporte en openpak.org/help."
+        ]
+      },
+      "pt": {
+        "title": "Corrigir NAT tipo F e 2618-0201 / 2618-0006",
+        "steps": [
+          "Como corrigir NAT tipo F e os erros 2618-0201 ou 2618-0006 no OpenPak.",
+          "2618-0201 impede entrar em salas; 2618-0006 e NAT tipo F indicam falha no teste NAT.",
+          "Passo 1: Atualize o Switch Patcher para v0.4.1+ (corrige UDP/% e rotas nncs1/nncs2).",
+          "Passo 2: Aperte X (Network Diagnostics), A (Repair network configuration), A e reinicie.",
+          "Passo 3: Descarte CGNAT ou dados móveis, ou aperte Y para salvar /switch/openpak/diagnostics.txt.",
+          "Guia NAT em docs.openpak.org e ajuda em openpak.org/help."
+        ]
+      },
+      "de": {
+        "title": "NAT-Typ F & 2618-0201 / 2618-0006 beheben",
+        "steps": [
+          "So behebst du NAT-Typ F und die Fehler 2618-0201 oder 2618-0006.",
+          "2618-0201 blockiert Spieler-Verbindungen; 2618-0006 und NAT-Typ F sind NAT-Test-Fehler.",
+          "Schritt 1: Aktualisiere Switch Patcher auf v0.4.1+ (behebt UDP/% und nncs1/nncs2).",
+          "Schritt 2: Drücke X (Network Diagnostics), A (Repair network configuration), A und starte neu.",
+          "Schritt 3: CGNAT oder Hotspot ausschließen, oder Y für /switch/openpak/diagnostics.txt drücken.",
+          "NAT-Anleitung auf docs.openpak.org und Hilfe unter openpak.org/help."
+        ]
+      },
+      "fr": {
+        "title": "Corriger NAT de type F et 2618-0201 / 2618-0006",
+        "steps": [
+          "Comment corriger le NAT type F et les erreurs 2618-0201 ou 2618-0006 sur OpenPak.",
+          "2618-0201 bloque les pairs ; 2618-0006 et NAT type F indiquent un échec du test NAT.",
+          "Étape 1 : Mettez à jour Switch Patcher en v0.4.1+ (corrige UDP/% et nncs1/nncs2).",
+          "Étape 2 : Appuyez sur X (Network Diagnostics), A (Repair), A puis redémarrez.",
+          "Étape 3 : Écartez CGNAT ou mobile, ou appuyez sur Y pour /switch/openpak/diagnostics.txt.",
+          "Guide NAT sur docs.openpak.org et aide sur openpak.org/help."
+        ]
+      },
+      "it": {
+        "title": "Risolvere NAT tipo F e 2618-0201 / 2618-0006",
+        "steps": [
+          "Come risolvere NAT tipo F e gli errori 2618-0201 o 2618-0006 su OpenPak.",
+          "2618-0201 blocca i giocatori; 2618-0006 e NAT tipo F indicano test NAT fallito.",
+          "Passo 1: Aggiorna Switch Patcher a v0.4.1+ (corregge UDP/% e nncs1/nncs2).",
+          "Passo 2: Premi X (Network Diagnostics), A (Repair), A per confermare, poi riavvia.",
+          "Passo 3: Escludi CGNAT o hotspot, o premi Y per salvare /switch/openpak/diagnostics.txt.",
+          "Guida NAT su docs.openpak.org e supporto su openpak.org/help."
+        ]
+      },
+      "ja": {
+        "title": "NATタイプ F と 2618-0201 / 2618-0006 の修正",
+        "steps": [
+          "OpenPakでNATタイプFやエラー2618-0201 / 2618-0006を修正する方法。",
+          "2618-0201は他者との接続失敗、2618-0006とNATタイプFはNAT確認の失敗です。",
+          "ステップ1：Switch Patcherを v0.4.1+ に更新します（UDP/% DNS修正とnncs1/nncs2経路）。",
+          "ステップ2：X（Network Diagnostics）、A（修復）、Aで確定の順に押し、再起動します。",
+          "ステップ3：CGNATやテザリングを確認するか、Yで /switch/openpak/diagnostics.txt を保存します。",
+          "NATガイドは docs.openpak.org、サポートは openpak.org/help をご覧ください。"
+        ]
+      },
+      "ko": {
+        "title": "NAT 타입 F 및 2618-0201 / 2618-0006 해결하기",
+        "steps": [
+          "OpenPak에서 NAT 타입 F와 오류 2618-0201 또는 2618-0006을 해결하는 방법.",
+          "2618-0201은 다른 플레이어 연결 실패, 2618-0006과 NAT 타입 F는 NAT 검사 실패를 뜻해요.",
+          "1단계: Switch Patcher를 v0.4.1+로 업데이트하세요(UDP/% DNS 및 nncs1/nncs2 수정).",
+          "2단계: X(Network Diagnostics), A(복구), A 확인을 누른 뒤 재부팅하세요.",
+          "3단계: CGNAT나 핫스팟 여부를 확인하거나 Y로 /switch/openpak/diagnostics.txt를 저장하세요.",
+          "전체 NAT 가이드는 docs.openpak.org, 지원은 openpak.org/help에서 확인하세요."
+        ]
+      },
+      "pl": {
+        "title": "Jak naprawić NAT typu F i 2618-0201 / 2618-0006",
+        "steps": [
+          "Jak naprawić NAT typu F oraz błędy 2618-0201 lub 2618-0006 w OpenPak.",
+          "2618-0201 blokuje graczy; 2618-0006 i NAT typu F oznaczają nieudany test NAT.",
+          "Krok 1: Zaktualizuj Switch Patcher do v0.4.1+ (naprawia UDP/% DNS i nncs1/nncs2).",
+          "Krok 2: Naciśnij X (Network Diagnostics), A (Repair), A aby potwierdzić, i zrestartuj.",
+          "Krok 3: Wyklucz CGNAT lub hotspot albo naciśnij Y, aby zapisać /switch/openpak/diagnostics.txt.",
+          "Pełny poradnik NAT na docs.openpak.org i pomoc na openpak.org/help."
+        ]
+      },
+      "nl": {
+        "title": "NAT-type F & 2618-0201 / 2618-0006 oplossen",
+        "steps": [
+          "Zo los je NAT-type F en fouten 2618-0201 of 2618-0006 op met OpenPak.",
+          "2618-0201 blokkeert spelers; 2618-0006 en NAT-type F betekenen dat de NAT-check is mislukt.",
+          "Stap 1: Update Switch Patcher naar v0.4.1+ (lost UDP/% DNS en nncs1/nncs2 op).",
+          "Stap 2: Druk op X (Network Diagnostics), A (Repair), A om te bevestigen, en herstart.",
+          "Stap 3: Sluit CGNAT of hotspots uit, of druk op Y voor /switch/openpak/diagnostics.txt.",
+          "Volledige NAT-gids op docs.openpak.org en hulp op openpak.org/help."
+        ]
+      },
+      "ru": {
+        "title": "Исправление NAT Type F и ошибок 2618-0201 / 2618-0006",
+        "steps": [
+          "Сначала проверьте status.openpak.org и убедитесь, что на консоли не установлено два сетевых переключателя одновременно.",
+          "Обновите OpenPak Switch Patcher до версии v0.4.1 или новее (из OpenPak eShop), заново выберите OpenPak и перезагрузите консоль.",
+          "На экране списка сетей в Switch Patcher нажмите X для запуска диагностики сети и при необходимости нажмите A для исправления конфигурации, затем перезагрузите консоль.",
+          "Если проблема остаётся, нажмите Y на экране диагностики, чтобы сохранить /switch/openpak/diagnostics.txt, и проверьте другой интернет (например, точку доступа телефона), чтобы исключить строгий NAT/CGNAT провайдера."
+        ]
+      }
+    }
+  },
+  {
+    "key": "guide-09-fix-cloud-saves-prodkeys",
+    "guide_slug": "09-fix-cloud-saves-prodkeys",
+    "tag": "Switch",
+    "error_codes": [],
+    "exact_phrases": [
+      "save data cloud not set up",
+      "ksp-retail-modulus",
+      "ksp modulus"
+    ],
+    "keyword_groups": [
+      [
+        "prod.keys",
+        "cloud"
+      ],
+      [
+        "prod.keys",
+        "save"
+      ],
+      [
+        "prod.keys",
+        "lockpick"
+      ],
+      [
+        "cloud",
+        "saves",
+        "not set up"
+      ],
+      [
+        "save data cloud",
+        "openpak"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Fix “Save Data Cloud not set up” (prod.keys)",
+        "steps": [
+          "How to enable Save Data Cloud on OpenPak using your own prod.keys.",
+          "Online play, Friends, News, and OpenPak eShop already work — Cloud Saves are optional.",
+          "Step 1: Update Switch Patcher if asked for ksp-retail-modulus.bin, then dump keys with Lockpick_RCM.",
+          "Step 2: Confirm sdmc:/switch/prod.keys exists — never share prod.keys with anyone.",
+          "Step 3: Select OpenPak and reboot — the patcher extracts the 256-byte modulus automatically.",
+          "Optional PC extraction guide at docs.openpak.org and help at openpak.org/help."
+        ]
+      },
+      "es": {
+        "title": "Solucionar “Save Data Cloud not set up” (prod.keys)",
+        "steps": [
+          "Cómo activar el guardado en la nube en OpenPak con tu propio prod.keys.",
+          "Juego online, Amigos, Noticias y eShop ya funcionan — la nube es opcional.",
+          "Paso 1: Actualiza si pide ksp-retail-modulus.bin y vuelca claves con Lockpick_RCM.",
+          "Paso 2: Confirma sdmc:/switch/prod.keys — nunca compartas prod.keys con nadie.",
+          "Paso 3: Elige OpenPak y reinicia — el patcher extrae el módulo de 256 bytes solo.",
+          "Guía opcional para PC en docs.openpak.org y ayuda en openpak.org/help."
+        ]
+      },
+      "pt": {
+        "title": "Corrigir “Save Data Cloud not set up” (prod.keys)",
+        "steps": [
+          "Como ativar o salvamento na nuvem no OpenPak usando seu próprio prod.keys.",
+          "Online, Amigos, Notícias e eShop já funcionam — saves na nuvem são opcionais.",
+          "Passo 1: Atualize se pedir ksp-retail-modulus.bin e extraia chaves com Lockpick_RCM.",
+          "Passo 2: Confirme sdmc:/switch/prod.keys — nunca compartilhe prod.keys com ninguém.",
+          "Passo 3: Escolha OpenPak e reinicie — o patcher extrai o módulo de 256 bytes sozinho.",
+          "Guia opcional para PC em docs.openpak.org e ajuda em openpak.org/help."
+        ]
+      },
+      "de": {
+        "title": "“Save Data Cloud not set up” beheben (prod.keys)",
+        "steps": [
+          "So aktivierst du Speicherdaten-Cloud auf OpenPak mit deiner prod.keys.",
+          "Online-Spielen, Freunde, News und eShop gehen schon — Cloud-Saves sind optional.",
+          "Schritt 1: Bei ksp-retail-modulus.bin erst updaten, dann Keys mit Lockpick_RCM dumpen.",
+          "Schritt 2: Prüfe sdmc:/switch/prod.keys — teile prod.keys niemals.",
+          "Schritt 3: OpenPak wählen und neu starten — das 256-Byte-Modulus wird automatisch extrahiert.",
+          "Optionale PC-Anleitung auf docs.openpak.org und Hilfe unter openpak.org/help."
+        ]
+      },
+      "fr": {
+        "title": "Corriger « Save Data Cloud not set up » (prod.keys)",
+        "steps": [
+          "Comment activer le cloud de sauvegardes sur OpenPak avec votre prod.keys.",
+          "Jeu en ligne, Amis, Nouvelles et eShop marchent déjà — le cloud est optionnel.",
+          "Étape 1 : Mettez à jour si ksp-retail-modulus.bin est demandé, puis extrayez avec Lockpick_RCM.",
+          "Étape 2 : Vérifiez sdmc:/switch/prod.keys — ne partagez jamais prod.keys.",
+          "Étape 3 : Choisissez OpenPak et redémarrez — le module de 256 octets est extrait seul.",
+          "Guide PC optionnel sur docs.openpak.org et aide sur openpak.org/help."
+        ]
+      },
+      "it": {
+        "title": "Risolvere “Save Data Cloud not set up” (prod.keys)",
+        "steps": [
+          "Come attivare i salvataggi cloud su OpenPak con il tuo prod.keys.",
+          "Online, Amici, Notizie ed eShop funzionano già — il cloud è opzionale.",
+          "Passo 1: Aggiorna se chiede ksp-retail-modulus.bin, poi estrai con Lockpick_RCM.",
+          "Passo 2: Conferma sdmc:/switch/prod.keys — non condividere mai prod.keys.",
+          "Passo 3: Scegli OpenPak e riavvia — il modulo da 256 byte viene estratto da solo.",
+          "Guida PC opzionale su docs.openpak.org e aiuto su openpak.org/help."
+        ]
+      },
+      "ja": {
+        "title": "「Save Data Cloud not set up」の修正 (prod.keys)",
+        "steps": [
+          "自分の prod.keys を使って OpenPak でクラウドセーブを有効にする方法。",
+          "オンラインプレイ、フレンド、ニュース、OpenPak eShop はすでに使えます — クラウドは任意です。",
+          "ステップ1：ksp-retail-modulus.bin を求められたら更新し、Lockpick_RCM でキーを抽出します。",
+          "ステップ2：sdmc:/switch/prod.keys を確認します — prod.keys は誰にも共有しないでください。",
+          "ステップ3：OpenPakを選んで再起動します — 256バイトのモジュラスが自動抽出されます。",
+          "PC抽出の任意ガイドは docs.openpak.org、ヘルプは openpak.org/help をご覧ください。"
+        ]
+      },
+      "ko": {
+        "title": "“Save Data Cloud not set up” 해결하기 (prod.keys)",
+        "steps": [
+          "직접 추출한 prod.keys로 OpenPak 클라우드 세이브를 켜는 방법.",
+          "온라인 플레이, 친구, 뉴스, OpenPak eShop은 이미 작동해요 — 클라우드는 선택 사항이에요.",
+          "1단계: ksp-retail-modulus.bin을 요구하면 먼저 업데이트하고 Lockpick_RCM으로 키를 추출하세요.",
+          "2단계: sdmc:/switch/prod.keys를 확인하세요 — prod.keys는 절대 누구와도 공유하지 마세요.",
+          "3단계: OpenPak을 선택하고 재부팅하세요 — 256바이트 모듈러스가 자동으로 추출돼요.",
+          "선택 PC 추출 가이드는 docs.openpak.org, 도움말은 openpak.org/help에서 확인하세요."
+        ]
+      },
+      "pl": {
+        "title": "Jak naprawić „Save Data Cloud not set up” (prod.keys)",
+        "steps": [
+          "Jak włączyć zapisy w chmurze na OpenPak za pomocą własnego pliku prod.keys.",
+          "Gra online, Znajomi, Wiadomości i OpenPak eShop już działają — chmura jest opcjonalna.",
+          "Krok 1: Zaktualizuj Switch Patcher, jeśli prosi o ksp-retail-modulus.bin, i zrzuć klucze przez Lockpick_RCM.",
+          "Krok 2: Sprawdź, czy sdmc:/switch/prod.keys istnieje — nigdy nikomu go nie udostępniaj.",
+          "Krok 3: Wybierz OpenPak i zrestartuj — patcher automatycznie wyciągnie 256-bajtowy modulus.",
+          "Opcjonalny poradnik PC na docs.openpak.org i pomoc na openpak.org/help."
+        ]
+      },
+      "nl": {
+        "title": "“Save Data Cloud not set up” oplossen (prod.keys)",
+        "steps": [
+          "Zo schakel je Save Data Cloud in op OpenPak met je eigen prod.keys.",
+          "Online spelen, Vrienden, Nieuws en OpenPak eShop werken al — cloudopslag is optioneel.",
+          "Stap 1: Update Switch Patcher bij ksp-retail-modulus.bin en dump keys met Lockpick_RCM.",
+          "Stap 2: Controleer of sdmc:/switch/prod.keys bestaat — deel prod.keys nooit met anderen.",
+          "Stap 3: Kies OpenPak en herstart — de patcher haalt de 256-byte modulus automatisch op.",
+          "Optionele pc-gids op docs.openpak.org en hulp op openpak.org/help."
+        ]
+      },
+      "ru": {
+        "title": "Исправление «Save Data Cloud not set up» (prod.keys)",
+        "steps": [
+          "Онлайн-игра, список друзей, новости и OpenPak eShop уже работают — откатывать прошивку не нужно. Облачные сохранения опциональны.",
+          "Если нужна поддержка облачных сохранений, сначала обновите OpenPak Switch Patcher из OpenPak eShop.",
+          "Снимите файл prod.keys с помощью Lockpick_RCM и убедитесь, что он лежит по пути sdmc:/switch/prod.keys (никогда никому не отправляйте этот файл!).",
+          "Откройте Switch Patcher, снова выберите OpenPak и перезагрузите консоль."
+        ]
+      }
+    }
+  },
+  {
+    "key": "guide-10-openpak-hoc",
+    "guide_slug": "10-openpak-hoc",
+    "tag": "Switch",
+    "error_codes": [],
+    "exact_phrases": [
+      "horizon-oc",
+      "hoc-clk",
+      "hoc.kip",
+      "openpak + hoc",
+      "openpak+hoc"
+    ],
+    "keyword_groups": [
+      [
+        "hoc",
+        "openpak"
+      ],
+      [
+        "overclock",
+        "openpak"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Using OpenPak + HOC Safely & Recovery",
+        "steps": [
+          "How to enable OpenPak + HOC safely and recover if your Switch hits a conflict or won't boot.",
+          "Update to v{{PATCHER_VER}}+ for official Horizon-OC 2.6.2 hoc-clk, and back up NAND, PRODINFO & SD first.",
+          "Remove standalone hoc.kip, custom Loader overrides, and manual kip1 lines before enabling HOC.",
+          "Select OpenPak + HOC, press Y to accept the warning, and reboot. Disable HOC before updating firmware.",
+          "PC rollback: move those 4 HOC files off the SD card, boot OpenPak, and re-select OpenPak.",
+          "Full Horizon-OC docs and recovery steps at docs.openpak.org."
+        ]
+      },
+      "es": {
+        "title": "Usar OpenPak + HOC con seguridad y recuperación",
+        "steps": [
+          "Cómo activar OpenPak + HOC con seguridad y recuperar tu Switch si hay conflicto o no arranca.",
+          "Actualiza a v{{PATCHER_VER}}+ para hoc-clk 2.6.2 oficial y respalda NAND, PRODINFO y SD.",
+          "Quita hoc.kip independiente, otros Loader y líneas kip1 manuales antes de activar HOC.",
+          "Elige OpenPak + HOC, acepta con Y y reinicia. Desactiva HOC antes de actualizar firmware.",
+          "En PC: saca esos 4 archivos de la SD, arranca OpenPak normal y vuelve a elegir OpenPak.",
+          "Guía completa y recuperación en docs.openpak.org."
+        ]
+      },
+      "pt": {
+        "title": "Usar OpenPak + HOC com segurança e recuperação",
+        "steps": [
+          "Como ativar o OpenPak + HOC com segurança e recuperar o Switch se der conflito ou não iniciar.",
+          "Atualize para v{{PATCHER_VER}}+ pelo hoc-clk 2.6.2 oficial e faça backup de NAND, PRODINFO e SD.",
+          "Remova hoc.kip avulso, outros Loaders e linhas kip1 manuais antes de ativar o HOC.",
+          "Escolha OpenPak + HOC, confirme com Y e reinicie. Desative o HOC antes de atualizar o firmware.",
+          "No PC: mova esses 4 arquivos do SD, inicie o OpenPak padrão e selecione OpenPak novamente.",
+          "Documentação e recuperação completa em docs.openpak.org."
+        ]
+      },
+      "de": {
+        "title": "OpenPak + HOC sicher nutzen & wiederherstellen",
+        "steps": [
+          "So nutzt du OpenPak + HOC sicher und stellst deine Switch bei einem Konflikt wieder her.",
+          "Update auf v{{PATCHER_VER}}+ für hoc-clk 2.6.2 und sichere vorher NAND, PRODINFO und SD.",
+          "Entferne alte hoc.kip-Dateien, fremde Loader und manuelle kip1-Zeilen vor dem Aktivieren.",
+          "Wähle OpenPak + HOC, drücke Y zum Bestätigen und starte neu.",
+          "PC-Rollback: verschiebe die 4 HOC-Dateien von der SD, starte OpenPak und wähle es neu.",
+          "Alle Details und Hilfe findest du unter docs.openpak.org."
+        ]
+      },
+      "fr": {
+        "title": "Utiliser OpenPak + HOC en sécurité et récupérer",
+        "steps": [
+          "Comment activer OpenPak + HOC en sécurité et récupérer en cas de conflit ou d'écran noir.",
+          "Mettez à jour vers v{{PATCHER_VER}}+ et sauvegardez NAND, PRODINFO et SD.",
+          "Retirez hoc.kip isolé, tout Loader tiers et les lignes kip1 manuelles avant d'activer HOC.",
+          "Choisissez OpenPak + HOC, validez avec Y et redémarrez.",
+          "Sur PC : sortez ces 4 fichiers HOC de la SD, lancez OpenPak normal et réappliquez-le.",
+          "Guides complets et récupération sur docs.openpak.org."
+        ]
+      },
+      "it": {
+        "title": "Usare OpenPak + HOC in sicurezza e ripristino",
+        "steps": [
+          "Come attivare OpenPak + HOC in sicurezza e ripristinare la Switch in caso di conflitto.",
+          "Aggiorna a v{{PATCHER_VER}}+ per hoc-clk 2.6.2 e salva NAND, PRODINFO e SD.",
+          "Rimuovi hoc.kip autonomo, Loader custom e righe kip1 manuali prima di attivare HOC.",
+          "Scegli OpenPak + HOC, conferma con Y e riavvia.",
+          "Su PC: sposta quei 4 file HOC dalla SD, avvia OpenPak standard e riselezionalo.",
+          "Guida completa e ripristino su docs.openpak.org."
+        ]
+      },
+      "ja": {
+        "title": "OpenPak + HOC を安全に使う・復旧する",
+        "steps": [
+          "OpenPak + HOC を安全に有効化し、競合や起動不能時に復旧する手順です。",
+          "v{{PATCHER_VER}}+ へ更新し、NAND・PRODINFO・SD を必ずバックアップしてください。",
+          "有効化前に単体 hoc.kip、カスタム Loader、手動 kip1 行を削除します。",
+          "OpenPak + HOC を選んで Y で承諾し再起動。FW 更新前は必ず無効化してください。",
+          "PC 復元：4 つの HOC ファイルを SD から退避し、OpenPak を起動して再選択します。",
+          "Horizon-OC の詳細と復旧手順は docs.openpak.org にあります。"
+        ]
+      },
+      "ko": {
+        "title": "OpenPak + HOC 안전하게 사용 및 복구",
+        "steps": [
+          "OpenPak + HOC를 안전하게 켜고, 충돌이나 부팅 불가 시 복구하는 방법입니다.",
+          "v{{PATCHER_VER}}+로 업데이트하고 NAND, PRODINFO, SD 카드를 먼저 백업하세요.",
+          "HOC를 켜기 전에 단독 hoc.kip, 커스텀 Loader, 수동 kip1 줄을 제거하세요.",
+          "OpenPak + HOC 선택 후 Y로 수락하고 재부팅하세요. 펌웨어 업데이트 전에는 끄세요.",
+          "PC 복구: HOC 파일 4개를 SD에서 빼고 OpenPak으로 부팅해 다시 선택하세요.",
+          "전체 Horizon-OC 가이드와 복구 절차는 docs.openpak.org에서 확인하세요."
+        ]
+      },
+      "pl": {
+        "title": "Bezpieczne używanie OpenPak + HOC i odzyskiwanie",
+        "steps": [
+          "Jak bezpiecznie włączyć OpenPak + HOC i odzyskać Switcha po konflikcie lub braku startu.",
+          "Zaktualizuj do v{{PATCHER_VER}}+ (oficjalny hoc-clk 2.6.2) i zrób kopię NAND, PRODINFO oraz SD.",
+          "Usuń osobny hoc.kip, własny Loader i ręczne linie kip1 przed włączeniem HOC.",
+          "Wybierz OpenPak + HOC, potwierdź Y i zrestartuj. Wyłącz HOC przed aktualizacją firmware.",
+          "Na PC przenieś te 4 pliki HOC z SD, uruchom OpenPak i wybierz OpenPak ponownie.",
+          "Pełna dokumentacja Horizon-OC i odzyskiwania na docs.openpak.org."
+        ]
+      },
+      "nl": {
+        "title": "OpenPak + HOC veilig gebruiken & herstellen",
+        "steps": [
+          "Zo schakel je OpenPak + HOC veilig in en herstel je bij een conflict of opstartfout.",
+          "Werk bij naar v{{PATCHER_VER}}+ voor officiële hoc-clk 2.6.2 en back-up NAND, PRODINFO & SD.",
+          "Verwijder losse hoc.kip, eigen Loader en handmatige kip1-regels voordat je HOC inschakelt.",
+          "Kies OpenPak + HOC, bevestig met Y en herstart. Schakel HOC uit vóór elke firmware-update.",
+          "PC-herstel: verplaats die 4 HOC-bestanden van de SD, start OpenPak en kies opnieuw OpenPak.",
+          "Volledige Horizon-OC-gids en herstelstappen op docs.openpak.org."
+        ]
+      },
+      "ru": {
+        "title": "Безопасное использование OpenPak + HOC и восстановление",
+        "steps": [
+          "Обновите OpenPak Switch Patcher до версии v0.4.2 или новее и сделайте резервную копию NAND, PRODINFO и SD-карты.",
+          "Перед включением режима OpenPak + HOC удалите сторонний hoc.kip, пользовательские переопределения Loader и ручные строки kip1 из hekate_ipl.ini.",
+          "Откройте Switch Patcher, выберите режим OpenPak + HOC и перезагрузите консоль.",
+          "Если консоль не запускается, выключите её, уберите управляемые файлы HOC с SD-карты (сохранив резервную копию), загрузите обычный OpenPak и снова выберите OpenPak."
+        ]
+      }
+    }
+  },
+  {
+    "key": "guide-11-uninstall-black-screen",
+    "guide_slug": "11-uninstall-black-screen",
+    "tag": "Switch",
+    "error_codes": [],
+    "exact_phrases": [
+      "switch back to nintendo",
+      "uninstall openpak",
+      "desinstalar openpak",
+      "black screen",
+      "pantalla negra",
+      "tela preta",
+      "schermo nero",
+      "ecran noir",
+      "czarny ekran",
+      "zwart scherm"
+    ],
+    "keyword_groups": [
+      [
+        "uninstall",
+        "openpak"
+      ],
+      [
+        "revert",
+        "nintendo",
+        "openpak"
+      ],
+      [
+        "voltar",
+        "nintendo",
+        "openpak"
+      ],
+      [
+        "volver",
+        "nintendo",
+        "openpak"
+      ],
+      [
+        "black",
+        "screen",
+        "switch"
+      ],
+      [
+        "black",
+        "screen",
+        "openpak"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Switch Back to Nintendo / Uninstall / Recover from Black Screen",
+        "steps": [
+          "How to switch back to Nintendo, uninstall OpenPak, or recover from a black screen on PC.",
+          "Normal revert: open Switch Patcher, select Nintendo, and reboot. Works on any firmware.",
+          "If revert fails or the console won't boot, back up those 3 folders on a PC first.",
+          "Restore boot.original to hekate_ipl.ini, drop .bak from hosts backups, and move package3-openpak off SD.",
+          "After an Atmosphère update, temporarily move /atmosphere/contents/ folders aside to rule out sysmodules.",
+          "Full PC recovery guide at docs.openpak.org."
+        ]
+      },
+      "es": {
+        "title": "Volver a Nintendo / Desinstalar / Recuperar de pantalla negra",
+        "steps": [
+          "Cómo volver a Nintendo, desinstalar OpenPak o recuperar tu Switch de una pantalla negra.",
+          "Reversión normal: abre Switch Patcher, elige Nintendo y reinicia.",
+          "Si falla o no arranca, haz copia de esas 3 carpetas en un PC primero.",
+          "Restaura boot.original a hekate_ipl.ini, quita .bak de hosts y saca package3-openpak.",
+          "Tras actualizar Atmosphère, aparta /atmosphere/contents/ para descartar sysmodules viejos.",
+          "Guía completa de recuperación en docs.openpak.org."
+        ]
+      },
+      "pt": {
+        "title": "Voltar para a Nintendo / Desinstalar / Recuperar tela preta",
+        "steps": [
+          "Como voltar para a Nintendo, desinstalar o OpenPak ou recuperar o Switch de tela preta.",
+          "Reversão normal: abra o Switch Patcher, escolha Nintendo e reinicie.",
+          "Se falhar ou não iniciar, faça backup dessas 3 pastas no PC primeiro.",
+          "Restaure boot.original para hekate_ipl.ini, tire .bak dos hosts e mova package3-openpak do SD.",
+          "Após atualizar o Atmosphère, afaste /atmosphere/contents/ para testar sysmodules.",
+          "Guia completo de recuperação em docs.openpak.org."
+        ]
+      },
+      "de": {
+        "title": "Zurück zu Nintendo / Deinstallieren / Blackscreen retten",
+        "steps": [
+          "So kehrst du zu Nintendo zurück, deinstallierst OpenPak oder rettest einen Blackscreen.",
+          "Normal: Switch Patcher öffnen, Nintendo wählen und neu starten.",
+          "Bei Fehler oder Boot-Ausfall zuerst diese 3 Ordner am PC sichern.",
+          "boot.original nach hekate_ipl.ini kopieren, .bak entfernen, package3-openpak wegschieben.",
+          "Nach Atmosphère-Update Ordner in /atmosphere/contents/ kurz beiseiteschieben.",
+          "Komplette Rettungsanleitung auf docs.openpak.org."
+        ]
+      },
+      "fr": {
+        "title": "Revenir à Nintendo / Désinstaller / Écran noir",
+        "steps": [
+          "Comment revenir à Nintendo, désinstaller OpenPak ou réparer un écran noir sur PC.",
+          "Retour normal : ouvrez Switch Patcher, choisissez Nintendo et redémarrez.",
+          "En cas d'échec ou d'écran noir, sauvegardez ces 3 dossiers sur PC d'abord.",
+          "Restaurez boot.original, retirez .bak des hosts et sortez package3-openpak.",
+          "Après une MAJ Atmosphère, écartez /atmosphere/contents/ pour tester les sysmodules.",
+          "Guide complet de récupération sur docs.openpak.org."
+        ]
+      },
+      "it": {
+        "title": "Tornare a Nintendo / Disinstallare / Schermo nero",
+        "steps": [
+          "Come tornare a Nintendo, disinstallare OpenPak o recuperare uno schermo nero da PC.",
+          "Ripristino normale: apri Switch Patcher, scegli Nintendo e riavvia.",
+          "Se fallisce o non si avvia, salva prima queste 3 cartelle su PC.",
+          "Ripristina boot.original, togli .bak dagli hosts e sposta package3-openpak.",
+          "Dopo un aggiornamento Atmosphère, sposta /atmosphere/contents/ per testare i sysmodule.",
+          "Guida completa di ripristino su docs.openpak.org."
+        ]
+      },
+      "ja": {
+        "title": "Nintendo に戻す / アンインストール / ブラックアウト復旧",
+        "steps": [
+          "Nintendo に戻す方法、OpenPak のアンインストール、PC でのブラックアウト復旧手順です。",
+          "通常手順：Switch Patcher で Nintendo を選んで再起動。全ファームウェア対応です。",
+          "失敗時や起動不能時は、まず PC でこの 3 つのフォルダをバックアップしてください。",
+          "boot.original を hekate_ipl.ini に戻し、hosts の .bak を外して package3-openpak を退避します。",
+          "Atmosphère 更新後は /atmosphere/contents/ を一時退避して sysmodule を確認します。",
+          "詳しい PC 復旧ガイドは docs.openpak.org にあります。"
+        ]
+      },
+      "ko": {
+        "title": "Nintendo로 복귀 / 제거 / 블랙 스크린 복구",
+        "steps": [
+          "Nintendo로 돌아가기, OpenPak 제거, PC에서 블랙 스크린을 복구하는 방법입니다.",
+          "일반 복귀: Switch Patcher를 열고 Nintendo를 선택한 뒤 재부팅하세요.",
+          "실패하거나 부팅이 안 되면 먼저 PC에서 이 폴더 3개를 백업하세요.",
+          "boot.original을 hekate_ipl.ini로 복원하고 hosts의 .bak을 지운 뒤 package3-openpak을 빼세요.",
+          "Atmosphère 업데이트 후에는 /atmosphere/contents/ 폴더를 잠시 빼서 확인하세요.",
+          "전체 PC 복구 가이드는 docs.openpak.org에서 확인하세요."
+        ]
+      },
+      "pl": {
+        "title": "Powrót do Nintendo / Odinstalowanie / Czarny ekran",
+        "steps": [
+          "Jak wrócić do Nintendo, odinstalować OpenPak lub naprawić czarny ekran na PC.",
+          "Zwykły powrót: otwórz Switch Patcher, wybierz Nintendo i zrestartuj. Działa na każdym FW.",
+          "Gdy powrót zawiedzie lub konsola nie startuje, najpierw skopiuj te 3 foldery na PC.",
+          "Przywróć boot.original do hekate_ipl.ini, usuń .bak z hosts i przenieś package3-openpak z SD.",
+          "Po aktualizacji Atmosphère odłóż foldery z /atmosphere/contents/, by sprawdzić sysmoduły.",
+          "Pełny poradnik odzyskiwania na PC znajdziesz na docs.openpak.org."
+        ]
+      },
+      "nl": {
+        "title": "Terug naar Nintendo / Verwijderen / Zwart scherm herstellen",
+        "steps": [
+          "Zo ga je terug naar Nintendo, verwijder je OpenPak of herstel je een zwart scherm op pc.",
+          "Normaal terugzetten: open Switch Patcher, kies Nintendo en herstart. Werkt op elke firmware.",
+          "Mislukt het of start de console niet op? Maak eerst een back-up van die 3 mappen op een pc.",
+          "Zet boot.original terug als hekate_ipl.ini, wis .bak bij hosts en verplaats package3-openpak.",
+          "Zet na een Atmosphère-update /atmosphere/contents/ tijdelijk apart om sysmodules te checken.",
+          "Volledige pc-herstelgids op docs.openpak.org."
+        ]
+      },
+      "ru": {
+        "title": "Возврат на Nintendo / удаление OpenPak / восстановление после чёрного экрана",
+        "steps": [
+          "Для обычного возврата откройте OpenPak Switch Patcher, выберите Nintendo и перезагрузите консоль.",
+          "Если консоль не загружается (чёрный экран), вставьте microSD-карту в ПК и сделайте резервную копию папок /switch/openpak/system, /bootloader и /atmosphere/hosts.",
+          "Восстановите файл boot.original в bootloader/hekate_ipl.ini и уберите управляемые OpenPak правила хостов и системные модули, чтобы вернуться к исходному состоянию.",
+          "Подробные шаги восстановления также доступны на docs.openpak.org/players/start-here/."
+        ]
+      }
+    }
+  },
+  {
+    "key": "guide-12-migrate-nextendo",
+    "guide_slug": "12-migrate-nextendo",
+    "tag": "Setup",
+    "error_codes": [],
+    "exact_phrases": [
+      "nextendo"
+    ],
+    "keyword_groups": [
+      [
+        "migrate",
+        "openpak"
+      ],
+      [
+        "migrar",
+        "openpak"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Migrating from Nextendo (or Another Network) to OpenPak",
+        "steps": [
+          "How to migrate from Nextendo or another custom network to OpenPak cleanly.",
+          "Never run two network switchers at once: remove the old tool, restore official Atmosphère, unlink, install.",
+          "Step 1: Disable/remove the old switcher and check hosts, hekate_ipl.ini, and /bootloader/ini/.",
+          "Step 2: Restore official Atmosphère {{AMS_VER}} package3 if modified, and switch fusee.bin to fss0.",
+          "Steps 3–4: Unlink old/Linkalho account, install v{{PATCHER_VER}}. PRODINFO blanking stays on automatically.",
+          "Full setup guide at docs.openpak.org — link your account at openpak.org/account."
+        ]
+      },
+      "es": {
+        "title": "Migrar de Nextendo (u otra red) a OpenPak",
+        "steps": [
+          "Cómo migrar de Nextendo u otra red personalizada a OpenPak sin conflictos.",
+          "Nunca uses dos herramientas a la vez: quita la anterior, pon Atmosphère oficial, desvincula e instala.",
+          "Paso 1: Quita la herramienta anterior y revisa hosts, hekate_ipl.ini y /bootloader/ini/.",
+          "Paso 2: Restaura package3 oficial ({{AMS_VER}}) si se modificó y cambia fusee.bin a fss0.",
+          "Pasos 3–4: Desvincula cuenta/Linkalho e instala v{{PATCHER_VER}}. PRODINFO queda oculto solo.",
+          "Guía completa en docs.openpak.org — vincula tu cuenta en openpak.org/account."
+        ]
+      },
+      "pt": {
+        "title": "Migrar do Nextendo (ou outra rede) para o OpenPak",
+        "steps": [
+          "Como migrar do Nextendo ou outra rede personalizada para o OpenPak.",
+          "Nunca use dois alternadores juntos: remova o antigo, ponha Atmosphère oficial, desvincule e instale.",
+          "Passo 1: Remova a ferramenta antiga e confira hosts, hekate_ipl.ini e /bootloader/ini/.",
+          "Passo 2: Restaure package3 oficial ({{AMS_VER}}) se alterado e mude fusee.bin para fss0.",
+          "Passos 3–4: Desvincule conta/Linkalho e instale v{{PATCHER_VER}}. PRODINFO fica oculto sozinho.",
+          "Guia completo em docs.openpak.org — vincule em openpak.org/account."
+        ]
+      },
+      "de": {
+        "title": "Von Nextendo (oder einem anderen Netz) zu OpenPak wechseln",
+        "steps": [
+          "So wechselst du sauber von Nextendo oder einem anderen Netz zu OpenPak.",
+          "Nie zwei Netzwerk-Tools zugleich: altes entfernen, offizielles Atmosphère, trennen, installieren.",
+          "Schritt 1: Altes Tool entfernen und hosts, hekate_ipl.ini sowie /bootloader/ini/ prüfen.",
+          "Schritt 2: Offizielle package3 ({{AMS_VER}}) nutzen und fusee.bin auf fss0 umstellen.",
+          "Schritte 3–4: Altes Konto trennen, v{{PATCHER_VER}} installieren. PRODINFO bleibt automatisch geschützt.",
+          "Anleitung auf docs.openpak.org — Konto verknüpfen auf openpak.org/account."
+        ]
+      },
+      "fr": {
+        "title": "Migrer de Nextendo (ou un autre réseau) vers OpenPak",
+        "steps": [
+          "Comment migrer de Nextendo ou d'un autre réseau vers OpenPak proprement.",
+          "Jamais deux outils réseau ensemble : retirez l'ancien, mettez AMS officiel, déliez, installez.",
+          "Étape 1 : Retirez l'ancien outil et vérifiez hosts, hekate_ipl.ini et /bootloader/ini/.",
+          "Étape 2 : Restaurez package3 officiel ({{AMS_VER}}) si modifié et passez de fusee.bin à fss0.",
+          "Étapes 3–4 : Déliez l'ancien compte/Linkalho et installez v{{PATCHER_VER}}. PRODINFO reste masqué.",
+          "Guide complet sur docs.openpak.org — liez votre compte sur openpak.org/account."
+        ]
+      },
+      "it": {
+        "title": "Migrare da Nextendo (o un'altra rete) a OpenPak",
+        "steps": [
+          "Come migrare da Nextendo o un'altra rete personalizzata a OpenPak.",
+          "Mai due tool di rete insieme: togli il vecchio, metti AMS ufficiale, scollega e installa.",
+          "Passo 1: Rimuovi il vecchio tool e controlla hosts, hekate_ipl.ini e /bootloader/ini/.",
+          "Passo 2: Ripristina package3 ufficiale ({{AMS_VER}}) se modificato e cambia fusee.bin in fss0.",
+          "Passi 3–4: Scollega account/Linkalho e installa v{{PATCHER_VER}}. PRODINFO resta nascosto.",
+          "Guida completa su docs.openpak.org — collega l'account su openpak.org/account."
+        ]
+      },
+      "ja": {
+        "title": "Nextendo（または他ネットワーク）から OpenPak へ移行する",
+        "steps": [
+          "Nextendo や他のカスタムネットワークから OpenPak へ綺麗に切り替える手順です。",
+          "切替ツールは同時使用厳禁：旧ツール削除、公式 Atmosphère 復元、解除、導入の順です。",
+          "ステップ 1：旧ツールを削除し、hosts、hekate_ipl.ini、/bootloader/ini/ を確認します。",
+          "ステップ 2：変更済みなら公式 Atmosphère {{AMS_VER}} の package3 を戻し、fss0 に変更します。",
+          "ステップ 3〜4：旧/Linkalho を解除し v{{PATCHER_VER}} を導入。PRODINFO 隠蔽は自動維持されます。",
+          "詳しい導入ガイドは docs.openpak.org、アカウント連携は openpak.org/account から。"
+        ]
+      },
+      "ko": {
+        "title": "Nextendo(또는 다른 네트워크)에서 OpenPak으로 이전하기",
+        "steps": [
+          "Nextendo나 다른 커스텀 네트워크에서 OpenPak으로 깔끔하게 옮기는 방법입니다.",
+          "전환 도구는 동시에 쓰지 마세요: 기존 제거, 공식 Atmosphère 복원, 연동 해제, 설치 순입니다.",
+          "1단계: 기존 도구를 끄고 hosts, hekate_ipl.ini, /bootloader/ini/를 확인하세요.",
+          "2단계: 공식 Atmosphère {{AMS_VER}} package3를 복원하고 fusee.bin을 fss0로 바꾸세요.",
+          "3–4단계: 기존/Linkalho 연동 해제 후 v{{PATCHER_VER}} 설치. PRODINFO 숨김은 자동 유지돼요.",
+          "전체 설치 가이드는 docs.openpak.org, 계정 연동은 openpak.org/account에서 확인하세요."
+        ]
+      },
+      "pl": {
+        "title": "Migracja z Nextendo (lub innej sieci) do OpenPak",
+        "steps": [
+          "Jak czysto przenieść się z Nextendo lub innej własnej sieci do OpenPak.",
+          "Nie używaj dwóch przełączników naraz: usuń stary, przywróć Atmosphère, odepnij konto, zainstaluj.",
+          "Krok 1: Usuń stary przełącznik i sprawdź hosts, hekate_ipl.ini oraz /bootloader/ini/.",
+          "Krok 2: Przywróć oficjalne package3 ({{AMS_VER}}) i zmień fusee.bin na fss0.",
+          "Kroki 3–4: Odepnij konto/Linkalho i wgraj v{{PATCHER_VER}}. Maskowanie PRODINFO zostaje aktywne.",
+          "Pełny poradnik na docs.openpak.org — powiąż konto na openpak.org/account."
+        ]
+      },
+      "nl": {
+        "title": "Overstappen van Nextendo (of een ander netwerk) naar OpenPak",
+        "steps": [
+          "Zo stap je schoon over van Nextendo of een ander eigen netwerk naar OpenPak.",
+          "Draai nooit twee switchers tegelijk: verwijder de oude, herstel Atmosphère, ontkoppel, installeer.",
+          "Stap 1: Verwijder de oude switcher en check hosts, hekate_ipl.ini en /bootloader/ini/.",
+          "Stap 2: Herstel officiële package3 ({{AMS_VER}}) indien aangepast en wissel fusee.bin naar fss0.",
+          "Stappen 3–4: Ontkoppel oud/Linkalho en installeer v{{PATCHER_VER}}. PRODINFO blijft automatisch verborgen.",
+          "Volledige installatiegids op docs.openpak.org — koppel je account op openpak.org/account."
+        ]
+      },
+      "ru": {
+        "title": "Переход с Nextendo (или другой сети) на OpenPak",
+        "steps": [
+          "Никогда не используйте два сетевых переключателя одновременно — сначала полностью отключите или удалите Nextendo / старый инструмент.",
+          "Проверьте /atmosphere/hosts, bootloader/hekate_ipl.ini и /bootloader/ini/ на оставшиеся правила или записи старой сети.",
+          "Восстановите официальную сборку Atmosphère и отвяжите старый сетевой профиль (или создайте нового пользователя).",
+          "Установите OpenPak Switch Patcher, выберите OpenPak, перезагрузите консоль и привяжите аккаунт OpenPak."
+        ]
+      }
+    }
+  },
+  {
+    "key": "guide-13-openpak-rewards",
+    "guide_slug": "13-openpak-rewards",
+    "tag": "Account",
+    "error_codes": [],
+    "exact_phrases": [
+      "openpak rewards",
+      "rewards shop",
+      "stumble tokens",
+      "bolts of cloth"
+    ],
+    "keyword_groups": [
+      [
+        "rewards",
+        "points",
+        "openpak"
+      ],
+      [
+        "rewards",
+        "pontos",
+        "openpak"
+      ],
+      [
+        "rewards",
+        "puntos",
+        "openpak"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "OpenPak Rewards: Earn & Spend Free Points",
+        "steps": [
+          "OpenPak Rewards is 100% free: one shared points balance across games, the app, and the website — no real money.",
+          "Earn 5 points + a badge on first online sessions, 3-minute multiplayer missions, and live events — auto or via Claim.",
+          "Spend points in the visual Rewards Shop on the OpenPak Community app and website: icons, live themes, sets, badges, and game categories.",
+          "Supported in-game shops display your points 1:1 (Stumble Tokens, Kudos, Bolts of Cloth). Coins/XP and Among Us Beans/Stars stay separate.",
+          "Quick tips: sign-in alone earns nothing, reopen or reconnect to refresh old balances, and wait 30 seconds after a claim rate limit.",
+          "Browse the Rewards Shop at openpak.org and read the full guide at docs.openpak.org."
+        ]
+      },
+      "es": {
+        "title": "OpenPak Rewards: gana y gasta puntos gratis",
+        "steps": [
+          "OpenPak Rewards es 100% gratis: un saldo compartido entre juegos, app y web, sin dinero real ni transferencias.",
+          "Gana 5 puntos e insignia en tu primera sesión online, misiones de 3 minutos y eventos en vivo — automático o con Claim.",
+          "Gasta puntos en la Tienda de Rewards de la app OpenPak Community y la web: iconos, temas en vivo, sets, insignias y juegos.",
+          "Las tiendas compatibles muestran tus puntos 1:1 (Stumble Tokens, Kudos, Bolts of Cloth). Monedas/XP y Among Us van aparte.",
+          "Consejos: iniciar sesión no basta, reabre o reconecta si el saldo no cambia y espera 30 segundos si hay límite.",
+          "Explora la Tienda de Rewards en openpak.org y lee la guía en docs.openpak.org."
+        ]
+      },
+      "pt": {
+        "title": "OpenPak Rewards: ganhe e gaste pontos grátis",
+        "steps": [
+          "OpenPak Rewards é 100% grátis: um saldo compartilhado entre jogos, app e site, sem dinheiro real.",
+          "Ganhe 5 pontos e insígnia na primeira sessão online, missões de 3 minutos e eventos — automático ou em Claim.",
+          "Gaste pontos na Loja Rewards do app OpenPak Community e do site: ícones, temas ao vivo, sets, insígnias e jogos.",
+          "Lojas compatíveis exibem seus pontos 1:1 (Stumble Tokens, Kudos, Bolts of Cloth). Moedas/XP e Among Us ficam à parte.",
+          "Dicas: entrar sozinho não gera pontos, reabra ou reconecte para atualizar o saldo e espere 30 segundos no limite.",
+          "Explore a Loja Rewards em openpak.org e leia o guia em docs.openpak.org."
+        ]
+      },
+      "de": {
+        "title": "OpenPak Rewards: Punkte kostenlos sammeln & einlösen",
+        "steps": [
+          "OpenPak Rewards ist 100% gratis: ein gemeinsames Guthaben für Spiele, App und Website — ohne Echtgeld.",
+          "5 Punkte + Abzeichen für erste Online-Sessions, 3-Minuten-Missionen und Live-Events — automatisch oder per Claim.",
+          "Löse Punkte im Rewards-Shop der Community-App und Website ein: Icons, Live-Themes, Sets, Abzeichen und Spielkategorien.",
+          "In-Game-Shops zeigen deine Punkte 1:1 (Stumble Tokens, Kudos, Bolts of Cloth). Münzen/XP und Among Us bleiben getrennt.",
+          "Tipps: Anmelden allein reicht nicht, Shop neu öffnen oder neu verbinden, bei Rate-Limit 30 Sekunden warten.",
+          "Entdecke den Rewards-Shop auf openpak.org und den Guide auf docs.openpak.org."
+        ]
+      },
+      "fr": {
+        "title": "OpenPak Rewards : gagner et dépenser des points gratuits",
+        "steps": [
+          "OpenPak Rewards est 100% gratuit : un solde partagé entre jeux, app et site, sans argent réel.",
+          "Gagne 5 points + badge dès la première session, missions de 3 minutes et événements — auto ou via Claim.",
+          "Dépense tes points dans la Boutique Rewards de l’app Community et du site : icônes, thèmes, sets, badges et catégories par jeu.",
+          "Les boutiques en jeu affichent tes points 1:1 (Stumble Tokens, Kudos, Bolts of Cloth). Pièces/XP et Among Us restent séparés.",
+          "Astuces : se connecter seul ne paie pas, rouvre ou reconnecte pour actualiser, et attends 30 secondes en cas de limite.",
+          "Découvre la Boutique Rewards sur openpak.org et le guide sur docs.openpak.org."
+        ]
+      },
+      "it": {
+        "title": "OpenPak Rewards: guadagna e spendi punti gratis",
+        "steps": [
+          "OpenPak Rewards è 100% gratis: un saldo condiviso tra giochi, app e sito, senza soldi veri.",
+          "Ottieni 5 punti e badge alla prima sessione online, missioni da 3 minuti ed eventi — automatico o con Claim.",
+          "Spendi i punti nel Negozio Rewards dell’app Community e del sito: icone, temi live, set, badge e categorie per gioco.",
+          "I negozi in gioco mostrano i tuoi punti 1:1 (Stumble Tokens, Kudos, Bolts of Cloth). Monete/XP e Among Us restano separati.",
+          "Consigli: accedere da solo non basta, riapri o riconnettiti per aggiornare e attendi 30 secondi in caso di limite.",
+          "Scopri il Negozio Rewards su openpak.org e la guida su docs.openpak.org."
+        ]
+      },
+      "ja": {
+        "title": "OpenPak Rewards：無料ポイントの獲得と使い方",
+        "steps": [
+          "OpenPak Rewardsは完全無料。ゲーム、アプリ、Webサイトで1つのポイント残高を共有でき、課金は一切不要です。",
+          "初回オンラインプレイで5ポイント＋バッジを獲得。3分間のマルチプレイやイベントもあり、自動またはClaimで受け取れます。",
+          "OpenPak CommunityアプリやWebのRewardsショップで、アイコン、ライブテーマ、セット、バッジ、ゲーム別アイテムに交換できます。",
+          "対応ゲーム内ショップではポイントを1対1で表示（Stumble Tokens、Kudos、Bolts of Cloth）。コインやXP、Among Usは別管理です。",
+          "サインインだけでは対象外です。残高が古い時は開き直すか再接続し、制限時は30秒待ってから更新してください。",
+          "openpak.orgでRewardsショップを見て、詳しいガイドはdocs.openpak.orgをご覧ください。"
+        ]
+      },
+      "ko": {
+        "title": "OpenPak Rewards: 무료 포인트 적립 및 사용",
+        "steps": [
+          "OpenPak Rewards는 100% 무료입니다. 게임, 앱, 웹사이트에서 하나의 포인트 잔액을 공유하며 현금 결제가 필요 없어요.",
+          "첫 온라인 세션에서 5포인트 + 배지를 얻고, 3분 멀티플레이 미션과 라이브 이벤트로 자동 또는 Claim으로 적립하세요.",
+          "OpenPak Community 앱과 웹사이트의 Rewards 상점에서 아이콘, 라이브 테마, 세트, 배지, 게임별 아이템에 포인트를 사용하세요.",
+          "지원되는 인게임 상점은 포인트를 1:1로 표시합니다(Stumble Tokens, Kudos, Bolts of Cloth). 코인/XP와 Among Us는 별도입니다.",
+          "로그인만으로는 적립되지 않아요. 잔액이 안 바뀌면 다시 열거나 재연결하고, 제한 시 30초 후 새로고침하세요.",
+          "openpak.org에서 Rewards 상점을 둘러보고 docs.openpak.org에서 전체 가이드를 읽어보세요."
+        ]
+      },
+      "pl": {
+        "title": "OpenPak Rewards: zdobywaj i wydawaj darmowe punkty",
+        "steps": [
+          "OpenPak Rewards jest w 100% darmowe: jedno wspólne saldo punktów dla gier, aplikacji i strony — bez prawdziwych pieniędzy.",
+          "Zdobądź 5 punktów + odznakę za pierwszą sesję online, 3-minutowe misje multiplayer i wydarzenia — automatycznie lub przez Claim.",
+          "Wydawaj punkty w Sklepie Rewards w aplikacji OpenPak Community i na stronie: ikony, motywy na żywo, zestawy, odznaki i gry.",
+          "Obsługiwane sklepy w grach pokazują punkty 1:1 (Stumble Tokens, Kudos, Bolts of Cloth). Monety/XP i Among Us są osobno.",
+          "Wskazówki: samo logowanie nie wystarcza, otwórz sklep lub połącz się ponownie, a przy limicie odczekaj 30 sekund.",
+          "Przeglądaj Sklep Rewards na openpak.org i przeczytaj pełny poradnik na docs.openpak.org."
+        ]
+      },
+      "nl": {
+        "title": "OpenPak Rewards: gratis punten verdienen & besteden",
+        "steps": [
+          "OpenPak Rewards is 100% gratis: één gedeeld puntensaldo voor games, de app en de website — zonder echt geld.",
+          "Verdien 5 punten + een badge bij je eerste online sessie, 3-minutenmissies en live-events — automatisch of via Claim.",
+          "Besteed punten in de Rewards Shop van de OpenPak Community-app en website: icoontjes, live thema's, sets, badges en gamecategorieën.",
+          "Ondersteunde in-game winkels tonen je punten 1:1 (Stumble Tokens, Kudos, Bolts of Cloth). Munten/XP en Among Us blijven apart.",
+          "Tips: alleen inloggen levert niets op, heropen of verbind opnieuw voor een actueel saldo, en wacht 30 seconden bij een limiet.",
+          "Bekijk de Rewards Shop op openpak.org en lees de volledige gids op docs.openpak.org."
+        ]
+      },
+      "ru": {
+        "title": "OpenPak Rewards: как зарабатывать и тратить бесплатные очки",
+        "steps": [
+          "OpenPak Rewards полностью бесплатна (без реальных денег) — баланс общий для всех привязанных игр, сайта openpak.org и приложения OpenPak Community.",
+          "Первые онлайн-сессии в поддерживаемых играх и участие в событиях приносят очки и значки.",
+          "Тратьте очки в магазине Rewards на иконки профиля, темы оформления, значки и внутриигровые предметы.",
+          "Если при быстром получении нескольких наград появилось ограничение, подождите 30 секунд и обновите страницу Rewards."
+        ]
+      }
+    }
+  },
+  {
+    "key": "guide-14-report-bug-get-help",
+    "guide_slug": "14-report-bug-get-help",
+    "tag": "Other",
+    "error_codes": [],
+    "exact_phrases": [
+      "diagnostics.txt",
+      "how to report a bug",
+      "como reportar un error",
+      "como reportar um bug"
+    ],
+    "keyword_groups": [
+      [
+        "report",
+        "bug",
+        "openpak"
+      ],
+      [
+        "open",
+        "ticket",
+        "openpak"
+      ],
+      [
+        "diagnostics",
+        "switch patcher"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "How to Report a Bug & Get Help",
+        "steps": [
+          "Five quick steps to send a clean OpenPak bug report and get help without extra back-and-forth.",
+          "Step 1: Check status.openpak.org, reboot after changing networks, and verify your updated game at openpak.org/titles.",
+          "Step 2 (Switch): Press X for Network Diagnostics, then Y to save /switch/openpak/diagnostics.txt locally.",
+          "Step 3: Include platform, exact firmware/Atmosphère/hekate/patcher versions, game update, error code, and UTC time.",
+          "Step 4: Never upload passwords, tokens, prod.keys, PRODINFO, console/NAND dumps, firmware, games, or raw captures.",
+          "Step 5: Send a private ticket at openpak.org/help (or the app, 1 file up to 10 MB), or use Discord or GitHub."
+        ]
+      },
+      "es": {
+        "title": "Cómo reportar un error y pedir ayuda",
+        "steps": [
+          "Cinco pasos rápidos para enviar un reporte claro a OpenPak y recibir ayuda sin idas y vueltas.",
+          "Paso 1: Revisa status.openpak.org, reinicia si cambiaste de red y confirma tu juego en openpak.org/titles.",
+          "Paso 2 (Switch): Pulsa X para Network Diagnostics y luego Y para guardar /switch/openpak/diagnostics.txt.",
+          "Paso 3: Incluye plataforma, firmware, Atmosphère, hekate, patcher, versión del juego, código de error y hora UTC.",
+          "Paso 4: Nunca subas contraseñas, tokens, prod.keys, PRODINFO, volcados de NAND, firmware, juegos ni capturas sin filtrar.",
+          "Paso 5: Abre un ticket privado en openpak.org/help (o en la app, 1 archivo hasta 10 MB), o usa Discord o GitHub."
+        ]
+      },
+      "pt": {
+        "title": "Como reportar um bug e pedir ajuda",
+        "steps": [
+          "Cinco passos rápidos para enviar um reporte claro no OpenPak e conseguir ajuda sem idas e vindas.",
+          "Passo 1: Veja status.openpak.org, reinicie após trocar de rede e confira seu jogo em openpak.org/titles.",
+          "Passo 2 (Switch): Aperte X para Network Diagnostics e Y para salvar /switch/openpak/diagnostics.txt.",
+          "Passo 3: Inclua plataforma, firmware, Atmosphère, hekate, patcher, update do jogo, código de erro e hora UTC.",
+          "Passo 4: Nunca envie senhas, tokens, prod.keys, PRODINFO, dumps de NAND, firmware, jogos ou capturas brutas.",
+          "Passo 5: Abra um ticket privado em openpak.org/help (ou no app, 1 arquivo até 10 MB), ou use Discord ou GitHub."
+        ]
+      },
+      "de": {
+        "title": "Fehler melden & Hilfe bekommen",
+        "steps": [
+          "Fünf kurze Schritte für eine saubere OpenPak-Fehlermeldung ohne unnötiges Hin und Her.",
+          "Schritt 1: status.openpak.org prüfen, nach Netzwechsel neu starten und Spiel unter openpak.org/titles abgleichen.",
+          "Schritt 2 (Switch): X für Network Diagnostics, dann Y drücken, um /switch/openpak/diagnostics.txt zu speichern.",
+          "Schritt 3: Plattform, Firmware, Atmosphère, hekate, Patcher, Spiel-Update, Fehlercode und UTC-Zeit angeben.",
+          "Schritt 4: Niemals Passwörter, Tokens, prod.keys, PRODINFO, NAND-Dumps, Firmware, Spiele oder Roh-Mitschnitte teilen.",
+          "Schritt 5: Privates Ticket auf openpak.org/help (oder in der App, 1 Datei bis 10 MB), Discord oder GitHub."
+        ]
+      },
+      "fr": {
+        "title": "Signaler un bug et obtenir de l’aide",
+        "steps": [
+          "Cinq étapes simples pour envoyer un rapport de bug clair sur OpenPak et éviter les allers-retours.",
+          "Étape 1 : Vérifie status.openpak.org, redémarre après changement réseau et vérifie ton jeu sur openpak.org/titles.",
+          "Étape 2 (Switch) : Appuie sur X pour Network Diagnostics puis Y pour sauver /switch/openpak/diagnostics.txt.",
+          "Étape 3 : Indique plateforme, firmware, Atmosphère, hekate, patcher, version du jeu, code d’erreur et heure UTC.",
+          "Étape 4 : Ne partage jamais mots de passe, jetons, prod.keys, PRODINFO, dumps NAND, firmware, jeux ou captures brutes.",
+          "Étape 5 : Ouvre un ticket privé sur openpak.org/help (ou l’app, 1 fichier max 10 Mo), ou utilise Discord ou GitHub."
+        ]
+      },
+      "it": {
+        "title": "Come segnalare un bug e chiedere aiuto",
+        "steps": [
+          "Cinque passi rapidi per inviare una segnalazione chiara a OpenPak e ridurre i botta e risposta.",
+          "Passo 1: Controlla status.openpak.org, riavvia se cambi rete e verifica il gioco su openpak.org/titles.",
+          "Passo 2 (Switch): Premi X per Network Diagnostics, poi Y per salvare /switch/openpak/diagnostics.txt.",
+          "Passo 3: Indica piattaforma, firmware, Atmosphère, hekate, patcher, update del gioco, codice errore e ora UTC.",
+          "Passo 4: Non inviare mai password, token, prod.keys, PRODINFO, dump NAND, firmware, giochi o catture grezze.",
+          "Passo 5: Apri un ticket privato su openpak.org/help (o nell’app, 1 file fino a 10 MB), o usa Discord o GitHub."
+        ]
+      },
+      "ja": {
+        "title": "バグの報告とサポートの受け方",
+        "steps": [
+          "OpenPakでバグを簡潔に報告し、無駄なやり取りなくサポートを受ける5つの手順です。",
+          "ステップ 1：status.openpak.orgを確認し、回線変更後は再起動。openpak.org/titlesで対応を確認します。",
+          "ステップ 2（Switch）：XでNetwork Diagnosticsを実行し、Yで/switch/openpak/diagnostics.txtを保存します。",
+          "ステップ 3：環境、FW・Atmosphère・hekate・パッチャー版、ゲーム更新版、エラーコード、UTC時刻を記入します。",
+          "ステップ 4：パスワード、トークン、prod.keys、PRODINFO、NANDダンプ、FW、ゲーム、生キャプチャは厳禁です。",
+          "ステップ 5：openpak.org/helpかアプリで非公開チケット（1件10 MBまで）を作成するか、Discord・GitHubへ。"
+        ]
+      },
+      "ko": {
+        "title": "버그 신고 및 도움받기",
+        "steps": [
+          "불필요한 왕복 없이 깔끔하게 OpenPak 버그를 신고하고 도움을 받는 다섯 단계입니다.",
+          "1단계: status.openpak.org를 확인하고, 네트워크 변경 후 재부팅한 뒤 openpak.org/titles에서 게임을 확인하세요.",
+          "2단계 (Switch): X로 Network Diagnostics를 실행한 뒤 Y로 /switch/openpak/diagnostics.txt를 로컬에 저장하세요.",
+          "3단계: 플랫폼, 펌웨어·Atmosphère·hekate·패처 버전, 게임 업데이트, 오류 코드, UTC 시간을 포함하세요.",
+          "4단계: 비밀번호, 토큰, prod.keys, PRODINFO, 콘솔/NAND 덤프, 펌웨어, 게임, 원본 캡처는 절대 올리지 마세요.",
+          "5단계: openpak.org/help(또는 앱, 파일 1개 최대 10 MB)에서 비공개 티켓을 보내거나 Discord·GitHub를 이용하세요."
+        ]
+      },
+      "pl": {
+        "title": "Jak zgłosić błąd i uzyskać pomoc",
+        "steps": [
+          "Pięć prostych kroków, by wysłać przejrzyste zgłoszenie błędu w OpenPak bez zbędnego dopisywania.",
+          "Krok 1: Sprawdź status.openpak.org, zrestartuj po zmianie sieci i zweryfikuj grę na openpak.org/titles.",
+          "Krok 2 (Switch): Naciśnij X dla Network Diagnostics, a potem Y, by zapisać /switch/openpak/diagnostics.txt.",
+          "Krok 3: Podaj platformę, wersje firmware, Atmosphère, hekate i patchera, aktualizację gry, kod błędu oraz czas UTC.",
+          "Krok 4: Nigdy nie wysyłaj haseł, tokenów, prod.keys, PRODINFO, zrzutów NAND, firmware, gier ani surowych zrzutów.",
+          "Krok 5: Wyślij prywatne zgłoszenie na openpak.org/help (lub w aplikacji, 1 plik do 10 MB), albo użyj Discorda lub GitHuba."
+        ]
+      },
+      "nl": {
+        "title": "Een bug melden & hulp krijgen",
+        "steps": [
+          "Vijf snelle stappen om een duidelijke OpenPak-bugmelding te sturen zonder onnodig heen-en-weer.",
+          "Stap 1: Check status.openpak.org, herstart na een netwerkwissel en controleer je game op openpak.org/titles.",
+          "Stap 2 (Switch): Druk op X voor Network Diagnostics en dan op Y om /switch/openpak/diagnostics.txt op te slaan.",
+          "Stap 3: Vermeld platform, firmware, Atmosphère, hekate, patcher, game-update, foutcode en UTC-tijd.",
+          "Stap 4: Deel nooit wachtwoorden, tokens, prod.keys, PRODINFO, NAND-dumps, firmware, games of ruwe captures.",
+          "Stap 5: Stuur een privéticket via openpak.org/help (of de app, 1 bestand tot 10 MB), of gebruik Discord of GitHub."
+        ]
+      },
+      "ru": {
+        "title": "Как сообщить об ошибке и получить помощь",
+        "steps": [
+          "Сначала проверьте status.openpak.org, перезагрузите консоль после смены сети и убедитесь на openpak.org/titles, что игра поддерживается и обновлена.",
+          "На Switch в режиме OpenPak нажмите X в Switch Patcher, затем Y, чтобы сохранить /switch/openpak/diagnostics.txt (ничего не отправляется автоматически).",
+          "В сообщении укажите платформу или эмулятор, версию прошивки и игры, точный код ошибки и шаги воспроизведения.",
+          "Личный запрос в поддержку можно открыть на openpak.org/help или в приложении OpenPak Community (никогда не прикладывайте пароли, токены, prod.keys или PRODINFO)."
+        ]
+      }
+    }
+  },
+  {
+    "key": "guide-15-updating-games-eshop",
+    "guide_slug": "15-updating-games-eshop",
+    "tag": "Switch",
+    "error_codes": [
+      "2124-3001",
+      "2811-6200"
+    ],
+    "exact_phrases": [
+      "openpak eshop",
+      "software update is required"
+    ],
+    "keyword_groups": [
+      [
+        "2124-3001"
+      ],
+      [
+        "2811-6200"
+      ],
+      [
+        "update",
+        "switch patcher",
+        "eshop"
+      ],
+      [
+        "update",
+        "games",
+        "openpak"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Updating Games & Using the OpenPak eShop",
+        "steps": [
+          "How the OpenPak eShop, Switch Patcher updates, and game update checks work.",
+          "With OpenPak active, the HOME menu eShop opens OpenPak's homebrew store — not Nintendo's eShop.",
+          "Switch Patcher updates arrive via OpenPak eShop. If redirects changed, select OpenPak again and reboot.",
+          "2124-3001 means your game is outdated. Update it yourself and verify support at openpak.org/titles.",
+          "2811-6200 or hangs: check status.openpak.org, verify boot & firmware ({{FW_LIST}}), re-apply OpenPak, and switch to Nintendo before updating firmware.",
+          "Check openpak.org/titles, status.openpak.org, and docs.openpak.org."
+        ]
+      },
+      "es": {
+        "title": "Actualizar juegos y usar la eShop de OpenPak",
+        "steps": [
+          "Cómo funcionan la eShop de OpenPak, las actualizaciones del Switch Patcher y el control de versiones.",
+          "Con OpenPak activo, la eShop del menú HOME abre la tienda homebrew de OpenPak, no la de Nintendo.",
+          "Switch Patcher se actualiza desde la OpenPak eShop. Si cambian las redirecciones, vuelve a elegir OpenPak y reinicia.",
+          "2124-3001 indica que tu juego está desactualizado. Actualízalo tú y revisa openpak.org/titles.",
+          "2811-6200 o carga infinita: revisa status.openpak.org, arranque y firmware ({{FW_LIST}}), reaplica OpenPak y pasa a Nintendo antes de actualizar.",
+          "Consulta openpak.org/titles, status.openpak.org y docs.openpak.org."
+        ]
+      },
+      "pt": {
+        "title": "Atualizar jogos e usar a eShop do OpenPak",
+        "steps": [
+          "Como funcionam a OpenPak eShop, as atualizações do Switch Patcher e a checagem de versão dos jogos.",
+          "Com o OpenPak ativo, a eShop do menu HOME abre a loja homebrew do OpenPak, não a da Nintendo.",
+          "O Switch Patcher é atualizado pela OpenPak eShop. Se os redirecionamentos mudarem, escolha OpenPak e reinicie.",
+          "2124-3001 indica jogo desatualizado. Atualize por conta própria e confira openpak.org/titles.",
+          "2811-6200 ou travamento: veja status.openpak.org, boot e firmware ({{FW_LIST}}), reaplique OpenPak e mude para Nintendo antes de atualizar.",
+          "Acesse openpak.org/titles, status.openpak.org e docs.openpak.org."
+        ]
+      },
+      "de": {
+        "title": "Spiele updaten & OpenPak eShop nutzen",
+        "steps": [
+          "So funktionieren OpenPak eShop, Switch-Patcher-Updates und die Spielversionsprüfung.",
+          "Ist OpenPak aktiv, öffnet der eShop OpenPaks Homebrew-Store — nicht Nintendos eShop.",
+          "Switch-Patcher-Updates kommen über OpenPak eShop. Bei neuen Weiterleitungen OpenPak erneut wählen und neu starten.",
+          "2124-3001 bedeutet veraltetes Spiel. Aktualisiere es selbst und prüfe openpak.org/titles.",
+          "2811-6200 oder Hänger: status.openpak.org, Boot & Firmware ({{FW_LIST}}) prüfen, OpenPak neu anwenden; vor Firmware-Updates zu Nintendo wechseln.",
+          "Weitere Infos auf openpak.org/titles, status.openpak.org und docs.openpak.org."
+        ]
+      },
+      "fr": {
+        "title": "Mettre à jour ses jeux et utiliser l’eShop OpenPak",
+        "steps": [
+          "Fonctionnement de l’eShop OpenPak, des mises à jour de Switch Patcher et du contrôle de version.",
+          "OpenPak actif, l’eShop du menu HOME ouvre la boutique homebrew d’OpenPak, pas l’eShop Nintendo.",
+          "Switch Patcher se met à jour via OpenPak eShop. Si les redirections changent, rechoisis OpenPak et redémarre.",
+          "2124-3001 indique un jeu obsolète. Mets-le à jour toi-même et vérifie openpak.org/titles.",
+          "2811-6200 ou blocage : vois status.openpak.org, boot & firmware ({{FW_LIST}}), réapplique OpenPak et passe sur Nintendo avant une MAJ.",
+          "Vois openpak.org/titles, status.openpak.org et docs.openpak.org."
+        ]
+      },
+      "it": {
+        "title": "Aggiornare i giochi e usare l’OpenPak eShop",
+        "steps": [
+          "Come funzionano OpenPak eShop, gli aggiornamenti di Switch Patcher e il controllo versioni.",
+          "Con OpenPak attivo, l’eShop del menu HOME apre lo store homebrew di OpenPak, non quello Nintendo.",
+          "Switch Patcher si aggiorna da OpenPak eShop. Se cambiano i reindirizzamenti, riseleziona OpenPak e riavvia.",
+          "2124-3001 indica un gioco datato. Aggiornalo tu e controlla openpak.org/titles.",
+          "2811-6200 o blocchi: vedi status.openpak.org, avvio e firmware ({{FW_LIST}}), riapplica OpenPak e passa a Nintendo prima di aggiornare.",
+          "Visita openpak.org/titles, status.openpak.org e docs.openpak.org."
+        ]
+      },
+      "ja": {
+        "title": "ゲームの更新とOpenPak eShopの使い方",
+        "steps": [
+          "OpenPak eShop、Switch Patcherの更新、ゲーム更新チェックの仕組みを解説します。",
+          "OpenPak有効時、HOMEメニューのeShopはNintendoではなくOpenPakのHomebrewストアを開きます。",
+          "Switch Patcherの更新はOpenPak eShopから届きます。リダイレクト更新後はOpenPakを選び直し再起動します。",
+          "2124-3001はゲームが古い状態です。ご自身で更新し、openpak.org/titlesで対応を確認してください。",
+          "2811-6200や固まる場合：status.openpak.org確認、起動とFW（{{FW_LIST}}）確認、OpenPak再適用。FW更新前はNintendoへ切替。",
+          "openpak.org/titles、status.openpak.org、docs.openpak.orgをご確認ください。"
+        ]
+      },
+      "ko": {
+        "title": "게임 업데이트 및 OpenPak eShop 사용법",
+        "steps": [
+          "OpenPak eShop, Switch Patcher 업데이트, 게임 업데이트 확인 방식을 안내해요.",
+          "OpenPak 활성 시 HOME 메뉴의 eShop은 Nintendo가 아닌 OpenPak의 홈브류 스토어를 열어요.",
+          "Switch Patcher 업데이트는 OpenPak eShop에서 받아요. 리다이렉트가 바뀌면 OpenPak을 다시 선택하고 재부팅하세요.",
+          "2124-3001은 구버전 게임 오류예요. 직접 업데이트하고 openpak.org/titles에서 지원 여부를 확인하세요.",
+          "2811-6200 또는 멈춤: status.openpak.org 확인, 부팅 & 펌웨어({{FW_LIST}}) 확인, OpenPak 재적용. 펌웨어 업데이트 전 Nintendo로 전환.",
+          "openpak.org/titles, status.openpak.org, docs.openpak.org를 확인하세요."
+        ]
+      },
+      "pl": {
+        "title": "Aktualizacja gier i korzystanie z OpenPak eShop",
+        "steps": [
+          "Jak działają OpenPak eShop, aktualizacje Switch Patchera i sprawdzanie wersji gier.",
+          "Gdy OpenPak jest aktywny, eShop w menu HOME otwiera sklep homebrew OpenPak, a nie Nintendo.",
+          "Aktualizacje Switch Patchera trafiają do OpenPak eShop. Po zmianie przekierowań wybierz OpenPak i zrestartuj.",
+          "2124-3001 oznacza nieaktualną grę. Zaktualizuj ją samodzielnie i sprawdź openpak.org/titles.",
+          "2811-6200 lub zawieszenie: sprawdź status.openpak.org, rozruch i firmware ({{FW_LIST}}), wybierz OpenPak ponownie; przed aktualizacją przełącz na Nintendo.",
+          "Sprawdź openpak.org/titles, status.openpak.org i docs.openpak.org."
+        ]
+      },
+      "nl": {
+        "title": "Games updaten & de OpenPak eShop gebruiken",
+        "steps": [
+          "Hoe de OpenPak eShop, Switch Patcher-updates en game-updatecontroles werken.",
+          "Met OpenPak actief opent de eShop in het HOME-menu OpenPaks homebrew-store, niet die van Nintendo.",
+          "Switch Patcher-updates komen via OpenPak eShop. Bij gewijzigde omleidingen kies je OpenPak opnieuw en herstart je.",
+          "2124-3001 betekent een verouderde game. Update hem zelf en controleer openpak.org/titles.",
+          "2811-6200 of vastlopen: check status.openpak.org, boot & firmware ({{FW_LIST}}), pas OpenPak opnieuw toe en wissel naar Nintendo voor een update.",
+          "Bekijk openpak.org/titles, status.openpak.org en docs.openpak.org."
+        ]
+      },
+      "ru": {
+        "title": "Обновление игр и использование OpenPak eShop",
+        "steps": [
+          "Когда включён режим OpenPak, значок eShop открывает магазин homebrew OpenPak, а не магазин Nintendo.",
+          "Обновления самого OpenPak Switch Patcher и homebrew приходят через OpenPak eShop (патчер не обновляется самостоятельно).",
+          "После обновления патчера или при сообщении об изменении сетевых правил выберите OpenPak снова и перезагрузите консоль.",
+          "Ошибка 2124-3001 означает, что установлена устаревшая версия игры — обновите игру до последней версии."
+        ]
+      }
+    }
+  },
+  {
+    "key": "topic-acnh-mtu-2219-1028",
+    "guide_slug": "",
+    "tag": "Switch",
+    "error_codes": [
+      "2219-1028"
+    ],
+    "exact_phrases": [
+      "2219-1028"
+    ],
+    "keyword_groups": [
+      [
+        "2219-1028"
+      ],
+      [
+        "animal crossing",
+        "mtu"
+      ],
+      [
+        "acnh",
+        "mtu"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Fix Error 2219-1028 in Animal Crossing: New Horizons (MTU)",
+        "steps": [
+          "Error 2219-1028 means an online request timed out—usually because the Switch's MTU is too high for your router, PPPoE, CGNAT, VPN, or hotspot.",
+          "First check status.openpak.org to confirm services are up.",
+          "On your Switch, open System Settings → Internet → Internet Settings → [your network] → Change Settings → MTU and set it to 1400.",
+          "If it is already 1400, try 1360 or 1300, save, and retry at the airport.",
+          "If it still times out, test on another network (such as a phone hotspot) to rule out router or ISP packet drops."
+        ]
+      },
+      "es": {
+        "title": "Solucionar error 2219-1028 en Animal Crossing: New Horizons (MTU)",
+        "steps": [
+          "El error 2219-1028 indica un tiempo de espera agotado, normalmente porque el MTU de la Switch es demasiado alto para tu router, PPPoE, CGNAT, VPN o punto de acceso.",
+          "Primero comprueba status.openpak.org para verificar que los servicios están activos.",
+          "En la Switch ve a Configuración de la consola → Internet → Configuración de internet → [tu red] → Modificar los ajustes → MTU y cámbialo a 1400.",
+          "Si ya está en 1400, prueba con 1360 o 1300, guarda y vuelve a intentarlo en el aeropuerto.",
+          "Si persiste, prueba con otra red (como los datos del móvil) para descartar problemas del router o proveedor."
+        ]
+      },
+      "pt": {
+        "title": "Corrigir erro 2219-1028 em Animal Crossing: New Horizons (MTU)",
+        "steps": [
+          "O erro 2219-1028 indica tempo limite esgotado, geralmente porque o MTU do Switch está alto demais para o seu roteador, PPPoE, CGNAT, VPN ou roteador celular.",
+          "Primeiro verifique status.openpak.org para confirmar que os serviços estão online.",
+          "No Switch, abra Configurações do console → Internet → Configurações de internet → [sua rede] → Alterar configurações → MTU e defina como 1400.",
+          "Se já estiver em 1400, tente 1360 ou 1300, salve e tente novamente no aeroporto.",
+          "Se continuar falhando, teste em outra rede (como o hotspot do celular) para descartar bloqueios do roteador ou operadora."
+        ]
+      },
+      "de": {
+        "title": "Fehler 2219-1028 in Animal Crossing: New Horizons beheben (MTU)",
+        "steps": [
+          "Fehler 2219-1028 deutet auf eine Zeitüberschreitung hin – meist weil die MTU der Switch zu hoch für Router, PPPoE, CGNAT, VPN oder Hotspot ist.",
+          "Prüfe zuerst status.openpak.org, ob die Dienste online sind.",
+          "Öffne Systemeinstellungen → Internet → Interneteinstellungen → [dein Netzwerk] → Einstellungen ändern → MTU und stelle 1400 ein.",
+          "Falls bereits 1400 eingestellt ist, teste 1360 oder 1300, speichere und versuche es erneut am Flughafen.",
+          "Bleibt der Fehler bestehen, teste ein anderes Netzwerk (z. B. Handy-Hotspot)."
+        ]
+      },
+      "fr": {
+        "title": "Corriger l’erreur 2219-1028 dans Animal Crossing: New Horizons (MTU)",
+        "steps": [
+          "L’erreur 2219-1028 indique un délai dépassé, souvent parce que le MTU de la Switch est trop élevé pour votre routeur, PPPoE, CGNAT, VPN ou partage de connexion.",
+          "Vérifiez d’abord status.openpak.org.",
+          "Sur Switch, ouvrez Paramètres de la console → Internet → Paramètres Internet → [votre réseau] → Modifier les paramètres → MTU et réglez-le sur 1400.",
+          "S’il est déjà sur 1400, essayez 1360 ou 1300, enregistrez et réessayez à l’aéroport.",
+          "Si cela échoue encore, testez sur un autre réseau (ex. partage mobile)."
+        ]
+      },
+      "it": {
+        "title": "Risolvere errore 2219-1028 in Animal Crossing: New Horizons (MTU)",
+        "steps": [
+          "L’errore 2219-1028 indica un timeout di rete, spesso dovuto a un valore MTU troppo alto per router, PPPoE, CGNAT, VPN o hotspot.",
+          "Controlla prima status.openpak.org.",
+          "Su Switch apri Impostazioni di sistema → Internet → Impostazioni Internet → [la tua rete] → Modifica impostazioni → MTU e imposta 1400.",
+          "Se è già su 1400, prova 1360 o 1300, salva e riprova all’aeroporto.",
+          "Se persiste, prova un’altra rete come l’hotspot del telefono."
+        ]
+      },
+      "ja": {
+        "title": "あつまれ どうぶつの森 エラー 2219-1028 の対処法（MTU）",
+        "steps": [
+          "エラー 2219-1028 は通信タイムアウトで、ルーターや PPPoE・CGNAT・VPN・テザリング環境で MTU が大きすぎる場合に多く発生します。",
+          "まず status.openpak.org でサーバー稼働状況を確認してください。",
+          "Switch の「設定 → インターネット → インターネット設定 → 接続先 → 設定の変更 → MTU」を 1400 に設定します。",
+          "すでに 1400 の場合は 1360 または 1300 に変更して保存し、飛行場で再試行してください。",
+          "改善しない場合はスマホのテザリングなど別の回線でお試しください。"
+        ]
+      },
+      "ko": {
+        "title": "모여봐요 동물의 숲 오류 2219-1028 해결 (MTU)",
+        "steps": [
+          "오류 2219-1028은 통신 시간 초과 오류로, 공유기·PPPoE·CGNAT·VPN·핫스팟 환경에서 MTU 값이 너무 높을 때 자주 발생합니다.",
+          "먼저 status.openpak.org에서 서버 상태를 확인하세요.",
+          "Switch 설정 → 인터넷 → 인터넷 설정 → [네트워크] → 설정 변경 → MTU를 1400으로 설정하세요.",
+          "이미 1400이라면 1360 또는 1300으로 변경해 저장한 뒤 비행장에서 다시 시도하세요.",
+          "계속 실패하면 휴대폰 핫스팟 등 다른 네트워크에서 테스트해 보세요."
+        ]
+      },
+      "pl": {
+        "title": "Naprawa błędu 2219-1028 w Animal Crossing: New Horizons (MTU)",
+        "steps": [
+          "Błąd 2219-1028 oznacza przekroczenie limitu czasu połączenia — zwykle przez zbyt wysokie MTU dla routera, PPPoE, CGNAT, VPN lub hotspotu.",
+          "Najpierw sprawdź status.openpak.org.",
+          "Na Switchu otwórz System Settings → Internet → Internet Settings → [twoja sieć] → Change Settings → MTU i ustaw 1400.",
+          "Jeśli już masz 1400, wypróbuj 1360 lub 1300, zapisz i spróbuj ponownie na lotnisku.",
+          "Jeśli problem nie znika, przetestuj inną sieć (np. hotspot z telefonu)."
+        ]
+      },
+      "nl": {
+        "title": "Fout 2219-1028 in Animal Crossing: New Horizons oplossen (MTU)",
+        "steps": [
+          "Fout 2219-1028 is een time-out, meestal omdat de MTU op de Switch te hoog staat voor je router, PPPoE, CGNAT, VPN of hotspot.",
+          "Controleer eerst status.openpak.org.",
+          "Ga op je Switch naar Systeeminstellingen → Internet → Internetinstellingen → [jouw netwerk] → Instellingen wijzigen → MTU en stel 1400 in.",
+          "Staat die al op 1400, probeer dan 1360 of 1300, sla op en probeer opnieuw op het vliegveld.",
+          "Blijft het misgaan, test dan een ander netwerk zoals een telefoon-hotspot."
+        ]
+      },
+      "ru": {
+        "title": "Исправление ошибки 2219-1028 в Animal Crossing: New Horizons (MTU)",
+        "steps": [
+          "Ошибка 2219-1028 означает тайм-аут запроса — обычно из-за слишком высокого значения MTU для роутера, PPPoE, CGNAT, VPN или мобильной точки доступа.",
+          "Сначала проверьте status.openpak.org.",
+          "На Switch откройте Настройки → Интернет → Настройки интернета → [ваша сеть] → Изменить настройки → MTU и установите 1400.",
+          "Если уже стоит 1400, попробуйте 1360 или 1300, сохраните и повторите попытку в аэропорту.",
+          "Если ошибка сохраняется, проверьте подключение через другую сеть (например, раздачу с телефона)."
+        ]
+      }
+    }
+  },
+  {
+    "key": "topic-mk8d-friends-room-id",
+    "guide_slug": "",
+    "tag": "Switch",
+    "error_codes": [],
+    "exact_phrases": [
+      "create room",
+      "search by room id"
+    ],
+    "keyword_groups": [
+      [
+        "mario kart 8 deluxe",
+        "friends"
+      ],
+      [
+        "mk8d",
+        "friends"
+      ],
+      [
+        "mk8d",
+        "room"
+      ],
+      [
+        "mario kart",
+        "room id"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Mario Kart 8 Deluxe: Friends / Create Room & Joining by Room ID",
+        "steps": [
+          "If Friends opens but Create Room gives a communication error, exit Online Play and reconnect (no need to delete saves or favorites).",
+          "If Join is greyed out on a friend card, use the 5-character Room ID: the host picks Create Room, selects a kart, and presses + to show the ID.",
+          "The joining player opens Friends (or Friends and Rivals) → Search by Room ID and enters the 5-character code.",
+          "If a second player still cannot join, check both players' NAT types (strict NAT may block direct peer-to-peer joins)."
+        ]
+      },
+      "es": {
+        "title": "Mario Kart 8 Deluxe: Amigos / Crear sala y unirse por ID de sala",
+        "steps": [
+          "Si Amigos abre pero Crear sala da error de comunicación, sal de Juego en línea y vuelve a conectar (no borres tu partida).",
+          "Si Unirse aparece en gris, usa el ID de sala de 5 caracteres: el anfitrión crea la sala, elige kart y pulsa + para ver el código.",
+          "El otro jugador abre Amigos (o Amigos y rivales) → Buscar por ID de sala e introduce el código.",
+          "Si el código se acepta pero no conecta, revisad el tipo de NAT de ambos jugadores."
+        ]
+      },
+      "pt": {
+        "title": "Mario Kart 8 Deluxe: Amigos / Criar sala e entrar por ID da sala",
+        "steps": [
+          "Se Amigos abre mas Criar sala dá erro de comunicação, saia do Jogo Online e reconecte (não precisa apagar o save).",
+          "Se Entrar ficar cinza no amigo, use o ID da sala de 5 caracteres: o host cria a sala, escolhe o kart e aperta + para mostrar o código.",
+          "O outro jogador abre Amigos (ou Amigos e Rivais) → Buscar por ID da sala e digita o código.",
+          "Se o segundo jogador ainda não conectar, verifiquem o tipo de NAT dos dois consoles."
+        ]
+      },
+      "de": {
+        "title": "Mario Kart 8 Deluxe: Freunde / Raum erstellen & Beitritt per Raum-ID",
+        "steps": [
+          "Wenn Freunde sich öffnet, aber Raum erstellen einen Fehler zeigt, verlasse das Online-Spiel und verbinde dich neu.",
+          "Ist Beitreten ausgegraut, nutze die 5-stellige Raum-ID: Host erstellt den Raum, wählt ein Kart und drückt + für den Code.",
+          "Der andere Spieler öffnet Freunde → Nach Raum-ID suchen und gibt den Code ein.",
+          "Klappt der Beitritt nicht, prüft beide NAT-Typen."
+        ]
+      },
+      "fr": {
+        "title": "Mario Kart 8 Deluxe : Amis / Créer une salle et rejoindre par ID",
+        "steps": [
+          "Si Amis s’ouvre mais Créer une salle affiche une erreur, quittez le jeu en ligne et reconnectez-vous.",
+          "Si Rejoindre est grisé, utilisez l’ID de salle à 5 caractères : l’hôte crée la salle, choisit un kart et appuie sur +.",
+          "L’autre joueur ouvre Amis → Rechercher par ID de salle et saisit le code.",
+          "Si la connexion échoue encore, vérifiez le type de NAT des deux joueurs."
+        ]
+      },
+      "it": {
+        "title": "Mario Kart 8 Deluxe: Amici / Crea stanza e accesso con ID stanza",
+        "steps": [
+          "Se Amici si apre ma Crea stanza dà errore, esci dal gioco online e riconnettiti.",
+          "Se Partecipa è disattivato, usa l’ID stanza di 5 caratteri: l’host crea la stanza, sceglie il kart e preme + per vedere il codice.",
+          "L’altro giocatore apre Amici → Cerca per ID stanza e inserisce il codice.",
+          "Se il secondo giocatore non riesce a entrare, controllate il tipo di NAT di entrambi."
+        ]
+      },
+      "ja": {
+        "title": "マリオカート8 デラックス：フレンド合流・ルーム作成とルームID参加",
+        "steps": [
+          "フレンド画面は開くのにルーム作成で通信エラーが出る場合は、一度オンラインから抜けて再接続してください（セーブ削除は不要です）。",
+          "フレンド欄の「合流」が押せない場合は、5文字のルームIDを使用してください。ホストがルーム作成後にカートを選び、＋ボタンでIDを表示します。",
+          "参加側は「フレンド」から「ルームIDで探す」を選び、5文字のコードを入力します。",
+          "コード入力後に合流できない場合は、双方のNATタイプを確認してください。"
+        ]
+      },
+      "ko": {
+        "title": "마리오 카트 8 디럭스: 친구 / 방 만들기 및 방 ID로 참가",
+        "steps": [
+          "친구 목록은 열리지만 방 만들기에서 통신 오류가 나면 온라인 플레이를 나갔다가 다시 연결하세요.",
+          "친구 카드의 참가가 비활성화되어 있으면 5자리 방 ID를 사용하세요. 호스트가 방을 만들고 카트를 고른 뒤 + 버튼을 누르면 코드가 표시됩니다.",
+          "참가자는 친구 → 방 ID로 검색에서 5자리 코드를 입력하세요.",
+          "그래도 참가가 안 되면 양쪽 플레이어의 NAT 타입을 확인하세요."
+        ]
+      },
+      "pl": {
+        "title": "Mario Kart 8 Deluxe: Znajomi / Tworzenie pokoju i dołączanie przez ID",
+        "steps": [
+          "Jeśli Znajomi działają, ale Utwórz pokój zwraca błąd połączenia, wyjdź z trybu Online i połącz się ponownie.",
+          "Gdy przycisk Dołącz jest wyszarzony, użyj 5-znakowego ID pokoju: host tworzy pokój, wybiera gokart i naciska +.",
+          "Drugi gracz otwiera Znajomi → Szukaj po ID pokoju i wpisuje kod.",
+          "Jeśli dołączenie nadal się nie udaje, sprawdźcie typ NAT obu konsol."
+        ]
+      },
+      "nl": {
+        "title": "Mario Kart 8 Deluxe: Vrienden / Ruimte maken & meedoen via ruimte-ID",
+        "steps": [
+          "Opent Vrienden wel maar geeft Ruimte maken een fout? Verlaat Online spelen en verbind opnieuw.",
+          "Is Meedoen grijs? Gebruik de ruimte-ID van 5 tekens: de host maakt een ruimte, kiest een kart en drukt op +.",
+          "De andere speler opent Vrienden → Zoeken op ruimte-ID en voert de code in.",
+          "Lukt meedoen nog niet, controleer dan het NAT-type van beide spelers."
+        ]
+      },
+      "ru": {
+        "title": "Mario Kart 8 Deluxe: друзья, создание комнаты и вход по ID комнаты",
+        "steps": [
+          "Если список друзей открывается, но при создании комнаты возникает ошибка связи, выйдите из сетевой игры и подключитесь заново (удалять сохранения не нужно).",
+          "Если кнопка входа у друга неактивна, используйте 5-символьный ID комнаты: хост создаёт комнату, выбирает карт и нажимает +, чтобы показать код.",
+          "Второй игрок открывает Друзья → Поиск по ID комнаты и вводит этот код.",
+          "Если подключиться всё равно не удаётся, проверьте тип NAT у обоих игроков."
+        ]
+      }
+    }
+  },
+  {
+    "key": "topic-pico-park-not-found",
+    "guide_slug": "",
+    "tag": "Switch",
+    "error_codes": [],
+    "exact_phrases": [
+      "pico park"
+    ],
+    "keyword_groups": [
+      [
+        "pico",
+        "park",
+        "not found"
+      ],
+      [
+        "pico",
+        "park",
+        "private"
+      ],
+      [
+        "pico",
+        "park",
+        "lobby"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "PICO PARK Shows “Not Found” in Private or Public Lobbies",
+        "steps": [
+          "Confirm both players are on the exact same game update and wait until the host sees World Lobby with an open slot before searching.",
+          "Double-check all 7 digits of the Private room ID (the game can remember an old ID).",
+          "On Harbor v0.3.21+, dismiss the error and retry Private with the same ID.",
+          "If it still says Not Found, leave the host in the lobby; the joining player returns to the title screen, reopens Online Play Mode, chooses Private first, and enters the ID again."
+        ]
+      },
+      "es": {
+        "title": "PICO PARK muestra «Not Found» en salas privadas o públicas",
+        "steps": [
+          "Comprueba que ambos jugadores tengan la misma actualización del juego y espera a que el anfitrión vea World Lobby con un hueco libre.",
+          "Revisa los 7 dígitos del ID privado (el juego puede recordar un ID anterior).",
+          "En Harbor v0.3.21+, cierra el aviso y vuelve a intentar Private con el mismo ID.",
+          "Si sigue saliendo Not Found, deja al anfitrión en la sala y que quien se une vuelva al título, entre a Online Play Mode y elija Private primero."
+        ]
+      },
+      "pt": {
+        "title": "PICO PARK mostra “Not Found” em salas privadas ou públicas",
+        "steps": [
+          "Confirme que os dois jogadores estão na mesma atualização do jogo e espere o host ver o World Lobby com vaga aberta.",
+          "Confira todos os 7 dígitos do ID privado (o jogo pode manter um ID antigo).",
+          "No Harbor v0.3.21+, feche o aviso e tente Private novamente com o mesmo ID.",
+          "Se continuar dando Not Found, mantenha o host na sala e quem vai entrar volta à tela inicial, abre Online Play Mode e escolhe Private primeiro."
+        ]
+      },
+      "de": {
+        "title": "PICO PARK zeigt „Not Found“ in privaten oder öffentlichen Lobbys",
+        "steps": [
+          "Stelle sicher, dass beide Spieler dasselbe Spiel-Update nutzen und der Host bereits in der World Lobby mit freiem Platz wartet.",
+          "Prüfe alle 7 Ziffern der privaten Raum-ID sorgfältig.",
+          "Auf Harbor v0.3.21+ einfach schließen und Private mit derselben ID erneut versuchen.",
+          "Falls es weiter fehlschlägt, bleibt der Host in der Lobby; der beitretende Spieler kehrt zum Titelbildschirm zurück und wählt zuerst Private."
+        ]
+      },
+      "fr": {
+        "title": "PICO PARK affiche « Not Found » dans les salons privés ou publics",
+        "steps": [
+          "Vérifiez que les deux joueurs ont la même mise à jour et attendez que l’hôte soit dans World Lobby avec une place libre.",
+          "Vérifiez les 7 chiffres de l’ID privé (le jeu peut garder un ancien ID).",
+          "Sur Harbor v0.3.21+, fermez l’erreur et réessayez Private avec le même ID.",
+          "Si cela échoue encore, laissez l’hôte dans le salon : l’autre joueur revient à l’écran-titre, rouvre Online Play Mode et choisit Private en premier."
+        ]
+      },
+      "it": {
+        "title": "PICO PARK mostra “Not Found” nelle lobby private o pubbliche",
+        "steps": [
+          "Verifica che entrambi i giocatori abbiano la stessa versione del gioco e attendi che l’host sia in World Lobby con uno slot libero.",
+          "Ricontrolla tutte le 7 cifre dell’ID privato.",
+          "Su Harbor v0.3.21+, chiudi l’avviso e riprova Private con lo stesso ID.",
+          "Se continua a fallire, lascia l’host nella lobby e chi si unisce torna al titolo, riapre Online Play Mode e sceglie prima Private."
+        ]
+      },
+      "ja": {
+        "title": "PICO PARK でプライベート／パブリック検索が「Not Found」になる",
+        "steps": [
+          "双方のゲーム更新バージョンが一致しているか確認し、ホストが World Lobby で空きスロットを表示してから検索してください。",
+          "7桁のプライベートIDをすべて確認してください（古いIDが残ることがあります）。",
+          "Harbor v0.3.21 以降ではエラーを閉じて同じIDで再度 Private を試してください。",
+          "解決しない場合はホストをロビーに残したまま、参加側のみタイトル画面へ戻り Online Play Mode から最初に Private を選んで再入力してください。"
+        ]
+      },
+      "ko": {
+        "title": "PICO PARK 비공개/공개 로비에서 “Not Found” 표시 해결",
+        "steps": [
+          "양쪽 플레이어의 게임 업데이트 버전이 같은지 확인하고, 호스트가 World Lobby에서 빈 슬롯을 본 뒤 검색하세요.",
+          "7자리 비공개 방 ID를 한 자리씩 다시 확인하세요.",
+          "Harbor v0.3.21 이상에서는 오류를 닫고 같은 ID로 Private를 다시 시도하세요.",
+          "계속 실패하면 호스트는 로비에 두고 참가자만 타이틀 화면으로 돌아가 Online Play Mode에서 Private를 먼저 선택한 뒤 입력하세요."
+        ]
+      },
+      "pl": {
+        "title": "PICO PARK pokazuje „Not Found” w prywatnych lub publicznych pokojach",
+        "steps": [
+          "Upewnij się, że obaj gracze mają tę samą aktualizację gry i host widzi już World Lobby z wolnym miejscem.",
+          "Sprawdź wszystkie 7 cyfr prywatnego ID (gra potrafi zapamiętać stare ID).",
+          "W Harbor v0.3.21+ zamknij komunikat i ponownie wybierz Private z tym samym ID.",
+          "Jeśli nadal pojawia się Not Found, zostaw hosta w lobby, a dołączający niech wróci do ekranu tytułowego i wybierze najpierw Private."
+        ]
+      },
+      "nl": {
+        "title": "PICO PARK toont “Not Found” bij privé- of openbare lobby’s",
+        "steps": [
+          "Controleer of beide spelers dezelfde game-update hebben en wacht tot de host World Lobby met een vrije plek ziet.",
+          "Controleer alle 7 cijfers van de privé-ID zorgvuldig.",
+          "Sluit op Harbor v0.3.21+ de melding en probeer Private opnieuw met dezelfde ID.",
+          "Blijft het mislukken, laat de host in de lobby staan en ga als deelnemer terug naar het titelscherm om eerst Private te kiezen."
+        ]
+      },
+      "ru": {
+        "title": "PICO PARK показывает «Not Found» при поиске комнаты",
+        "steps": [
+          "Убедитесь, что у обоих игроков установлена одинаковая версия игры, и дождитесь, пока хост окажется в World Lobby со свободным слотом.",
+          "Перепроверьте все 7 цифр приватного ID (игра может подставлять старый ID).",
+          "В Harbor v0.3.21+ просто закройте ошибку и повторите поиск Private с тем же ID.",
+          "Если ошибка повторяется, оставьте хоста в лобби, а подключающийся игрок пусть вернётся на титульный экран, снова откроет Online Play Mode и сначала выберет Private."
+        ]
+      }
+    }
+  },
+  {
+    "key": "topic-emulators-supported-forks",
+    "guide_slug": "",
+    "tag": "Emulator",
+    "error_codes": [],
+    "exact_phrases": [
+      "which emulator",
+      "supported emulators",
+      "what emulator"
+    ],
+    "keyword_groups": [
+      [
+        "harbor",
+        "download"
+      ],
+      [
+        "quay",
+        "download"
+      ],
+      [
+        "marina",
+        "download"
+      ],
+      [
+        "emulator",
+        "openpak"
+      ],
+      [
+        "emulador",
+        "openpak"
+      ],
+      [
+        "emulators",
+        "openpak"
+      ]
+    ],
+    "locales": {
+      "en": {
+        "title": "Supported Emulators on OpenPak (Harbor, Quay, Marina, Azahar, melonDS)",
+        "steps": [
+          "OpenPak supports its official emulator builds rather than generic third-party forks:",
+          "• Switch: Harbor · Wii U: Quay · Wii / GameCube: Marina · 3DS: Azahar · DS: melonDS.",
+          "Download the latest official builds at https://openpak.org/downloads.",
+          "Follow your emulator's setup guide at https://docs.openpak.org/players/setup/emulators/ and link your account at https://openpak.org/account."
+        ]
+      },
+      "es": {
+        "title": "Emuladores compatibles con OpenPak (Harbor, Quay, Marina, Azahar, melonDS)",
+        "steps": [
+          "OpenPak funciona con sus compilaciones oficiales de emuladores:",
+          "• Switch: Harbor · Wii U: Quay · Wii / GameCube: Marina · 3DS: Azahar · DS: melonDS.",
+          "Descarga las versiones oficiales más recientes en https://openpak.org/downloads.",
+          "Sigue la guía de configuración en https://docs.openpak.org/players/setup/emulators/ y vincula tu cuenta en https://openpak.org/account."
+        ]
+      },
+      "pt": {
+        "title": "Emuladores compatíveis com o OpenPak (Harbor, Quay, Marina, Azahar, melonDS)",
+        "steps": [
+          "O OpenPak usa compilações oficiais de emuladores:",
+          "• Switch: Harbor · Wii U: Quay · Wii / GameCube: Marina · 3DS: Azahar · DS: melonDS.",
+          "Baixe as versões oficiais mais recentes em https://openpak.org/downloads.",
+          "Siga o guia em https://docs.openpak.org/players/setup/emulators/ e vincule sua conta em https://openpak.org/account."
+        ]
+      },
+      "de": {
+        "title": "Unterstützte Emulatoren auf OpenPak (Harbor, Quay, Marina, Azahar, melonDS)",
+        "steps": [
+          "OpenPak unterstützt seine offiziellen Emulator-Builds:",
+          "• Switch: Harbor · Wii U: Quay · Wii / GameCube: Marina · 3DS: Azahar · DS: melonDS.",
+          "Lade die aktuellen Builds unter https://openpak.org/downloads herunter.",
+          "Die Einrichtungsanleitungen findest du unter https://docs.openpak.org/players/setup/emulators/."
+        ]
+      },
+      "fr": {
+        "title": "Émulateurs pris en charge sur OpenPak (Harbor, Quay, Marina, Azahar, melonDS)",
+        "steps": [
+          "OpenPak fonctionne avec ses versions officielles d’émulateurs :",
+          "• Switch : Harbor · Wii U : Quay · Wii / GameCube : Marina · 3DS : Azahar · DS : melonDS.",
+          "Téléchargez les dernières versions officielles sur https://openpak.org/downloads.",
+          "Suivez le guide sur https://docs.openpak.org/players/setup/emulators/ et liez votre compte sur https://openpak.org/account."
+        ]
+      },
+      "it": {
+        "title": "Emulatori supportati su OpenPak (Harbor, Quay, Marina, Azahar, melonDS)",
+        "steps": [
+          "OpenPak utilizza le proprie build ufficiali degli emulatori:",
+          "• Switch: Harbor · Wii U: Quay · Wii / GameCube: Marina · 3DS: Azahar · DS: melonDS.",
+          "Scarica le ultime versioni ufficiali su https://openpak.org/downloads.",
+          "Segui la guida su https://docs.openpak.org/players/setup/emulators/ e collega il tuo account su https://openpak.org/account."
+        ]
+      },
+      "ja": {
+        "title": "OpenPak 対応エミュレーター（Harbor・Quay・Marina・Azahar・melonDS）",
+        "steps": [
+          "OpenPak では公式対応エミュレータービルドをご利用ください。",
+          "• Switch: Harbor · Wii U: Quay · Wii / GameCube: Marina · 3DS: Azahar · DS: melonDS",
+          "最新版は https://openpak.org/downloads からダウンロードできます。",
+          "設定手順は https://docs.openpak.org/players/setup/emulators/ を参照し、https://openpak.org/account でアカウントを連携してください。"
+        ]
+      },
+      "ko": {
+        "title": "OpenPak 지원 에뮬레이터 (Harbor, Quay, Marina, Azahar, melonDS)",
+        "steps": [
+          "OpenPak은 공식 지원 에뮬레이터 빌드를 사용합니다.",
+          "• Switch: Harbor · Wii U: Quay · Wii / GameCube: Marina · 3DS: Azahar · DS: melonDS",
+          "최신 공식 빌드는 https://openpak.org/downloads 에서 다운로드할 수 있습니다.",
+          "설정 방법은 https://docs.openpak.org/players/setup/emulators/ 를 참고하고 https://openpak.org/account 에서 계정을 연동하세요."
+        ]
+      },
+      "pl": {
+        "title": "Obsługiwane emulatory w OpenPak (Harbor, Quay, Marina, Azahar, melonDS)",
+        "steps": [
+          "OpenPak korzysta z oficjalnych kompilacji emulatorów:",
+          "• Switch: Harbor · Wii U: Quay · Wii / GameCube: Marina · 3DS: Azahar · DS: melonDS.",
+          "Najnowsze wersje pobierzesz na https://openpak.org/downloads.",
+          "Instrukcję konfiguracji znajdziesz na https://docs.openpak.org/players/setup/emulators/."
+        ]
+      },
+      "nl": {
+        "title": "Ondersteunde emulators op OpenPak (Harbor, Quay, Marina, Azahar, melonDS)",
+        "steps": [
+          "OpenPak werkt met de officiële emulator-builds:",
+          "• Switch: Harbor · Wii U: Quay · Wii / GameCube: Marina · 3DS: Azahar · DS: melonDS.",
+          "Download de nieuwste builds via https://openpak.org/downloads.",
+          "Volg de handleiding op https://docs.openpak.org/players/setup/emulators/ en koppel je account op https://openpak.org/account."
+        ]
+      },
+      "ru": {
+        "title": "Поддерживаемые эмуляторы OpenPak (Harbor, Quay, Marina, Azahar, melonDS)",
+        "steps": [
+          "OpenPak использует официальные сборки эмуляторов:",
+          "• Switch: Harbor · Wii U: Quay · Wii / GameCube: Marina · 3DS: Azahar · DS: melonDS.",
+          "Скачивайте актуальные сборки на https://openpak.org/downloads.",
+          "Инструкции по настройке находятся на https://docs.openpak.org/players/setup/emulators/, а привязка аккаунта — на https://openpak.org/account."
+        ]
+      }
+    }
+  }
+]

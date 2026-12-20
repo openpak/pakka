@@ -18,6 +18,7 @@ import (
 	"pakka/internal/config"
 	"pakka/internal/diagnostics"
 	"pakka/internal/eshop"
+	"pakka/internal/helpforum"
 	"pakka/internal/investigate"
 	"pakka/internal/moderation"
 )
@@ -77,11 +78,12 @@ type Bot struct {
 	modExec          ModExecutor
 	modCtx           modContextReader
 	modAction        sync.Mutex
-	tickets          *TicketBridge     // nil = unified Discord/website ticket bridge off
-	triage           *TriageMonitor    // nil = #help / #bug-reports Neon triage off
-	staff            map[string]string // post_notice name -> channel ID
-	router           *Router           // nil = support routing disabled
-	faq              *FAQ              // nil = FAQ answers disabled (follows the router)
+	tickets          *TicketBridge      // nil = unified Discord/website ticket bridge off
+	triage           *TriageMonitor     // nil = #help / #bug-reports Neon triage off
+	helpForum        *helpforum.Service // nil = Community Help forum sync/fast-path off
+	staff            map[string]string  // post_notice name -> channel ID
+	router           *Router            // nil = support routing disabled
+	faq              *FAQ               // nil = FAQ answers disabled (follows the router)
 	ownID            string
 	redactExtra      []string // internal endpoints/hostnames, never posted to chat
 	log              *slog.Logger
@@ -609,6 +611,8 @@ func (b *Bot) runCommand(ctx context.Context, sender Sender, in Incoming, args [
 		out = b.cmdMod(in, args[1:])
 	case "tickets":
 		out = b.cmdTickets(ctx, in, args[1:])
+	case "help-forum":
+		out = b.cmdHelpForum(ctx, in, args[1:])
 	case "ack", "unack":
 		if len(b.ops) > 0 && !b.ops[in.ChannelID] {
 			out = args[0] + " is only available in ops channels"
@@ -659,7 +663,7 @@ func (b *Bot) routeText(in Incoming, content string) (string, bool) {
 // isCommand reports whether name is a built-in command.
 func isCommand(name string) bool {
 	switch name {
-	case "help", "network", "run", "investigate", "eshop", "shop", "splatfest", "events", "publish", "mod", "tickets", "ack", "unack":
+	case "help", "network", "run", "investigate", "eshop", "shop", "splatfest", "events", "publish", "mod", "tickets", "help-forum", "ack", "unack":
 		return true
 	}
 	return false
@@ -677,8 +681,9 @@ func usage(prefix string) string {
 		"`%s publish list|show|approve|reject` — publishing review queue (staff only)\n"+
 		"`%s mod list|show|dismiss|silence|kick|ban` — chat moderation review queue (staff only)\n"+
 		"`%s tickets panel|setup-tags|list` — unified Discord + website support tickets (staff only)\n"+
+		"`%s help-forum status|sync|add` — Community Help forum problem catalog & sync (staff only)\n"+
 		"`%s ack|unack [service] [duration]` — staff can silence DOWN alerts (default 1h); bare `ack` lists",
-		prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix)
+		prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix)
 }
 
 // cmdRun executes a diagnostic suite: `run [scenario] [fixture|live]`.

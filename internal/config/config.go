@@ -117,6 +117,14 @@ type Config struct {
 	DiscordTriageEnabled bool
 	// TriageCooldown paces repeat triage replies per (author, channel).
 	TriageCooldown time.Duration
+	// CommunityURL and CommunityPublishKey reach openpak-chat's X-Publish-Key
+	// endpoints (used for Community Help forum seeding, lookup, and publishing).
+	CommunityURL          string
+	CommunityPublishKey   string
+	HelpForumSyncEnabled  bool
+	HelpForumAutoAdd      bool
+	HelpForumSyncInterval time.Duration
+	GuidesMediaBaseURL    string
 	// T3WebhookURL, optional T3FollowupWebhookURL, and T3WebhookSecret trigger
 	// T3 Code investigation threads and follow-ups for validated bug reports.
 	T3WebhookURL         string
@@ -284,6 +292,11 @@ func Load() Config {
 	supportHelpChannels := splitCSV(os.Getenv("PAKKA_DISCORD_HELP_CHANNELS"))
 	supportBugChannel := os.Getenv("PAKKA_DISCORD_BUG_CHANNEL")
 	discordTriageDefault := agyEnabled && (supportSetupChannel != "" || len(supportHelpChannels) > 0 || supportBugChannel != "")
+	communityURL := strings.TrimRight(strings.TrimSpace(os.Getenv("PAKKA_COMMUNITY_URL")), "/")
+	communityPublishKey := strings.TrimSpace(os.Getenv("PAKKA_COMMUNITY_PUBLISH_KEY"))
+	helpForumSyncDefault := communityURL != "" && communityPublishKey != ""
+	helpForumSyncEnabled := getenvBool("PAKKA_HELP_FORUM_SYNC", helpForumSyncDefault)
+	helpForumAutoAdd := getenvBool("PAKKA_HELP_FORUM_AUTO_ADD", helpForumSyncEnabled)
 	ticketsWebsiteURL := getenvFirst("http://openpak-website:20010", "PAKKA_TICKETS_WEBSITE_URL", "PAKKA_DISCORD_GATE_URL")
 	ticketsWebsiteKey := strings.TrimSpace(getenvFirst("", "PAKKA_TICKETS_WEBSITE_KEY", "PAKKA_DISCORD_GATE_KEY"))
 	ticketsIngestKey := strings.TrimSpace(getenvFirst(ticketsWebsiteKey, "PAKKA_TICKETS_INGEST_KEY"))
@@ -351,6 +364,12 @@ func Load() Config {
 		SupportBugChannel:         supportBugChannel,
 		DiscordTriageEnabled:      getenvBool("PAKKA_DISCORD_TRIAGE", discordTriageDefault),
 		TriageCooldown:            getenvDuration("PAKKA_TRIAGE_COOLDOWN", 2*time.Minute),
+		CommunityURL:              communityURL,
+		CommunityPublishKey:       communityPublishKey,
+		HelpForumSyncEnabled:      helpForumSyncEnabled,
+		HelpForumAutoAdd:          helpForumAutoAdd,
+		HelpForumSyncInterval:     getenvDuration("PAKKA_HELP_FORUM_SYNC_INTERVAL", 15*time.Minute),
+		GuidesMediaBaseURL:        strings.TrimRight(getenv("PAKKA_GUIDES_MEDIA_URL", "https://openpak.org/media/guides"), "/"),
 		T3WebhookURL:              strings.TrimSpace(os.Getenv("PAKKA_T3_WEBHOOK_URL")),
 		T3FollowupWebhookURL:      strings.TrimSpace(os.Getenv("PAKKA_T3_FOLLOWUP_WEBHOOK_URL")),
 		T3WebhookSecret:           strings.TrimSpace(os.Getenv("PAKKA_T3_WEBHOOK_SECRET")),
