@@ -90,3 +90,7 @@ Gateway intents required: Message Content, Server Members (moderator roles). Wit
 `GET /v1/publisher/status` includes `staff_advice` and a `usage` map keyed by feature and profile. Each value carries Calls, Failures, Escalations, EstimatedTokens, ReportedTokens, ReportedCalls, TotalMS, Refused and Hits since process start. Reported and estimated totals overlap.
 
 `POST /v1/publisher/advice` requires the publisher X-Admin-Key, X-Approver and JSON with kind (`announcement` or `investigation`), text (1–4,000 bytes) and confirm set to true. The publisher kill switch and audit must permit the request. The response contains private text for staff review. No draft is queued or sent.
+
+### Channel reply drafts
+
+The trusted Community bridge calls `POST /v1/community/draft` with its bearer key, a selected message (`target`) and up to eight preceding visible messages (`context`). Pakka sanitizes input and output and requests one text reply in the target language. No tools or publishing operations run. The requesting staff member reviews the private result and selects a sender separately.

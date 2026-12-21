@@ -176,6 +176,10 @@ func run() error {
 		}
 	}
 	var important, exceptional investigate.Model
+	var channelModel investigate.Model
+	if decisionClient != nil {
+		channelModel = investigate.ClientModel{Client: decisionClient.For("Community reply draft", false)}
+	}
 	if decisionClient != nil && envTrue("PAKKA_ADAPTIVE") {
 		important = investigate.ClientModel{Client: decisionClient.For("Important announcements", false)}
 		exceptional = investigate.ClientModel{Client: decisionClient.WithModel("gemini-4-carbon-high", "high").For("Staff investigation", true)}
@@ -187,6 +191,7 @@ func run() error {
 			FairPlay:         fpHandler,
 			Metrics:          health,
 			Important:        important,
+			ChannelModel:     channelModel,
 			Exceptional:      exceptional,
 			Runner:           runner,
 			Investigator:     investigator,

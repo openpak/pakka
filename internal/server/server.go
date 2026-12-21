@@ -35,6 +35,7 @@ const maxBody = 64 << 10
 type Options struct {
 	Metrics                *ops.Monitor
 	Important, Exceptional investigate.Model
+	ChannelModel           investigate.Model
 	FairPlay               http.Handler
 	Runner                 *diagnostics.Runner
 	Investigator           *investigate.Investigator
@@ -65,6 +66,7 @@ type Options struct {
 type Server struct {
 	metrics                *ops.Monitor
 	important, exceptional investigate.Model
+	channelModel           investigate.Model
 	fairPlay               http.Handler
 	runner                 *diagnostics.Runner
 	investigator           *investigate.Investigator
@@ -102,6 +104,7 @@ func New(opts Options) *Server {
 		runner:   opts.Runner, metrics: opts.Metrics, important: opts.Important, exceptional: opts.Exceptional,
 		investigator:     opts.Investigator,
 		model:            opts.Model,
+		channelModel:     opts.ChannelModel,
 		logWatcher:       opts.LogWatcher,
 		publisher:        opts.Publisher,
 		splatfest:        opts.Splatfest,
@@ -155,6 +158,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/tickets/events", s.createTicketEvent)
 	mux.HandleFunc("POST /v1/tickets/suggest", s.suggestTicket)
 	mux.HandleFunc("POST /v1/tickets/assist", s.assistTicket)
+	mux.HandleFunc("POST /v1/community/draft", s.channelDraft)
 	mux.HandleFunc("POST /v1/triage/reports/{id}/thread", s.recordTriageT3Thread)
 	mux.HandleFunc("POST /v1/triage/reports/{id}/followup", s.postTriageT3Followup)
 	s.registerPublisher(mux)
