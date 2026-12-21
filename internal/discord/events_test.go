@@ -78,7 +78,7 @@ func TestDiscordEventsCommand(t *testing.T) {
 
 	// Public status renders player-friendly titles without internal slugs, raw IDs, or backend errors.
 	member.Content = "!pakka events"
-	got := strings.Join(handle(t, b, member), "\n")
+	got := strings.Join(dispatchCommand(t, b, member), "\n")
 	if !strings.Contains(got, "Weekend Cup") || !strings.Contains(got, "Mario Kart 8 Deluxe Weekend Cup") {
 		t.Fatalf("unexpected public status: %q", got)
 	}
@@ -96,7 +96,7 @@ func TestDiscordEventsCommand(t *testing.T) {
 	// Non-staff refused orchestration subcommands.
 	for _, cmd := range []string{"events poll", "events approve x", "events cancel mk8d_cup 9001"} {
 		member.Content = "!pakka " + cmd
-		if got := strings.Join(handle(t, b, member), "\n"); !strings.Contains(got, "staff only") {
+		if got := strings.Join(dispatchCommand(t, b, member), "\n"); !strings.Contains(got, "staff only") {
 			t.Fatalf("%s: %q", cmd, got)
 		}
 	}

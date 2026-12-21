@@ -522,16 +522,7 @@ func TestBotSpamMetadataAndReverseTimeoutButton(t *testing.T) {
 	go svc.Run(ctx)
 	b.SetModeration(svc, "modrev", nil)
 
-	b.onMessage(nil, &discordgo.MessageCreate{
-		Message: &discordgo.Message{
-			ID:        "3001",
-			ChannelID: "help-ch",
-			GuildID:   "g1",
-			Timestamp: time.Now().UTC(),
-			Author:    &discordgo.User{ID: "u1", Username: "spammer"},
-			Content:   "<@bot-999> hello again",
-		},
-	})
+	b.Handle(ctx, &fakeSender{}, Incoming{MessageID: "3001", ChannelID: "help-ch", GuildID: "g1", SentAt: time.Now().UTC(), AuthorID: "u1", AuthorName: "spammer", Content: "<@bot-999> hello again"})
 	select {
 	case msg := <-gotCh:
 		if msg.BotChannelKind != "help" || !msg.TargetsBot {

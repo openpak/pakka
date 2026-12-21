@@ -237,9 +237,9 @@ func (d *sessionTicketDiscord) DownloadAttachment(ctx context.Context, att Attac
 }
 
 // TicketBridge connects website's ticket store to a single Discord Forum
-// channel (#tickets) for moderators, plus Discord panel/modal and DM entry
-// points for players (with no Discord-account linking required).
+// channel for moderators and supports follow-ups on legacy Discord tickets.
 type TicketBridge struct {
+	redirects    redirectLimiter
 	store        tickets.Store
 	discord      TicketDiscord
 	forumChannel string
@@ -252,13 +252,6 @@ type TicketBridge struct {
 	knownThreads map[string]int64 // threadID -> ticketID
 	tagCache     []discordgo.ForumTag
 	tagCacheAt   time.Time
-	pendingDMs   map[string]pendingDM // userID -> message waiting for ticket picker
-}
-
-type pendingDM struct {
-	content string
-	upload  *tickets.Upload
-	at      time.Time
 }
 
 // TicketBridgeOptions configures a TicketBridge.
@@ -289,7 +282,6 @@ func NewTicketBridge(opts TicketBridgeOptions) *TicketBridge {
 		publicURL:    pub,
 		log:          log,
 		knownThreads: map[string]int64{},
-		pendingDMs:   map[string]pendingDM{},
 	}
 }
 
@@ -778,9 +770,9 @@ func (tb *TicketBridge) HandleWebsiteEvent(ctx context.Context, ev tickets.Event
 				return t.DiscordThreadID, err
 			}
 			// Mirror public admin-UI replies to Discord DM when the player is on Discord.
-			if !ev.Message.Internal && ev.NotifyDiscord != "" {
-				dmText := fmt.Sprintf("**Support reply on ticket #%d** (*%s*):\n%s\n\n_Reply to this DM to respond._",
-					t.ID, t.Subject, ev.Message.Body)
+			if !ev.Message.Internal && ev.NotifyDiscord != "" && ev.NotifyDiscord == t.DiscordUserID {
+				dmText := fmt.Sprintf("**Support reply on ticket #%d** (*%s*):\n%s%s",
+					t.ID, t.Subject, ev.Message.Body, legacyFooter(t.ID, t.Status == "closed"))
 				if err := tb.discord.SendDM(ev.NotifyDiscord, dmText, nil, up); err != nil {
 					tb.log.Warn("tickets: DM player failed", "ticket", t.ID, "user", ev.NotifyDiscord, "err", err)
 				}
@@ -795,7 +787,7 @@ func (tb *TicketBridge) HandleWebsiteEvent(ctx context.Context, ev tickets.Event
 	return t.DiscordThreadID, nil
 }
 
-// PostPanel posts the public "Open a Support Ticket" button panel in channelID.
+// PostPanel posts the Community help link without ticket creation controls.
 func (tb *TicketBridge) PostPanel(channelID string) (string, error) {
 	if channelID == "" {
 		channelID = tb.panelChannel
@@ -806,48 +798,7 @@ func (tb *TicketBridge) PostPanel(channelID string) (string, error) {
 	if tb.discord == nil {
 		return "", errors.New("discord unavailable")
 	}
-	content := "**Need help with OpenPak?**\n" +
-		"Click the button below to open a private support ticket with our moderators — **no account linking required**.\n" +
-		"You can also DM me directly anytime, or open a ticket on https://openpak.org/help."
-	components := []discordgo.MessageComponent{
-		discordgo.ActionsRow{Components: []discordgo.MessageComponent{
-			discordgo.Button{
-				Label:    "Open a Support Ticket",
-				Style:    discordgo.PrimaryButton,
-				CustomID: "pakka:ticket:open",
-			},
-		}},
-	}
-	return tb.discord.SendMessage(channelID, content, components, nil)
-}
-
-// openFromDiscord creates a website ticket (linked or unlinked) and opens its
-// staff #tickets forum post.
-func (tb *TicketBridge) openFromDiscord(ctx context.Context, userID, username, subject, category, message string, up *tickets.Upload) (tickets.CreateResult, error) {
-	res, err := tb.store.Create(ctx, userID, username, subject, category, message, up)
-	if err != nil {
-		return res, err
-	}
-	t, _, err := tb.ensureForumPost(ctx, res.Ticket, "discord")
-	if err != nil {
-		tb.log.Error("tickets: create forum post failed", "ticket", res.Ticket.ID, "err", err)
-		return res, nil
-	}
-	res.Ticket = t
-	author := t.DisplayName
-	if author == "" {
-		author = username
-	}
-	body := fmt.Sprintf("💬 **%s** (`discord` · <@%s>):\n%s", author, userID, message)
-	if _, err := tb.discord.SendMessage(t.DiscordThreadID, body, nil, up); err != nil {
-		tb.log.Warn("tickets: post first message to forum failed", "ticket", t.ID, "err", err)
-	}
-	attName := ""
-	if up != nil {
-		attName = up.Name
-	}
-	tb.submitTicketTriage(t, "discord", message, attName, up)
-	return res, nil
+	return tb.discord.SendMessage(channelID, communityHelp, nil, nil)
 }
 
 func (tb *TicketBridge) submitTicketTriage(t tickets.Ticket, source, body, attName string, up *tickets.Upload) {
@@ -883,98 +834,56 @@ func (tb *TicketBridge) submitTicketTriage(t tickets.Ticket, source, body, attNa
 	})
 }
 
-// handleDM processes a direct message from a Discord user (Modmail style).
-// No OpenPak account linking is required.
-func (tb *TicketBridge) handleDM(ctx context.Context, in Incoming) {
-	if tb == nil || tb.store == nil || tb.discord == nil {
-		return
+func legacyFooter(id int64, closed bool) string {
+	if closed {
+		return "\n\nThis ticket is closed. " + communityHelp
 	}
-	text := strings.TrimSpace(in.Content)
-	var up *tickets.Upload
-	if len(in.Attachments) > 0 {
-		dl, err := tb.discord.DownloadAttachment(ctx, in.Attachments[0])
-		if err != nil {
-			_ = tb.discord.SendDM(in.AuthorID, "Could not attach file: "+err.Error(), nil, nil)
-			return
-		}
-		up = dl
-	}
-	if text == "" && up == nil {
-		return
-	}
-	if text == "" && up != nil {
-		text = fmt.Sprintf("(attached %s)", up.Name)
-	}
-
-	// Explicit "#123 <message>" routes straight to ticket #123 (even if closed).
-	if targetID, rest, ok := parseExplicitTicketPrefix(text); ok {
-		if rest == "" && up != nil {
-			rest = fmt.Sprintf("(attached %s)", up.Name)
-		}
-		if rest == "" {
-			_ = tb.discord.SendDM(in.AuthorID, fmt.Sprintf("Include a message after `#%d`.", targetID), nil, nil)
-			return
-		}
-		tb.deliverDMReply(ctx, in.AuthorID, in.AuthorName, targetID, rest, up)
-		return
-	}
-
-	active, err := tb.store.ListForDiscord(ctx, in.AuthorID, "active")
-	if err != nil {
-		tb.log.Error("tickets: list for DM failed", "user", in.AuthorID, "err", err)
-		_ = tb.discord.SendDM(in.AuthorID, "I couldn't reach the support desk right now. Please try again in a moment.", nil, nil)
-		return
-	}
-
-	switch len(active) {
-	case 0:
-		subject := subjectFromDM(text, up)
-		res, err := tb.openFromDiscord(ctx, in.AuthorID, in.AuthorName, subject, "other", text, up)
-		if err != nil {
-			_ = tb.discord.SendDM(in.AuthorID, "Could not open ticket: "+err.Error(), nil, nil)
-			return
-		}
-		extra := ""
-		if res.Linked {
-			extra = fmt.Sprintf(" You can also view it at %s/help/%d.", tb.publicURL, res.Ticket.ID)
-		}
-		_ = tb.discord.SendDM(in.AuthorID, fmt.Sprintf(
-			"Opened **ticket #%d** (*%s*). Our moderators will reply to you right here — send another message anytime to add details or screenshots.%s",
-			res.Ticket.ID, res.Ticket.Subject, extra), nil, nil)
-	case 1:
-		tb.deliverDMReply(ctx, in.AuthorID, in.AuthorName, active[0].ID, text, up)
-	default:
-		tb.mu.Lock()
-		tb.prunePendingLocked()
-		tb.pendingDMs[in.AuthorID] = pendingDM{content: text, upload: up, at: time.Now()}
-		tb.mu.Unlock()
-		var btns []discordgo.MessageComponent
-		limit := min(len(active), 4)
-		for _, t := range active[:limit] {
-			btns = append(btns, discordgo.Button{
-				Label:    truncateRunes(fmt.Sprintf("#%d: %s", t.ID, t.Subject), 80),
-				Style:    discordgo.PrimaryButton,
-				CustomID: fmt.Sprintf("pakka:ticket:dmroute:%d", t.ID),
-			})
-		}
-		btns = append(btns, discordgo.Button{
-			Label:    "Open New Ticket",
-			Style:    discordgo.SecondaryButton,
-			CustomID: "pakka:ticket:dmnew",
-		})
-		_ = tb.discord.SendDM(in.AuthorID,
-			"You have multiple open tickets — choose which one to send your message to (or prefix future messages with `#123`):",
-			[]discordgo.MessageComponent{discordgo.ActionsRow{Components: btns}}, nil)
-	}
+	return fmt.Sprintf("\n\nTo follow up, start your message with `#%d`.", id)
 }
 
-func (tb *TicketBridge) prunePendingLocked() {
-	cutoff := time.Now().Add(-15 * time.Minute)
-	for k, v := range tb.pendingDMs {
-		if v.at.Before(cutoff) {
-			delete(tb.pendingDMs, k)
+// Only explicit follow-ups on active Discord-origin cases can carry attachments.
+func (tb *TicketBridge) handleDM(ctx context.Context, in Incoming) {
+	if tb.discord == nil {
+		return
+	}
+	redirect := func() {
+		if tb.redirects.allow(in) {
+			_ = tb.discord.SendDM(in.AuthorID, legacyHelp, nil, nil)
 		}
 	}
+	id, text, ok := parseExplicitTicketPrefix(strings.TrimSpace(in.Content))
+	if !ok || tb.store == nil || in.AuthorID == "" {
+		redirect()
+		return
+	}
+	active, err := tb.store.ListForDiscord(ctx, in.AuthorID, "active")
+	if err != nil {
+		_ = tb.discord.SendDM(in.AuthorID, "I couldn’t check your ticket. Please try again later.", nil, nil)
+		return
+	}
+	for _, t := range active {
+		if t.ID != id || t.DiscordUserID != in.AuthorID || t.Status == "closed" {
+			continue
+		}
+		var up *tickets.Upload
+		if len(in.Attachments) > 0 {
+			up, err = tb.discord.DownloadAttachment(ctx, in.Attachments[0])
+			if err != nil {
+				_ = tb.discord.SendDM(in.AuthorID, "I couldn’t attach that file.", nil, nil)
+				return
+			}
+		}
+		if text == "" && up != nil {
+			text = fmt.Sprintf("(attached %s)", up.Name)
+		}
+		if text == "" {
+			redirect()
+			return
+		}
+		tb.deliverDMReply(ctx, in.AuthorID, in.AuthorName, id, text, up)
+		return
+	}
+	redirect()
 }
 
 func (tb *TicketBridge) deliverDMReply(ctx context.Context, userID, username string, ticketID int64, text string, up *tickets.Upload) {
@@ -1020,17 +929,6 @@ func parseExplicitTicketPrefix(text string) (int64, string, bool) {
 		rest = strings.TrimSpace(fields[1])
 	}
 	return id, rest, true
-}
-
-func subjectFromDM(text string, up *tickets.Upload) string {
-	line := strings.TrimSpace(strings.Split(text, "\n")[0])
-	if line == "" && up != nil {
-		line = "Support request (" + up.Name + ")"
-	}
-	if line == "" {
-		line = "Discord support request"
-	}
-	return truncateRunes(line, 80)
 }
 
 // handleThreadCommand handles !reply, !r, !note, !close, !reopen, !claim, !unclaim
@@ -1119,9 +1017,9 @@ func (tb *TicketBridge) handleThreadCommand(ctx context.Context, b *Bot, sender 
 			b.reply(sender, in.ChannelID, "Close failed: "+err.Error())
 			return true
 		}
-		if res.NotifyDiscord != "" {
+		if res.NotifyDiscord != "" && res.NotifyDiscord == res.Ticket.DiscordUserID {
 			_ = tb.discord.SendDM(res.NotifyDiscord,
-				fmt.Sprintf("**Ticket #%d** (*%s*) has been marked closed. Reply to this DM anytime if you still need help.", t.ID, t.Subject),
+				fmt.Sprintf("**Ticket #%d** (*%s*) has been marked closed. "+communityHelp, t.ID, t.Subject),
 				nil, nil)
 		}
 		b.reply(sender, in.ChannelID, fmt.Sprintf("Closed ticket #%d.", t.ID))
@@ -1212,12 +1110,9 @@ func (tb *TicketBridge) execStaffReply(ctx context.Context, b *Bot, sender Sende
 		channels = append(channels, "Web/App")
 	}
 	dmWarn := ""
-	if res.NotifyDiscord != "" {
+	if res.NotifyDiscord != "" && res.NotifyDiscord == res.Ticket.DiscordUserID {
 		header := fmt.Sprintf("**Support reply on ticket #%d** (*%s*):", t.ID, t.Subject)
-		footer := "\n\n_Reply to this DM to respond._"
-		if closeTicket {
-			footer = "\n\n_This ticket is now marked closed. Reply to this DM anytime if you still need help._"
-		}
+		footer := legacyFooter(t.ID, closeTicket)
 		dmText := header + "\n" + body + footer
 		if err := tb.discord.SendDM(res.NotifyDiscord, dmText, nil, up); err != nil {
 			tb.log.Warn("tickets: DM player failed", "ticket", t.ID, "user", res.NotifyDiscord, "err", err)
@@ -1239,161 +1134,17 @@ func (tb *TicketBridge) execStaffReply(ctx context.Context, b *Bot, sender Sende
 
 // handleTicketInteraction handles pakka:ticket:* buttons, select menus, and modals.
 func (b *Bot) handleTicketInteraction(s *discordgo.Session, i *discordgo.InteractionCreate) {
-	if b.tickets == nil {
-		respondEphemeral(s, i, "Support tickets are not configured.")
+	if i.Type == discordgo.InteractionModalSubmit {
+		respondEphemeral(s, i, communityHelp)
+		return
+	}
+	cid := i.MessageComponentData().CustomID
+	if cid == "pakka:ticket:open" || cid == "pakka:ticket:cat" || cid == "pakka:ticket:dmnew" || strings.HasPrefix(cid, "pakka:ticket:dmroute:") {
+		respondEphemeral(s, i, legacyHelp)
 		return
 	}
 	userID, username, roles := interactionActor(i)
-
-	switch i.Type {
-	case discordgo.InteractionMessageComponent:
-		data := i.MessageComponentData()
-		cid := data.CustomID
-		switch {
-		case cid == "pakka:ticket:open":
-			opts := make([]discordgo.SelectMenuOption, 0, len(ticketCategorySpecs))
-			for _, c := range ticketCategorySpecs {
-				opts = append(opts, discordgo.SelectMenuOption{
-					Label:       c.Label,
-					Value:       c.Slug,
-					Description: c.Description,
-				})
-			}
-			_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: "Choose a category for your support ticket:",
-					Flags:   discordgo.MessageFlagsEphemeral,
-					Components: []discordgo.MessageComponent{
-						discordgo.ActionsRow{Components: []discordgo.MessageComponent{
-							discordgo.SelectMenu{
-								CustomID:    "pakka:ticket:cat",
-								Placeholder: "Select a category...",
-								Options:     opts,
-							},
-						}},
-					},
-				},
-			})
-
-		case cid == "pakka:ticket:cat":
-			if len(data.Values) == 0 {
-				respondEphemeral(s, i, "Please pick a category.")
-				return
-			}
-			cat := data.Values[0]
-			_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseModal,
-				Data: &discordgo.InteractionResponseData{
-					CustomID: "pakka:ticket:modal:" + cat,
-					Title:    truncateRunes("Support Ticket — "+categoryLabel(cat), 45),
-					Components: []discordgo.MessageComponent{
-						discordgo.ActionsRow{Components: []discordgo.MessageComponent{
-							discordgo.TextInput{
-								CustomID:    "subject",
-								Label:       "Subject",
-								Style:       discordgo.TextInputShort,
-								Placeholder: "Short summary (e.g. Error 2123-0011 on Switch)",
-								Required:    true,
-								MaxLength:   200,
-							},
-						}},
-						discordgo.ActionsRow{Components: []discordgo.MessageComponent{
-							discordgo.TextInput{
-								CustomID:    "message",
-								Label:       "How can we help?",
-								Style:       discordgo.TextInputParagraph,
-								Placeholder: "Include console/emulator, firmware/version, error code, and what you tried. Never paste prod.keys or passwords.",
-								Required:    true,
-								MaxLength:   4000,
-							},
-						}},
-					},
-				},
-			})
-
-		case strings.HasPrefix(cid, "pakka:ticket:dmroute:"):
-			idStr := strings.TrimPrefix(cid, "pakka:ticket:dmroute:")
-			ticketID, err := strconv.ParseInt(idStr, 10, 64)
-			if err != nil || ticketID <= 0 {
-				respondEphemeral(s, i, "Invalid ticket.")
-				return
-			}
-			reply := b.tickets.HandleDMRouteButton(context.Background(), userID, username, ticketID, false)
-			respondEphemeral(s, i, reply)
-
-		case cid == "pakka:ticket:dmnew":
-			reply := b.tickets.HandleDMRouteButton(context.Background(), userID, username, 0, true)
-			respondEphemeral(s, i, reply)
-
-		default:
-			reply := b.HandleTicketModButton(context.Background(), i.GuildID, userID, username, roles, cid)
-			respondEphemeral(s, i, reply)
-		}
-
-	case discordgo.InteractionModalSubmit:
-		data := i.ModalSubmitData()
-		if !strings.HasPrefix(data.CustomID, "pakka:ticket:modal:") {
-			return
-		}
-		cat := strings.TrimPrefix(data.CustomID, "pakka:ticket:modal:")
-		subject := modalValue(data.Components, "subject")
-		message := modalValue(data.Components, "message")
-		reply := b.tickets.HandleModalSubmit(context.Background(), userID, username, cat, subject, message)
-		respondEphemeral(s, i, reply)
-	}
-}
-
-// HandleModalSubmit processes a submitted Discord ticket modal (unit-testable).
-func (tb *TicketBridge) HandleModalSubmit(ctx context.Context, userID, username, category, subject, message string) string {
-	if tb == nil || tb.store == nil {
-		return "Support tickets are not configured."
-	}
-	res, err := tb.openFromDiscord(ctx, userID, username, subject, category, message, nil)
-	if err != nil {
-		return "Could not open ticket: " + err.Error()
-	}
-	dmNote := "Check your DMs from Pakka — reply there anytime to add details or screenshots."
-	if tb.discord != nil {
-		extra := ""
-		if res.Linked {
-			extra = fmt.Sprintf(" You can also view it at %s/help/%d.", tb.publicURL, res.Ticket.ID)
-		}
-		if err := tb.discord.SendDM(userID, fmt.Sprintf(
-			"Opened **ticket #%d** (*%s*). Our moderators will reply to you right here — reply to this DM anytime to add details or screenshots.%s",
-			res.Ticket.ID, res.Ticket.Subject, extra), nil, nil); err != nil {
-			dmNote = "⚠ I couldn't DM you (your DMs appear to be closed). Please allow DMs from server members so you can receive replies here"
-			if res.Linked {
-				dmNote += fmt.Sprintf(", or track the ticket at %s/help/%d.", tb.publicURL, res.Ticket.ID)
-			} else {
-				dmNote += "."
-			}
-		}
-	}
-	return fmt.Sprintf("Opened **ticket #%d** (*%s*). %s", res.Ticket.ID, res.Ticket.Subject, dmNote)
-}
-
-// HandleDMRouteButton resolves a pending DM when the user had multiple open tickets.
-func (tb *TicketBridge) HandleDMRouteButton(ctx context.Context, userID, username string, ticketID int64, openNew bool) string {
-	tb.mu.Lock()
-	tb.prunePendingLocked()
-	pend, ok := tb.pendingDMs[userID]
-	if ok {
-		delete(tb.pendingDMs, userID)
-	}
-	tb.mu.Unlock()
-	if !ok {
-		return "That pending message expired. Please send your message again (you can prefix `#<id>` to pick a ticket)."
-	}
-	if openNew {
-		res, err := tb.openFromDiscord(ctx, userID, username, subjectFromDM(pend.content, pend.upload), "other", pend.content, pend.upload)
-		if err != nil {
-			return "Could not open ticket: " + err.Error()
-		}
-		return fmt.Sprintf("Opened new **ticket #%d** (*%s*).", res.Ticket.ID, res.Ticket.Subject)
-	}
-	tb.deliverDMReply(ctx, userID, username, ticketID, pend.content, pend.upload)
-	return fmt.Sprintf("Sent your message to **ticket #%d**.", ticketID)
+	respondEphemeral(s, i, b.HandleTicketModButton(context.Background(), i.GuildID, userID, username, roles, cid))
 }
 
 // HandleTicketModButton processes Claim / Unclaim / Close / Reopen buttons on a
@@ -1439,9 +1190,9 @@ func (b *Bot) HandleTicketModButton(ctx context.Context, guildID, authorID, auth
 	if err != nil {
 		return "Ticket update failed: " + err.Error()
 	}
-	if action == "close" && res.NotifyDiscord != "" && b.tickets.discord != nil {
+	if action == "close" && res.NotifyDiscord != "" && res.NotifyDiscord == res.Ticket.DiscordUserID && b.tickets.discord != nil {
 		_ = b.tickets.discord.SendDM(res.NotifyDiscord,
-			fmt.Sprintf("**Ticket #%d** (*%s*) has been marked closed. Reply to this DM anytime if you still need help.", res.Ticket.ID, res.Ticket.Subject),
+			fmt.Sprintf("**Ticket #%d** (*%s*) has been marked closed. "+communityHelp, res.Ticket.ID, res.Ticket.Subject),
 			nil, nil)
 	}
 	b.tickets.syncForumState(res.Ticket, "discord")
@@ -1470,7 +1221,7 @@ func (b *Bot) cmdTickets(ctx context.Context, in Incoming, args []string) string
 		if _, err := b.tickets.PostPanel(ch); err != nil {
 			return "post ticket panel failed: " + err.Error()
 		}
-		return fmt.Sprintf("posted support ticket panel in <#%s>", ch)
+		return fmt.Sprintf("posted Community help link in <#%s>", ch)
 	case "setup-tags":
 		added, err := b.tickets.SetupForumTags()
 		if err != nil {
@@ -1535,32 +1286,6 @@ func respondEphemeral(s *discordgo.Session, i *discordgo.InteractionCreate, cont
 			Flags:   discordgo.MessageFlagsEphemeral,
 		},
 	})
-}
-
-func modalValue(rows []discordgo.MessageComponent, customID string) string {
-	for _, row := range rows {
-		ar, ok := row.(*discordgo.ActionsRow)
-		if !ok {
-			if v, ok2 := row.(discordgo.ActionsRow); ok2 {
-				ar = &v
-			} else {
-				continue
-			}
-		}
-		for _, comp := range ar.Components {
-			switch ti := comp.(type) {
-			case *discordgo.TextInput:
-				if ti.CustomID == customID {
-					return strings.TrimSpace(ti.Value)
-				}
-			case discordgo.TextInput:
-				if ti.CustomID == customID {
-					return strings.TrimSpace(ti.Value)
-				}
-			}
-		}
-	}
-	return ""
 }
 
 func truncateRunes(s string, max int) string {

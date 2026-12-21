@@ -121,7 +121,7 @@ func TestSplatfestDiscordStatusAndStaffWorkflow(t *testing.T) {
 	// Non-staff can read status (without raw internal IDs), refused on mutations.
 	member := Incoming{AuthorID: "u1", GuildID: "g", ChannelID: "c", Roles: []string{"member"}}
 	member.Content = "!pakka splatfest s1"
-	got := strings.Join(handle(t, b, member), "\n")
+	got := strings.Join(dispatchCommand(t, b, member), "\n")
 	if !strings.Contains(got, "Ice Cream vs Cake") || !strings.Contains(got, "leading: **Ice Cream**") {
 		t.Fatalf("status: %q", got)
 	}
@@ -130,7 +130,7 @@ func TestSplatfestDiscordStatusAndStaffWorkflow(t *testing.T) {
 	}
 	for _, cmd := range []string{"splatfest results", "splatfest poll", "splatfest approve x", "splatfest cancel s3 F1"} {
 		member.Content = "!pakka " + cmd
-		if got := strings.Join(handle(t, b, member), "\n"); !strings.Contains(got, "staff only") {
+		if got := strings.Join(dispatchCommand(t, b, member), "\n"); !strings.Contains(got, "staff only") {
 			t.Fatalf("%s: %q", cmd, got)
 		}
 	}
@@ -245,7 +245,7 @@ func TestSplatfestStatusHidesDiagnosticsFromNonStaff(t *testing.T) {
 	})
 
 	member := Incoming{AuthorID: "u1", GuildID: "g", ChannelID: "c", Roles: []string{"member"}, Content: "!pakka splatfest status"}
-	playerOut := strings.Join(handle(t, b, member), "\n")
+	playerOut := strings.Join(dispatchCommand(t, b, member), "\n")
 	for _, forbidden := range []string{"opensplat:", "BCAT_S2_FEST_ADMIN_KEY", "NPLN_FEST_ADMIN_KEY", "PAKKA_SPLATFEST_", "JUEA-00201", "alpha"} {
 		if strings.Contains(playerOut, forbidden) {
 			t.Fatalf("player status leaked %q: %q", forbidden, playerOut)

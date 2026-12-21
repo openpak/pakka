@@ -63,32 +63,27 @@ func TestIgnoresNonCommands(t *testing.T) {
 	}
 }
 
-func TestHandleFAQ(t *testing.T) {
-	newRouted := func() *Bot {
+func staffBot() *Bot {
+	b := testBot()
+	b.ownerLookup = func(string) (string, error) { return "u1", nil }
+	return b
+}
+
+func TestRedirectAndCooldown(t *testing.T) {
+	for _, text := range []string{"!pakka help", "!pakka", "!pakka run all-pass", "!pakka network", "!pakka investigate live x", "!pakka frobnicate", "<@999> help", "hello <@999>"} {
 		b := testBot()
-		b.router = NewRouter(keywordClassifier{}, "help1", "", "bug1", time.Hour, b.log)
-		b.faq = NewFAQ("match1", time.Hour, b.log)
-		return b
-	}
-	in := incoming("how do I install the patcher on my sd card")
-	in.ChannelID = "help1"
-	posts := handle(t, newRouted(), in)
-	if len(posts) != 1 || !strings.Contains(posts[0], "switch-patcher/releases") {
-		t.Errorf("in-scope faq posts = %v", posts)
-	}
-	// Out-of-scope redirects win over FAQ answers.
-	out := incoming("how do I install the patcher on my sd card")
-	out.ChannelID = "bug1"
-	posts = handle(t, newRouted(), out)
-	if len(posts) != 1 || !strings.Contains(posts[0], "faster help") {
-		t.Errorf("out-of-scope posts = %v", posts)
-	}
-	// Prefixed text never triggers FAQ.
-	cmd := incoming("!pakka install the patcher on my sd card")
-	cmd.ChannelID = "help1"
-	posts = handle(t, newRouted(), cmd)
-	if len(posts) != 1 || !strings.Contains(posts[0], "unknown command") {
-		t.Errorf("prefixed posts = %v", posts)
+		b.ownID = "999"
+		in := incoming(text)
+		if got := handle(t, b, in); len(got) != 1 || got[0] != communityHelp {
+			t.Fatalf("%s: %v", text, got)
+		}
+		if len(handle(t, b, in)) != 0 {
+			t.Fatal("repeat redirect")
+		}
+		in.AuthorID = "other"
+		if len(handle(t, b, in)) != 1 {
+			t.Fatal("shared cooldown")
+		}
 	}
 }
 
@@ -124,9 +119,9 @@ func TestAckCommands(t *testing.T) {
 	}
 	for _, cmd := range []string{"ack accounts", "unack accounts"} {
 		in := incoming("!pakka " + cmd)
-		in.AuthorID = "player"
+		in.AuthorID = "player" + cmd
 		denied := handle(t, b, in)
-		if len(denied) != 1 || !strings.Contains(denied[0], "staff only") {
+		if len(denied) != 1 || denied[0] != communityHelp {
 			t.Fatalf("unprivileged alert command: %v", denied)
 		}
 	}
@@ -134,22 +129,6 @@ func TestAckCommands(t *testing.T) {
 	posts = handle(t, b, incoming("!pakka ack a"))
 	if len(posts) != 1 || !strings.Contains(posts[0], "not configured") {
 		t.Errorf("ack without monitor = %v", posts)
-	}
-}
-
-func TestHelp(t *testing.T) {
-	for _, content := range []string{"!pakka help", "!pakka", "!pakka   "} {
-		posts := handle(t, testBot(), incoming(content))
-		if len(posts) != 1 || !strings.Contains(posts[0], "diagnostics") {
-			t.Errorf("%q -> %v", content, posts)
-		}
-	}
-}
-
-func TestUnknownCommand(t *testing.T) {
-	posts := handle(t, testBot(), incoming("!pakka frobnicate"))
-	if len(posts) != 1 || !strings.Contains(posts[0], "unknown command") {
-		t.Errorf("posts = %v", posts)
 	}
 }
 
@@ -167,7 +146,7 @@ func TestGuildAllowlist(t *testing.T) {
 }
 
 func TestRunFixture(t *testing.T) {
-	posts := handle(t, testBot(), incoming("!pakka run local-misconfig"))
+	posts := handle(t, staffBot(), incoming("!pakka run local-misconfig"))
 	if len(posts) != 1 {
 		t.Fatalf("posts = %v", posts)
 	}
@@ -177,14 +156,14 @@ func TestRunFixture(t *testing.T) {
 }
 
 func TestRunUnknownScenario(t *testing.T) {
-	posts := handle(t, testBot(), incoming("!pakka run nope"))
+	posts := handle(t, staffBot(), incoming("!pakka run nope"))
 	if len(posts) != 1 || !strings.Contains(posts[0], "run failed") {
 		t.Errorf("posts = %v", posts)
 	}
 }
 
 func TestInvestigateFixture(t *testing.T) {
-	posts := handle(t, testBot(), incoming("!pakka investigate fixture service-outage cannot connect"))
+	posts := handle(t, staffBot(), incoming("!pakka investigate fixture service-outage cannot connect"))
 	if len(posts) != 1 {
 		t.Fatalf("posts = %v", posts)
 	}
@@ -194,7 +173,7 @@ func TestInvestigateFixture(t *testing.T) {
 }
 
 func TestInvestigateLiveWithoutModel(t *testing.T) {
-	posts := handle(t, testBot(), incoming("!pakka investigate live cannot connect"))
+	posts := handle(t, staffBot(), incoming("!pakka investigate live cannot connect"))
 	if len(posts) != 1 || !strings.Contains(posts[0], "AI assistant is not enabled") || strings.Contains(strings.ToLower(posts[0]), "agy") {
 		t.Errorf("posts = %v", posts)
 	}
@@ -214,20 +193,20 @@ func TestTruncate(t *testing.T) {
 }
 
 func TestListenChannels(t *testing.T) {
-	b := testBot()
+	b := staffBot()
 	b.channels["c1"] = true
 	if posts := handle(t, b, incoming("!pakka help")); len(posts) != 1 {
 		t.Errorf("listed channel got %d replies", len(posts))
 	}
 	other := incoming("!pakka help")
 	other.ChannelID = "c2"
-	if posts := handle(t, b, other); len(posts) != 0 {
+	if posts := handle(t, b, other); len(posts) != 1 || posts[0] != communityHelp {
 		t.Errorf("unlisted channel got %d replies", len(posts))
 	}
 }
 
 func TestOpsRestriction(t *testing.T) {
-	b := testBot()
+	b := staffBot()
 	b.ops["ops1"] = true
 	if posts := handle(t, b, incoming("!pakka investigate live x")); len(posts) != 1 || !strings.Contains(posts[0], "ops channels") {
 		t.Errorf("non-ops investigate: %v", posts)
@@ -238,71 +217,13 @@ func TestOpsRestriction(t *testing.T) {
 		t.Errorf("ops investigate: %v", posts)
 	}
 	if posts := handle(t, b, incoming("!pakka run all-pass")); len(posts) != 1 || !strings.Contains(posts[0], "**run**") {
-		t.Errorf("run should stay public: %v", posts)
-	}
-}
-
-func TestRouterWiring(t *testing.T) {
-	b := testBot()
-	b.router = NewRouter(keywordClassifier{}, "setup1", "conn1", "bug1", time.Hour, nil)
-	msg := incoming("cannot connect to lobby at all")
-	msg.ChannelID = "setup1"
-	if posts := handle(t, b, msg); len(posts) != 1 || !strings.Contains(posts[0], "<#conn1>") {
-		t.Errorf("support redirect: %v", posts)
-	}
-	cmd := incoming("!pakka run all-pass")
-	cmd.ChannelID = "setup1"
-	if posts := handle(t, b, cmd); len(posts) != 1 || !strings.Contains(posts[0], "**run**") {
-		t.Errorf("command in support channel: %v", posts)
-	}
-}
-
-func TestMentionModeratorsOnly(t *testing.T) {
-	b := testBot()
-	b.ownID = "999"
-	b.modRoles["mod1"] = true
-	pleb := incoming("<@999> help")
-	if posts := handle(t, b, pleb); len(posts) != 0 {
-		t.Errorf("non-mod mention got %d replies", len(posts))
-	}
-	mod := incoming("<@999> help")
-	mod.Roles = []string{"other", "mod1"}
-	if posts := handle(t, b, mod); len(posts) != 1 {
-		t.Errorf("mod mention got %d replies", len(posts))
-	}
-	// Prefixed commands are unaffected by the moderator gate.
-	if posts := handle(t, b, plebCmd()); len(posts) != 1 {
-		t.Errorf("non-mod command got %d replies", len(posts))
-	}
-}
-
-func plebCmd() Incoming {
-	return incoming("!pakka help")
-}
-
-func TestPrefixedQuestionRoutesInSupportChannel(t *testing.T) {
-	b := testBot()
-	b.channels["hackathon"] = true
-	b.router = NewRouter(keywordClassifier{}, "setup1", "conn1", "bug1", time.Hour, nil)
-	msg := supportMsg("setup1", "u1", "!pakka I am getting 2618-0502 when trying to connect to the ARMS server")
-	if posts := handle(t, b, msg); len(posts) != 1 || !strings.Contains(posts[0], "<#conn1>") {
-		t.Errorf("prefixed support question not redirected: %v", posts)
-	}
-	// Known commands in support channels stay gated (silent outside hackathon).
-	cmd := supportMsg("setup1", "u2", "!pakka help")
-	if posts := handle(t, b, cmd); len(posts) != 0 {
-		t.Errorf("gated command got %d replies", len(posts))
-	}
-	// Unroutable unknown commands still report unknown where allowed.
-	b2 := testBot()
-	if posts := handle(t, b2, incoming("!pakka frobnicate")); len(posts) != 1 || !strings.Contains(posts[0], "unknown command") {
-		t.Errorf("unknown command: %v", posts)
+		t.Errorf("staff run failed: %v", posts)
 	}
 }
 
 func TestNewSurfacesGatewayWarnings(t *testing.T) {
 	cfg := config.Config{DiscordPrefix: "!pakka", DiscordToken: "test-token"}
-	b, err := New(cfg, diagnostics.NewRunner(cfg), investigate.NewInvestigator(cfg), nil, nil,
+	b, err := New(cfg, diagnostics.NewRunner(cfg), investigate.NewInvestigator(cfg), nil,
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -332,7 +253,7 @@ func TestMentionOwnRole(t *testing.T) {
 }
 
 func TestEshopCommand(t *testing.T) {
-	b := testBot()
+	b := staffBot()
 	if posts := handle(t, b, incoming("!pakka eshop")); len(posts) != 1 || !strings.Contains(posts[0], "not configured") {
 		t.Fatalf("unconfigured eshop -> %v", posts)
 	}
@@ -358,23 +279,8 @@ func TestMentionOwnerBypass(t *testing.T) {
 	}
 	pleb := incoming("<@999> help")
 	pleb.AuthorID = "u9"
-	if posts := handle(t, b, pleb); len(posts) != 0 {
+	if posts := handle(t, b, pleb); len(posts) != 1 || posts[0] != communityHelp {
 		t.Errorf("non-owner mention got %d replies", len(posts))
-	}
-}
-
-func TestMentionAccountGateRefuses(t *testing.T) {
-	b := testBot()
-	b.ownerLookup = func(string) (string, error) { return "u1", nil }
-	b.ownID = "999"
-	b.SetGate(func(string) (string, bool) { return "link your account", false })
-	posts := handle(t, b, incoming("<@999> why is my connection slow"))
-	if len(posts) != 1 || !strings.Contains(posts[0], "link your account") || !strings.Contains(posts[0], "<@u1>") {
-		t.Errorf("gated free text got %q", posts)
-	}
-	// Commands are not model answers and stay open.
-	if posts := handle(t, b, incoming("<@999> help")); len(posts) != 1 || strings.Contains(posts[0], "link your account") {
-		t.Errorf("command was gated: %q", posts)
 	}
 }
 
@@ -411,7 +317,7 @@ func TestPrivilegedAccessRequiresCurrentStaff(t *testing.T) {
 	b := testBot()
 	b.ownID = "999"
 	in := incoming("<@999> help")
-	if len(handle(t, b, in)) != 0 {
+	if posts := handle(t, b, in); len(posts) != 1 || posts[0] != communityHelp {
 		t.Fatal("empty role configuration opened privileged mentions")
 	}
 	owner := "u1"
@@ -438,4 +344,12 @@ func TestPrivilegedAccessRequiresCurrentStaff(t *testing.T) {
 	if b.isStaff(in) {
 		t.Fatal("guild allowlist ignored")
 	}
+}
+
+// Exercise command-specific authorization independently of gateway redirects.
+func dispatchCommand(t *testing.T, b *Bot, in Incoming) []string {
+	t.Helper()
+	s := &fakeSender{}
+	b.runCommand(context.Background(), s, in, strings.Fields(strings.TrimPrefix(in.Content, b.prefix)))
+	return s.posts
 }

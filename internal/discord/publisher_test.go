@@ -53,7 +53,7 @@ func TestPublishCommandsAreStaffOnly(t *testing.T) {
 		"no roles": {AuthorID: "u1", GuildID: "g", ChannelID: "c"},
 	} {
 		in.Content = "!pakka publish approve " + id
-		got := strings.Join(handle(t, b, in), "\n")
+		got := strings.Join(dispatchCommand(t, b, in), "\n")
 		if !strings.Contains(got, "staff only") {
 			t.Fatalf("%s: %q", name, got)
 		}

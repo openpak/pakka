@@ -151,24 +151,13 @@ func TestAgentUnknownTool(t *testing.T) {
 	}
 }
 
-func TestRunAgentMentionReplies(t *testing.T) {
-	b := testBot()
-	b.ownerLookup = func(string) (string, error) { return "u1", nil }
+func TestFreeTextNeverRunsAgent(t *testing.T) {
+	b := staffBot()
 	b.ownID = "999"
-	b.model = &scriptModel{replies: []agy.Message{{Role: agy.RoleAssistant, Content: "The ARMS server is up."}}}
-	if posts := handle(t, b, incoming("<@999> is arms up?")); len(posts) != 1 || !strings.Contains(posts[0], "ARMS") {
-		t.Errorf("posts = %v", posts)
-	}
-}
-
-func TestRunAgentReplyRedacted(t *testing.T) {
-	b := testBot()
-	b.ownerLookup = func(string) (string, error) { return "u1", nil }
-	b.ownID = "999"
-	b.model = &scriptModel{replies: []agy.Message{{Role: agy.RoleAssistant, Content: "dial 10.0.0.1 failed"}}}
-	posts := handle(t, b, incoming("<@999> what failed?"))
-	if len(posts) != 1 || strings.Contains(posts[0], "10.0.0.1") || !strings.Contains(posts[0], "[ip]") {
-		t.Errorf("posts = %v", posts)
+	m := &recordingImageModel{}
+	b.model = m
+	if posts := handle(t, b, incoming("<@999> check services")); len(posts) != 1 || posts[0] != communityHelp || m.calls != 0 {
+		t.Fatal(posts, m.calls)
 	}
 }
 

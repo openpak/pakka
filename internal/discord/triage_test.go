@@ -389,81 +389,27 @@ func TestParseTriageOutcomeWithProse(t *testing.T) {
 	}
 }
 
-func TestBotRoutesWatchedHelpAndBugToTriageWithoutDoubleReply(t *testing.T) {
-	cfg := config.Load()
-	cfg.DiscordPrefix = "!pakka"
-	cfg.SupportSetupChannel = "help-ch"
-	cfg.SupportBugChannel = "bug-ch"
-
-	runner := diagnostics.NewRunner(cfg)
-	inv := investigate.NewInvestigator(cfg)
-	bot := &Bot{
-		runner:       runner,
-		investigator: inv,
-		prefix:       "!pakka",
-		router:       NewRouterFromConfig(cfg, nil),
-		faq:          NewFAQ("lfg-ch", time.Minute, slog.Default()),
-		log:          slog.Default(),
+func TestCommunityRedirectSkipsPublicTriage(t *testing.T) {
+	cfg := config.Config{DiscordToken: "test", DiscordPrefix: "!pakka", SupportSetupChannel: "help", SupportBugChannel: "bug", SupportHelpChannels: []string{"localized"}, SupportConnectionChannel: "conn", MatchmakingChannel: "lfg"}
+	bot, err := New(cfg, diagnostics.NewRunner(cfg), investigate.NewInvestigator(cfg), nil, slog.Default())
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	model := &fakeTriageModel{
-		replies: []agy.Message{
-			{Role: agy.RoleAssistant, Content: `{"action":"valid_help","valid":true,"reply":"Triaged by Neon.","staff_summary":""}`},
-		},
-	}
-	rep := &fakeTriageReplier{}
-	tm := NewTriageMonitor(TriageOptions{
-		Model:       model,
-		HelpChannel: "help-ch",
-		BugChannel:  "bug-ch",
-		Replier:     rep,
-	})
+	bot.ownID = "999"
+	tm := NewTriageMonitor(TriageOptions{Model: &fakeTriageModel{}, HelpChannel: "help", BugChannel: "bug", Log: slog.Default()})
 	bot.SetTriage(tm)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go tm.Run(ctx)
-
-	sender := &fakeSender{}
-	// Plain question in #help goes to Neon triage, NOT router/faq!
-	bot.Handle(ctx, sender, Incoming{
-		AuthorID:  "u10",
-		GuildID:   "g1",
-		ChannelID: "help-ch",
-		MessageID: "m10",
-		Content:   "I found a bug crash in Harbor when launching Switch HOME menu",
-	})
-	if len(sender.posts) != 0 {
-		t.Fatalf("expected router/faq to stay quiet when triage is active, got %v", sender.posts)
-	}
-
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		rep.mu.Lock()
-		n := len(rep.replies)
-		rep.mu.Unlock()
-		if n > 0 {
-			break
+	for _, ch := range []string{"help", "bug", "localized", "conn", "lfg", "general"} {
+		in := incoming("please help")
+		in.ChannelID = ch
+		if ch == "general" {
+			in.ReplyToAuthorID = "999"
 		}
-		time.Sleep(10 * time.Millisecond)
+		if got := handle(t, bot, in); len(got) != 1 || got[0] != communityHelp {
+			t.Fatalf("%s: %v", ch, got)
+		}
 	}
-	rep.mu.Lock()
-	defer rep.mu.Unlock()
-	if len(rep.replies) != 1 || rep.replies[0].content != "Triaged by Neon." {
-		b, _ := json.Marshal(rep.replies)
-		t.Fatalf("expected 1 triage reply, got %s", b)
-	}
-
-	// Prefixed !pakka command in #help still runs normally!
-	bot.Handle(ctx, sender, Incoming{
-		AuthorID:  "u10",
-		GuildID:   "g1",
-		ChannelID: "help-ch",
-		MessageID: "m11",
-		Content:   "!pakka",
-	})
-	if len(sender.posts) != 1 {
-		t.Fatalf("expected !pakka command to still work in #help, got %d replies", len(sender.posts))
+	if len(tm.queue) != 0 {
+		t.Fatal("public message queued")
 	}
 }
 
@@ -815,126 +761,6 @@ func TestTriageMultiLanguageHelpChannels(t *testing.T) {
 		Content:          "Valeu, funcionou aqui também!",
 	}); ok {
 		t.Fatal("expected reply in #ajuda to be ignored")
-	}
-}
-
-func TestBotRoutesNonModAtMentionInHelpToTriage(t *testing.T) {
-	model := &fakeTriageModel{
-		replies: []agy.Message{
-			{Role: agy.RoleAssistant, Content: `{"action":"valid_help","valid":true,"reply":"Yes, Atmosphère 1.12.2 is required.","staff_summary":"","reason":"direct question"}`},
-		},
-	}
-	rep := &fakeTriageReplier{}
-	tm := NewTriageMonitor(TriageOptions{
-		Model:       model,
-		HelpChannel: "help-ch",
-		Replier:     rep,
-	})
-	bot := &Bot{
-		ownID:    "bot-1",
-		prefix:   "!pakka",
-		modRoles: map[string]bool{"mod-role": true},
-		log:      slog.Default(),
-	}
-	bot.SetTriage(tm)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go tm.Run(ctx)
-
-	sender := &fakeSender{}
-	bot.Handle(ctx, sender, Incoming{
-		AuthorID:   "member-1",
-		AuthorName: "mdl612",
-		GuildID:    "g1",
-		ChannelID:  "help-ch",
-		MessageID:  "m800",
-		Content:    "<@bot-1> is it strictly required to use atmosphere 1.12.2?",
-	})
-
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		rep.mu.Lock()
-		n := len(rep.edits)
-		rep.mu.Unlock()
-		if n > 0 {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	rep.mu.Lock()
-	defer rep.mu.Unlock()
-	if len(rep.replies) != 1 || len(rep.edits) != 1 || !strings.Contains(rep.replies[0].content, "1.12.2") {
-		t.Fatalf("expected non-mod @Pakka mention in #help to post researching placeholder and edit with answer, got replies=%+v edits=%+v", rep.replies, rep.edits)
-	}
-	if len(model.prompts) == 0 || !strings.Contains(model.prompts[0], "explicitly @mentioned Pakka") {
-		t.Fatalf("expected DirectMention hint in prompt, got %v", model.prompts)
-	}
-}
-
-func TestBotRoutesDirectReplyToPakkaInHelpToTriage(t *testing.T) {
-	model := &fakeTriageModel{
-		replies: []agy.Message{
-			{Role: agy.RoleAssistant, Content: `{"action":"valid_help","valid":true,"reply":"Delete boot.original and boot.managed in /switch/openpak/system/.","staff_summary":"","reason":"direct reply to Pakka"}`},
-		},
-	}
-	rep := &fakeTriageReplier{}
-	tm := NewTriageMonitor(TriageOptions{
-		Model:       model,
-		HelpChannel: "help-ch",
-		Replier:     rep,
-	})
-	bot := &Bot{
-		ownID:  "bot-1",
-		prefix: "!pakka",
-		log:    slog.Default(),
-	}
-	bot.SetTriage(tm)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go tm.Run(ctx)
-
-	sender := &fakeSender{}
-	// Reply to another human in #help is still ignored.
-	bot.Handle(ctx, sender, Incoming{
-		AuthorID:         "member-1",
-		GuildID:          "g1",
-		ChannelID:        "help-ch",
-		MessageID:        "m810",
-		ReplyToMessageID: "m809",
-		ReplyToAuthorID:  "member-2",
-		Content:          "Yeah try restarting your console first",
-	})
-	// Reply directly to Pakka's own message in #help IS evaluated.
-	bot.Handle(ctx, sender, Incoming{
-		AuthorID:         "member-1",
-		AuthorName:       "kiiya_",
-		GuildID:          "g1",
-		ChannelID:        "help-ch",
-		MessageID:        "m811",
-		ReplyToMessageID: "m808",
-		ReplyToAuthorID:  "bot-1",
-		Content:          "Still getting Boot configuration changed after editing hekate_ipl.ini",
-	})
-
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		rep.mu.Lock()
-		n := len(rep.replies)
-		rep.mu.Unlock()
-		if n > 0 {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	rep.mu.Lock()
-	defer rep.mu.Unlock()
-	if len(rep.replies) != 1 || !strings.Contains(rep.replies[0].content, "boot.original") {
-		t.Fatalf("expected direct reply to Pakka in #help to be answered, got %+v", rep.replies)
-	}
-	if len(model.prompts) != 1 || !strings.Contains(model.prompts[0], "Reply to Pakka") {
-		t.Fatalf("expected ReplyToBot hint in prompt and human reply ignored, got %v", model.prompts)
 	}
 }
 

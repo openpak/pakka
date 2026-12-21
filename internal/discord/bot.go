@@ -14,7 +14,6 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
-	"pakka/internal/agy"
 	"pakka/internal/config"
 	"pakka/internal/diagnostics"
 	"pakka/internal/eshop"
@@ -51,6 +50,8 @@ type Incoming struct {
 
 // Bot serves Pakka commands on Discord.
 type Bot struct {
+	redirects        redirectLimiter
+	supportChannels  map[string]bool
 	session          *discordgo.Session
 	runner           *diagnostics.Runner
 	investigator     *investigate.Investigator
@@ -83,18 +84,13 @@ type Bot struct {
 	helpForum        *helpforum.Service // nil = Community Help forum sync/fast-path off
 	staff            map[string]string  // post_notice name -> channel ID
 	router           *Router            // nil = support routing disabled
-	faq              *FAQ               // nil = FAQ answers disabled (follows the router)
 	ownID            string
 	redactExtra      []string // internal endpoints/hostnames, never posted to chat
 	log              *slog.Logger
-	gate             func(userID string) (string, bool) // nil = no account gate
-	imageFetcher     ImageFetcher
-	msgAttFetcher    func(channelID, messageID string) ([]AttachmentInfo, error)
 }
 
-// New builds the bot (no network yet). routerClient (typically the fast
-// monitor tier) may be nil; support routing then classifies by keywords alone.
-func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investigator, model investigate.Model, routerClient *agy.Client, log *slog.Logger) (*Bot, error) {
+// New builds the bot without connecting to Discord.
+func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investigator, model investigate.Model, log *slog.Logger) (*Bot, error) {
 	s, err := discordgo.New("Bot " + cfg.DiscordToken)
 	if err != nil {
 		return nil, err
@@ -107,11 +103,12 @@ func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investi
 	})
 	s.Identify.Intents = discordgo.IntentsGuildMessages | discordgo.IntentsDirectMessages | discordgo.IntentsMessageContent | discordgo.IntentsGuildMembers
 	b := &Bot{
-		session: s, runner: runner, investigator: inv, model: model,
+		supportChannels: toSet(append([]string{cfg.SupportSetupChannel, cfg.SupportConnectionChannel, cfg.SupportBugChannel, cfg.MatchmakingChannel}, cfg.SupportHelpChannels...)),
+		session:         s, runner: runner, investigator: inv, model: model,
 		prefix: cfg.DiscordPrefix, guilds: toSet(cfg.DiscordGuilds),
 		channels: toSet(cfg.DiscordChannels), ops: toSet(cfg.DiscordOpsChannels),
 		modRoles:    toSet(cfg.DiscordModRoles),
-		router:      NewRouterFromConfig(cfg, routerClient),
+		router:      NewRouterFromConfig(cfg, nil),
 		redactExtra: RedactExtras(cfg),
 		log:         log,
 		staffGuild:  cfg.DiscordStaffGuild,
@@ -140,25 +137,10 @@ func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investi
 		}
 		return m.Roles, nil
 	}
-	b.imageFetcher = NewDiscordImageFetcher(log)
-	b.msgAttFetcher = func(channelID, messageID string) ([]AttachmentInfo, error) {
-		if s == nil || channelID == "" || messageID == "" {
-			return nil, nil
-		}
-		msg, err := s.ChannelMessage(channelID, messageID)
-		if err != nil {
-			return nil, err
-		}
-		return discordAttachments(msg.Attachments), nil
-	}
 	s.AddHandler(b.onMessage)
 	s.AddHandler(b.onMessageUpdate)
 	s.AddHandler(b.onInteraction)
-	log.Info("support routing", "state", b.router.Describe())
-	if b.router != nil {
-		b.faq = NewFAQ(cfg.MatchmakingChannel, time.Hour, log)
-		log.Info("faq answers enabled")
-	}
+	log.Info("Discord community redirects enabled")
 	return b, nil
 }
 
@@ -428,10 +410,12 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 	if b.ownID != "" && in.AuthorID == b.ownID {
 		return
 	}
-	// Direct messages route to the ticket bridge (Modmail style) when enabled,
-	// bypassing the guild allowlist so unlinked players can DM Pakka for help.
-	if in.GuildID == "" && b.tickets != nil {
-		b.tickets.handleDM(ctx, in)
+	if in.GuildID == "" {
+		if b.tickets != nil {
+			b.tickets.handleDM(ctx, in)
+		} else if b.redirects.allow(in) {
+			b.reply(sender, in.ChannelID, communityHelp)
+		}
 		return
 	}
 	if len(b.guilds) > 0 && !b.guilds[in.GuildID] {
@@ -442,62 +426,29 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 	}
 	content := strings.TrimSpace(in.Content)
 	b.submitModeration(in)
-	if rest, roleID, ok := b.stripMention(content); ok {
-		// In watched #help / #bug-reports channels, let non-moderators who
-		// @Pakka-mention the bot go through Neon triage instead of being
-		// silently dropped by the privileged moderator mention gate.
-		if b.canUsePrivilegedMention(in) {
-			b.handleMention(ctx, sender, in, rest, roleID)
-		} else if roleID == "" && b.triage != nil && b.triage.Watches(in.ChannelID) {
-			triageIn := in
-			triageIn.Content = rest
-			triageIn.DirectMention = true
-			b.triage.Submit(triageIn)
+	rest, role, mention := b.stripMention(content)
+	if role != "" && !b.hasOwnRole(in.GuildID, role) {
+		mention = false
+	}
+	prefixed := b.prefix != "" && strings.HasPrefix(content, b.prefix)
+	if (mention || prefixed) && b.canUsePrivilegedMention(in) {
+		if prefixed {
+			rest = strings.TrimSpace(strings.TrimPrefix(content, b.prefix))
 		}
-		return
-	}
-	if !strings.HasPrefix(content, b.prefix) && b.triage != nil && b.triage.Watches(in.ChannelID) {
-		if b.ownID != "" && in.ReplyToAuthorID == b.ownID {
-			in.ReplyToBot = true
-		}
-		b.triage.Submit(in)
-		return
-	}
-	if msg, ok := b.route(in, content); ok {
-		b.reply(sender, in.ChannelID, msg)
-		return
-	}
-	if msg, ok := b.faqAnswer(in, content); ok {
-		b.reply(sender, in.ChannelID, msg)
-		return
-	}
-	if !strings.HasPrefix(content, b.prefix) {
-		return
-	}
-	rest := strings.TrimSpace(strings.TrimPrefix(content, b.prefix))
-	args := strings.Fields(rest)
-	// Unknown "!pakka <text>" in a support channel is a support question:
-	// route it like plain chat, independent of command-channel gating.
-	if len(args) > 0 && !isCommand(args[0]) {
-		if msg, ok := b.routeText(in, rest); ok {
-			b.reply(sender, in.ChannelID, msg)
+		args := strings.Fields(rest)
+		if len(args) > 0 && isCommand(args[0]) {
+			b.runCommand(ctx, sender, in, args)
 			return
 		}
 	}
-	// Command channels gate prefixed commands only; support routing
-	// stays independent so it keeps working in its own channels.
-	if len(b.channels) > 0 && !b.channels[in.ChannelID] {
-		return
+	scoped := in.ChannelID != "" && (b.supportChannels[in.ChannelID] || b.botChannelKind(in.ChannelID) != "")
+	if (mention || b.targetsBot(content, in.ReplyToAuthorID) || scoped && (content != "" || len(in.Attachments) > 0) && in.ReplyToAuthorID == "") && b.redirects.allow(in) {
+		b.reply(sender, in.ChannelID, communityHelp)
 	}
-	if len(args) == 0 {
-		b.reply(sender, in.ChannelID, usage(b.prefix))
-		return
-	}
-	b.runCommand(ctx, sender, in, args)
 }
 
 // stripMention removes a leading @pakka mention; ok=false when absent.
-// roleID is set for role mentions (<@&id>), which handleMention verifies
+// roleID is set for role mentions (<@&id>), which Handle verifies
 // against the bot's own roles — anyone else's role mention is not ours.
 func (b *Bot) stripMention(content string) (rest, roleID string, ok bool) {
 	if b.ownID == "" {
@@ -517,40 +468,13 @@ func (b *Bot) stripMention(content string) (rest, roleID string, ok bool) {
 }
 
 // canUsePrivilegedMention reports whether in satisfies the command-channel and
-// moderator/owner gates for the privileged @pakka agent path.
+// moderator/owner gates for staff commands.
 func (b *Bot) canUsePrivilegedMention(in Incoming) bool {
 	if len(b.channels) > 0 && !b.channels[in.ChannelID] {
 		return false
 	}
 	return b.isStaff(in)
 }
-
-// handleMention answers a direct @pakka address: known commands run as-is,
-// anything else becomes a live investigation of the message text.
-func (b *Bot) handleMention(ctx context.Context, sender Sender, in Incoming, rest, roleID string) {
-	if roleID != "" && !b.hasOwnRole(in.GuildID, roleID) {
-		return
-	}
-	args := strings.Fields(rest)
-	if len(args) == 0 && !hasImageAttachment(in.Attachments) && in.ReplyToMessageID == "" {
-		b.reply(sender, in.ChannelID, usage(b.prefix))
-		return
-	}
-	if len(args) > 0 && isCommand(args[0]) {
-		b.runCommand(ctx, sender, in, args)
-		return
-	}
-	if b.gate != nil {
-		if msg, ok := b.gate(in.AuthorID); !ok {
-			b.reply(sender, in.ChannelID, "<@"+in.AuthorID+"> "+msg)
-			return
-		}
-	}
-	b.runAgent(ctx, sender, in, strings.Join(args, " "))
-}
-
-// SetGate requires a linked, adult, notice-accepting OpenPak account (discordgate) before the model answers.
-func (b *Bot) SetGate(g func(userID string) (string, bool)) { b.gate = g }
 
 // SetAgentMonitor attaches the status monitor as an agent source.
 func (b *Bot) SetAgentMonitor(m *Monitor) { b.agentMonitor = m }
@@ -566,61 +490,6 @@ func (b *Bot) AgentWatcher() *LogWatcher { return b.agentWatcher }
 
 // SetEshopWatcher attaches the eShop watcher for the eshop status command.
 func (b *Bot) SetEshopWatcher(w *eshop.Watcher) { b.eshopWatcher = w }
-
-// runAgent answers free text with the moderator agent.
-func (b *Bot) runAgent(ctx context.Context, sender Sender, in Incoming, question string) {
-	if b.model == nil {
-		b.reply(sender, in.ChannelID, "AI assistant is not enabled on this instance.")
-		return
-	}
-	notice := Redacting(sender, b.redactExtra...)
-	ag := &Agent{
-		model: b.model, runner: b.runner, pub: b.publisher, sf: b.splatfest,
-		monitor: b.agentMonitor, watcher: b.agentWatcher,
-		poster: func(channel, message string) error {
-			id, ok := b.staff[channel]
-			if !ok || id == "" {
-				return fmt.Errorf("unknown staff channel %q", channel)
-			}
-			_, err := notice.ChannelMessageSend(id, truncate(message))
-			return err
-		},
-		log: b.log,
-	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
-	defer cancel()
-	images := b.downloadMentionImages(ctx, in)
-	question = strings.TrimSpace(question)
-	if question == "" {
-		if len(images) == 0 {
-			b.reply(sender, in.ChannelID, usage(b.prefix))
-			return
-		}
-		question = "Please examine the attached image(s) and help with what is shown."
-	}
-	answer, err := ag.RunWithImages(ctx, question, images)
-	if err != nil {
-		answer = "I couldn’t complete that request. Please try again later."
-	}
-	b.reply(sender, in.ChannelID, answer)
-}
-
-func (b *Bot) downloadMentionImages(ctx context.Context, in Incoming) []agy.Image {
-	fetcher := b.imageFetcher
-	if fetcher == nil {
-		fetcher = NewDiscordImageFetcher(b.log)
-	}
-	candidates := filterViewableImageAttachments(in.Attachments)
-	if in.ReplyToMessageID != "" && in.ReplyToAuthorID != b.ownID && len(candidates) < agy.MaxImagesPerCall && b.msgAttFetcher != nil {
-		if atts, err := b.msgAttFetcher(in.ChannelID, in.ReplyToMessageID); err == nil {
-			candidates = append(candidates, filterViewableImageAttachments(atts)...)
-		}
-	}
-	if len(candidates) == 0 {
-		return nil
-	}
-	return fetcher.DownloadImages(ctx, candidates)
-}
 
 // runCommand dispatches one parsed command and replies.
 func (b *Bot) runCommand(ctx context.Context, sender Sender, in Incoming, args []string) {
@@ -670,37 +539,6 @@ func (b *Bot) runCommand(ctx context.Context, sender Sender, in Incoming, args [
 		out = fmt.Sprintf("unknown command %q (try `%s help`)", args[0], b.prefix)
 	}
 	b.reply(sender, in.ChannelID, out)
-}
-
-// route redirects out-of-scope support questions; false = handle normally.
-func (b *Bot) route(in Incoming, content string) (string, bool) {
-	if b.router == nil || strings.HasPrefix(content, b.prefix) {
-		return "", false
-	}
-	return b.router.Route(in)
-}
-
-// faqAnswer answers an in-scope support question from the curated FAQ;
-// false means stay silent for the humans.
-func (b *Bot) faqAnswer(in Incoming, content string) (string, bool) {
-	if b.faq == nil || strings.HasPrefix(content, b.prefix) {
-		return "", false
-	}
-	if !b.router.Scoped(in.ChannelID) {
-		return "", false
-	}
-	return b.faq.Answer(in)
-}
-
-// routeText classifies free text (e.g. after an unknown !pakka command)
-// for support redirects. Unlike route it takes the text as given.
-func (b *Bot) routeText(in Incoming, content string) (string, bool) {
-	if b.router == nil || strings.TrimSpace(content) == "" {
-		return "", false
-	}
-	cp := in
-	cp.Content = content
-	return b.router.Route(cp)
 }
 
 // isCommand reports whether name is a built-in command.

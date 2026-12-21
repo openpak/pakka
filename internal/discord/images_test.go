@@ -389,62 +389,16 @@ func (s *fakeTicketImageStore) FetchAttachment(_ context.Context, _ int64, messa
 	return s.files[messageID], nil
 }
 
-func TestBotMentionAgentDownloadsAndViewsImages(t *testing.T) {
-	pngBytes := makePNGBytes(t)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "image/png")
-		w.Write(pngBytes)
-	}))
-	defer srv.Close()
-
-	fetcher := NewDiscordImageFetcher(slog.New(slog.NewTextHandler(io.Discard, nil)))
-	fetcher.urlAllowed = func(raw string) bool { return strings.HasPrefix(raw, srv.URL+"/") }
-
-	model := &recordingImageModel{
-		replies: []agy.Message{
-			{Role: agy.RoleAssistant, Content: "That screenshot shows a DNS timeout."},
-			{Role: agy.RoleAssistant, Content: "Checked the replied screenshot too."},
-		},
-	}
-	b := testBot()
-	b.ownerLookup = func(string) (string, error) { return "u1", nil }
+func TestRedirectSkipsImages(t *testing.T) {
+	b := staffBot()
 	b.ownID = "999"
-	b.model = model
-	b.imageFetcher = fetcher
-	b.msgAttFetcher = func(channelID, messageID string) ([]AttachmentInfo, error) {
-		if messageID == "orig-msg" {
-			return []AttachmentInfo{{Filename: "orig.png", URL: srv.URL + "/orig.png", ContentType: "image/png", Size: len(pngBytes)}}, nil
-		}
-		return nil, nil
-	}
-
-	// 1. Bare @pakka with attached image invokes the agent (not usage).
-	in1 := incoming("<@999>")
-	in1.Attachments = []AttachmentInfo{{Filename: "screen.png", URL: srv.URL + "/screen.png", ContentType: "image/png", Size: len(pngBytes)}}
-	posts := handle(t, b, in1)
-	if len(posts) != 1 || !strings.Contains(posts[0], "DNS timeout") {
-		t.Fatalf("expected agent reply for image-only mention, got %v", posts)
-	}
-	if imgs := model.lastUserImages(); len(imgs) != 1 || imgs[0].Name != "screen.png" {
-		t.Fatalf("expected mention image passed to agent, got %+v", imgs)
-	}
-
-	// 2. @pakka replying to a message containing an image downloads that image.
-	in2 := incoming("<@999> what does this show?")
-	in2.ReplyToMessageID = "orig-msg"
-	in2.ReplyToAuthorID = "other-user"
-	posts2 := handle(t, b, in2)
-	if len(posts2) != 1 || !strings.Contains(posts2[0], "replied screenshot") {
-		t.Fatalf("expected agent reply for replied image, got %v", posts2)
-	}
-	if imgs := model.lastUserImages(); len(imgs) != 1 || imgs[0].Name != "orig.png" {
-		t.Fatalf("expected replied-to image passed to agent, got %+v", imgs)
-	}
-
-	// 3. Bare @pakka with no image and no reply still returns usage.
-	posts3 := handle(t, b, incoming("<@999>"))
-	if len(posts3) != 1 || !strings.Contains(posts3[0], "!pakka") {
-		t.Fatalf("expected usage for bare mention without images, got %v", posts3)
+	m := &recordingImageModel{}
+	b.model = m
+	in := incoming("<@999>")
+	in.ReplyToMessageID = "original"
+	in.Attachments = []AttachmentInfo{{Filename: "screen.png", ContentType: "image/png"}}
+	if posts := handle(t, b, in); len(posts) != 1 || posts[0] != communityHelp || m.calls != 0 {
+		t.Fatal(posts)
 	}
 }
 

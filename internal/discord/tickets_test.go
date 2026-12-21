@@ -2,7 +2,6 @@ package discord
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -409,7 +408,7 @@ func TestTicketsWebsiteEventCreatesForumPostAndMirrors(t *testing.T) {
 		t.Fatalf("initial message missing from forum post: %+v", dc.messages[threadID])
 	}
 
-	// Admin UI reply mirrors to forum AND DMs player if notify_discord_user_id is set.
+	// A linked account alone does not authorize DM delivery.
 	st.items[1] = tickets.Ticket{
 		ID:              1,
 		AccountID:       "acct-web-only",
@@ -434,10 +433,16 @@ func TestTicketsWebsiteEventCreatesForumPostAndMirrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("HandleWebsiteEvent staff_reply: %v", err)
 	}
-	if len(dc.dms["555666777888999000"]) != 1 || !strings.Contains(dc.dms["555666777888999000"][0], "Re-run Switch Patcher") {
-		t.Fatalf("expected DM to linked player, got %+v", dc.dms)
+	if len(dc.dms) != 0 {
+		t.Fatal("web reply leaked to Discord")
 	}
-
+	legacy := st.items[1]
+	legacy.DiscordUserID = "555666777888999000"
+	st.items[1] = legacy
+	_, err = b.tickets.HandleWebsiteEvent(context.Background(), tickets.Event{Type: "staff_reply", Source: "admin", Ticket: legacy, NotifyDiscord: legacy.DiscordUserID, Message: &tickets.Message{ID: 13, Staff: true, Body: "Please confirm."}})
+	if err != nil || len(dc.dms[legacy.DiscordUserID]) != 1 || !strings.Contains(dc.dms[legacy.DiscordUserID][0], "start your message with `#1`") {
+		t.Fatal("legacy delivery", err, dc.dms)
+	}
 	// Internal note from admin UI must NOT DM the player.
 	_, err = b.tickets.HandleWebsiteEvent(context.Background(), tickets.Event{
 		Type:          "staff_reply",
@@ -465,7 +470,7 @@ func TestTicketsDMUnlinkedUserAndModThreadCommands(t *testing.T) {
 	ctx := context.Background()
 	sender := &ticketTestSender{}
 
-	// Unlinked user DMs Pakka (no guild, no OpenPak account link) -> opens ticket #1 + forum post.
+	// Unlinked user DMs Pakka (no guild, no OpenPak account link) gets a redirect.
 	b.Handle(ctx, sender, Incoming{
 		AuthorID:   "333444555666777888",
 		AuthorName: "kirby",
@@ -473,24 +478,21 @@ func TestTicketsDMUnlinkedUserAndModThreadCommands(t *testing.T) {
 		ChannelID:  "dm-1",
 		Content:    "My Wii U won't sign in",
 	})
-	if len(st.items) != 1 {
-		t.Fatalf("expected 1 ticket created from DM, got %d", len(st.items))
+	if len(st.items) != 0 || len(dc.dms["333444555666777888"]) != 1 || dc.dms["333444555666777888"][0] != legacyHelp {
+		t.Fatal("expected redirect without intake")
 	}
-	tk := st.items[1]
-	if tk.AccountID != "discord:333444555666777888" || tk.DiscordThreadID == "" {
-		t.Fatalf("unexpected ticket from DM: %+v", tk)
+	res, _ := st.Create(ctx, "333444555666777888", "kirby", "Legacy", "other", "First message", nil)
+	tk, _, err := b.tickets.ensureForumPost(ctx, res.Ticket, "discord")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(dc.dms["333444555666777888"]) != 1 || !strings.Contains(dc.dms["333444555666777888"][0], "ticket #1") {
-		t.Fatalf("expected DM confirmation, got %+v", dc.dms["333444555666777888"])
-	}
-
 	// Second DM appends directly to ticket #1.
 	b.Handle(ctx, sender, Incoming{
 		AuthorID:   "333444555666777888",
 		AuthorName: "kirby",
 		GuildID:    "",
 		ChannelID:  "dm-1",
-		Content:    "Error code 0108",
+		Content:    "#1 Error code 0108",
 	})
 	if len(st.msgs[1]) != 2 {
 		t.Fatalf("expected 2 messages on ticket #1, got %d", len(st.msgs[1]))
@@ -554,39 +556,20 @@ func TestTicketsDMUnlinkedUserAndModThreadCommands(t *testing.T) {
 	}
 }
 
-func TestTicketsModalSubmitAndMultiTicketDM(t *testing.T) {
-	b, st, dc := newTestTicketBot()
+func TestDMRequiresExplicitOwnedActiveTicket(t *testing.T) {
+	b, st, _ := newTestTicketBot()
 	ctx := context.Background()
-	sender := &ticketTestSender{}
-
-	// Open two tickets via modal for the same unlinked user.
-	r1 := b.tickets.HandleModalSubmit(ctx, "444555666777888999", "link", "switch", "Switch issue", "First problem")
-	r2 := b.tickets.HandleModalSubmit(ctx, "444555666777888999", "link", "emulator", "Harbor issue", "Second problem")
-	if !strings.Contains(r1, "#1") || !strings.Contains(r2, "#2") {
-		t.Fatalf("modal submits failed: %q / %q", r1, r2)
+	for _, id := range []string{"a", "b", "a"} {
+		st.Create(ctx, id, "player", "Legacy", "other", "original", nil)
 	}
-
-	// DM with 2 active tickets prompts picker buttons, then clicking routes pending message to #2.
-	b.Handle(ctx, sender, Incoming{
-		AuthorID:   "444555666777888999",
-		AuthorName: "link",
-		GuildID:    "",
-		ChannelID:  "dm-2",
-		Content:    "Vulkan crashes on boot",
-	})
-	if len(st.msgs[2]) != 1 {
-		t.Fatalf("message should wait for picker, got %d msgs on #2", len(st.msgs[2]))
+	closed := st.items[3]
+	closed.Status = "closed"
+	st.items[3] = closed
+	for _, text := range []string{"new issue", "#2 wrong user", "#3 closed", "#1 follow-up"} {
+		b.Handle(ctx, &ticketTestSender{}, Incoming{AuthorID: "a", Content: text, ChannelID: "dm"})
 	}
-	routeResp := b.tickets.HandleDMRouteButton(ctx, "444555666777888999", "link", 2, false)
-	if !strings.Contains(routeResp, "#2") || len(st.msgs[2]) != 2 {
-		t.Fatalf("route button failed: %q msgs=%d", routeResp, len(st.msgs[2]))
-	}
-
-	// Closed-DM warning when submitting modal.
-	dc.dmErr = errors.New("50007 cannot send messages to this user")
-	r3 := b.tickets.HandleModalSubmit(ctx, "444555666777888999", "link", "other", "Closed DM test", "Hello")
-	if !strings.Contains(r3, "DMs appear to be closed") {
-		t.Fatalf("expected closed DM warning, got %q", r3)
+	if len(st.items) != 3 || len(st.msgs[1]) != 2 || len(st.msgs[2]) != 1 || len(st.msgs[3]) != 1 {
+		t.Fatal("unexpected DM routing")
 	}
 }
 
@@ -632,7 +615,7 @@ func TestTicketsSetupTagsAndPanelCommand(t *testing.T) {
 		Roles:      []string{"modrole"},
 		Content:    "!pakka tickets panel",
 	})
-	if len(dc.messages["chan-support"]) != 1 || !strings.Contains(dc.messages["chan-support"][0], "no account linking required") {
+	if len(dc.messages["chan-support"]) != 1 || !strings.Contains(dc.messages["chan-support"][0], "Help → New request") {
 		t.Fatalf("panel not posted to default panel channel: %+v", dc.messages)
 	}
 }
@@ -658,11 +641,11 @@ func TestAssistPrivateDraft(t *testing.T) {
 }
 
 type fakeAssistT3Trigger struct {
-	opens         int
-	followups     int
-	lastNote      string
-	lastOpenRep   TriageBugReport
-	lastFollowup  T3Followup
+	opens        int
+	followups    int
+	lastNote     string
+	lastOpenRep  TriageBugReport
+	lastFollowup T3Followup
 }
 
 func (f *fakeAssistT3Trigger) OpenThread(context.Context, TriageBugReport, string) error {

@@ -24,7 +24,7 @@ import (
 	"pakka/internal/config"
 	"pakka/internal/diagnostics"
 	"pakka/internal/discord"
-	"pakka/internal/discordgate"
+
 	"pakka/internal/eshop"
 	"pakka/internal/fairplay"
 	"pakka/internal/helpforum"
@@ -95,7 +95,7 @@ func run() error {
 	var lander *news.Lander
 	var relay discord.Sender
 	if cfg.DiscordToken != "" {
-		b, err := discord.New(cfg, runner, investigator, model, monitorClient.For("Message routing", false), log)
+		b, err := discord.New(cfg, runner, investigator, model, log)
 		if err != nil {
 			return err
 		}
@@ -108,18 +108,9 @@ func run() error {
 		} else {
 			log.Info("discord gateway disabled: REST-only alerts mode")
 		}
-		// Only linked, adult, notice-accepting OpenPak accounts get a model answer on
-		// Discord; with no PAKKA_DISCORD_GATE_KEY the gate refuses everyone.
-		gate := discordgate.FromEnv()
-		if gate == nil {
-			log.Warn("discord account gate has no PAKKA_DISCORD_GATE_KEY: free-text answers are refused")
-		}
-		b.SetGate(gate.Func())
 		bot = b
 		relay = b.NewsRedactingSender(cfg.EshopAnnounceChannel)
 		statusMonitor = startMonitor(ctx, cfg, b, log)
-		startWelcomer(ctx, cfg, b, log)
-		startMatchmaking(ctx, cfg, b, log)
 		shops, eshopWatcher = startEshop(ctx, cfg, b, st, log)
 		startShopAdmin(cfg, b, shops, eshopWatcher, log)
 		lander = startLanding(cfg, b, log)
@@ -383,26 +374,6 @@ func startShopAdmin(cfg config.Config, b *discord.Bot, trackers map[string]*esho
 
 // shopConsoleNames are display names for the consoles Pakka can manage.
 var shopConsoleNames = map[string]string{"switch": "Switch", "wiiu": "Wii U"}
-
-// startWelcomer launches newcomer welcomes when a welcome channel is set.
-func startWelcomer(ctx context.Context, cfg config.Config, b *discord.Bot, log *slog.Logger) {
-	if cfg.DiscordWelcomeChannel == "" {
-		log.Info("welcomer disabled: no welcome channel configured")
-		return
-	}
-	ch, err := b.Session().Channel(cfg.DiscordWelcomeChannel)
-	if err != nil || ch.GuildID == "" {
-		log.Warn("welcomer disabled: cannot resolve welcome channel", "err", err)
-		return
-	}
-	w := discord.NewWelcomer(
-		discord.NewGuildLister(b.Session(), ch.GuildID),
-		b.RedactingSender(), cfg.DiscordWelcomeChannel,
-		cfg.DiscordWelcomeInterval, cfg.DiscordPrefix, log).
-		WithDM(b.Session(), cfg.SupportSetupChannel)
-	go w.Run(ctx)
-	log.Info("welcomer started", "guild", ch.GuildID)
-}
 
 // newAgyClient constructs an agy CLI client sharing process-level binary,
 // auth, workdir, and timeout settings with a specific model/effort profile.
@@ -814,18 +785,6 @@ func startReleases(ctx context.Context, cfg config.Config, b *discord.Bot, st *s
 		cfg.AlertsChannel, st, log)
 	go w.Run(ctx, time.Hour)
 	log.Info("release watch started", "repos", len(repos))
-}
-
-// startMatchmaking launches LFG post expiry when the matchmaking channel
-// is set. Run on one host only: every instance would delete the same posts.
-func startMatchmaking(ctx context.Context, cfg config.Config, b *discord.Bot, log *slog.Logger) {
-	if cfg.MatchmakingChannel == "" {
-		log.Info("matchmaking sweeper disabled: no channel configured")
-		return
-	}
-	s := discord.NewSweeper(b.Session(), cfg.MatchmakingChannel, cfg.MatchmakingMaxAge, time.Hour, log)
-	go s.Run(ctx)
-	log.Info("matchmaking sweeper started")
 }
 
 // openState opens Pakka's durable store. Postgres (PAKKA_DATABASE_URL) is the

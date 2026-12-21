@@ -50,13 +50,13 @@ func TestShopStatusIsOpenActionsAreStaffOnly(t *testing.T) {
 	b := shopBot(t, &calls)
 	member := Incoming{AuthorID: "u1", GuildID: "g", ChannelID: "c", Roles: []string{"member"}}
 	member.Content = "!pakka shop wiiu"
-	got := strings.Join(handle(t, b, member), "\n")
+	got := strings.Join(dispatchCommand(t, b, member), "\n")
 	if !strings.Contains(got, "Wii U - shop") || !strings.Contains(got, "3 titles, 2 published, 1 retired") || !strings.Contains(got, "syncs paused") {
 		t.Fatalf("status: %q", got)
 	}
 	for _, cmd := range []string{"shop pause wiiu", "shop retire wiiu gamepad", "shop broken", "shop runs wiiu", "shop sync wiiu"} {
 		member.Content = "!pakka " + cmd
-		if got := strings.Join(handle(t, b, member), "\n"); !strings.Contains(got, "staff only") {
+		if got := strings.Join(dispatchCommand(t, b, member), "\n"); !strings.Contains(got, "staff only") {
 			t.Fatalf("%s: %q", cmd, got)
 		}
 	}
@@ -96,7 +96,7 @@ func TestShopStaffRetireResolvesTitleAndAudits(t *testing.T) {
 func TestShopNotConfigured(t *testing.T) {
 	b := testBot()
 	in := Incoming{AuthorID: "u", GuildID: "g", ChannelID: "c", Content: "!pakka shop"}
-	if got := strings.Join(handle(t, b, in), "\n"); !strings.Contains(got, "not configured") {
+	if got := strings.Join(dispatchCommand(t, b, in), "\n"); !strings.Contains(got, "not configured") {
 		t.Fatalf("got %q", got)
 	}
 }

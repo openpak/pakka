@@ -17,10 +17,9 @@ Multi-model tiers are supported through configuration:
 - `PAKKA_AGY_MODEL` / `PAKKA_AGY_EFFORT`: base default (empty uses `agy`'s
   configured default model).
 - `PAKKA_AGY_MONITOR_MODEL` / `PAKKA_AGY_MONITOR_EFFORT`: lightweight/fast
-  model for high-volume conversation moderation screening and Discord support
-  routing.
+  model for high-volume conversation moderation screening and translations.
 - `PAKKA_AGY_DECISION_MODEL` / `PAKKA_AGY_DECISION_EFFORT`: stronger model for
-  diagnostics investigations, `@pakka` moderator agent replies, player chat,
+  diagnostics investigations, player chat,
   publisher drafts, and second-pass moderation confirmation.
 
 ## Provider terms and policies
@@ -47,9 +46,10 @@ Multi-model tiers are supported through configuration:
 
 - Replies use a system prompt, up to 20 recent messages and filtered tool
   summaries such as console names, friend counts and service status.
-- On Discord channels where Pakka replies (`#help`, localized help channels,
-  `#bug-reports`, `#tickets` triage/suggested replies, and `@pakka` mentions),
-  Pakka accepts up to four PNG, JPEG, WebP, GIF or HEIC/HEIF images per batch
+- Discord redirects use a fixed message. They do not download images or send
+  player content to a support model. The cooldown stores only channel and user
+  identifiers and expiry times in memory, bounded to 4,096 entries per limiter.
+  Existing ticket review can inspect up to four PNG, JPEG, WebP, GIF or HEIC/HEIF images
   (10 MiB each, 20 MiB total). Discord CDN downloads share a 10-second deadline,
   eight attempts and a 20 MiB response body budget. Pakka only retrieves images
   from that CDN or player-visible ticket attachments, excludes staff notes and sends

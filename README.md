@@ -91,7 +91,7 @@ add a Bot, copy its token, and enable the **Message Content Intent** (without
 it the bot cannot read commands). Invite it via OAuth2 URL Generator with the
 `bot` scope and Send Messages + Read Messages/View Channels permissions.
 
-Commands (prefix `!pakka`, configurable via `PAKKA_DISCORD_PREFIX`):
+Staff commands (prefix `!pakka`, configurable via `PAKKA_DISCORD_PREFIX`):
 
 - `!pakka help` — usage
 - `!pakka run [scenario] [fixture|live]` — run checks (default: all-pass fixture)
@@ -101,21 +101,9 @@ Commands (prefix `!pakka`, configurable via `PAKKA_DISCORD_PREFIX`):
 - `!pakka events [status] [kind]` — Live events status across Splatoon 3 (Big Run, Eggstra Work, Challenges), Mario Kart 8 / 8 Deluxe cups, ARMS Party Crash, Pokémon SV Tera Raids, and Tetris 99 Maximus Cups (staff: `dry-run`, `propose`, `reward`, `approve`, `reject`, `poll`, `cancel <kind> <id>`)
 - `!pakka mod list|show|warn|reverse|dismiss|silence|kick|ban` — review and act on flagged chat moderation cases (staff only)
 
-In configured help channels, players can mention Pakka for support and attach
-screenshots or photos (PNG, JPEG, WebP, GIF, HEIC/HEIF). On channels where
-Pakka replies (`#help`, localized help channels, `#bug-reports`, `#tickets`
-triage and suggested replies, and `@pakka` mentions), Pakka downloads up to 4
-validated image attachments (10 MiB each, 20 MiB total; strict Discord CDN
-HTTPS allowlist with magic-byte validation and GIF-to-PNG normalization),
-including images on a replied-to message or an immediate preceding message from
-the same author, and inspects them visually before answering. The
-privileged agent, moderation and publishing controls, and alert acknowledgements
-require a configured moderator role or the current guild owner. Leaving
-`PAKKA_DISCORD_MOD_ROLES` empty restricts them to the owner. Set
-`PAKKA_MOD_GUILD` to restrict staff tools to one guild. The agent can post
-only to configured staff destinations outside the public status channel.
-Pakka uses speaker labels in support prompts and filters common identifiers
-and secrets. Keep sensitive information out of messages and screenshots.
+Discord now points players to the Community app for Help, Video guides and private tickets. Public support, bug reports, mentions and ordinary DMs receive a fixed redirect. The gateway skips support classification, image inspection and free-text answers. Moderation still screens eligible guild messages. Existing ticket follow-ups are described in [ticket intake](docs/deploy.md#ticket-intake).
+
+Commands require a configured moderator role or the current guild owner in an allowed channel. Set `PAKKA_MOD_GUILD` to restrict staff tools to one guild.
 
 Set `PAKKA_DISCORD_GUILDS` to a comma-separated guild allowlist to restrict
 where the bot answers (empty = everywhere it can read). Live investigations
@@ -141,28 +129,6 @@ early); bare `!pakka ack` lists. `PAKKA_STATUS_DEPENDS`
 (`child=parent,...`) suppresses cascade pages: a child failing while its
 parent is posted-down stays silent, and pages if still failing once the
 parent recovers.
-
-Welcomer: with `PAKKA_DISCORD_WELCOME_CHANNEL` set, the bot greets members
-who joined since the previous pass every `PAKKA_DISCORD_WELCOME_INTERVAL`
-(default 15m). Needs the Server Members intent enabled on the bot page.
-Each newcomer gets the patcher links and support pointers by DM; members
-with DMs closed fall back to a channel tag.
-
-Support routing: with `PAKKA_DISCORD_SETUP_CHANNEL` (help) and
-`PAKKA_DISCORD_BUG_CHANNEL` set, the bot classifies messages in those
-channels with the model (keywords cover API failures) and redirects
-out-of-scope questions to the right one (one redirect per user per hour).
-`PAKKA_DISCORD_CONNECTION_CHANNEL` is optional: set it for three-channel
-routing, empty merges connection questions into help. Unsure cases stay
-silent rather than misrouting. In-scope questions the router leaves alone
-get a curated FAQ answer when one matches clearly (patcher install,
-homebrew updates, connection error codes, finding players, supported
-consoles); every answer invites a human follow-up, and misses stay silent
-for the humans.
-
-Matchmaking sweep: with `PAKKA_DISCORD_MATCHMAKING_CHANNEL` set, the bot
-deletes posts older than `PAKKA_MATCHMAKING_MAX_AGE` (default 24h) every
-hour, so the single LFG channel stays fresh. Pins are never touched.
 
 Log watching: a host service on core submits filtered operational signals
 to the loopback `POST /v1/log-events` endpoint. Core collects remote signals
@@ -203,11 +169,6 @@ trigger a one-hour timeout, the third such timeout in 30 days becomes 24 hours,
 and a third day-long timeout in 90 days goes to staff for removal review. Only
 staff can kick; permanent bans outside confirmed piracy and third-strike
 `bot_spam` require two distinct moderators. External chat remains review-only.
-
-Account gate: free-text answers on Discord need a linked, adult, notice-accepting
-OpenPak account (`PAKKA_DISCORD_GATE_KEY` = the website internal key,
-`PAKKA_DISCORD_GATE_URL` default `http://openpak-website:20010`); unset key
-refuses everyone, children are never answered.
 
 Deploy Pakka only on the core server. Keep the Discord gateway, publisher,
 monitoring and scheduled jobs together there. Remote hosts need no Pakka
@@ -434,11 +395,9 @@ PAKKA_COMMUNITY_FEED_DIR enables a read-only mirror of Pakka’s own public Disc
 
 ### Discord Help Channels, Video Guides & Community Help Forum
 
-In Discord help channels (`PAKKA_DISCORD_SETUP_CHANNEL` and `PAKKA_DISCORD_HELP_CHANNELS`), Pakka avoids repeating long troubleshooting answers and spending LLM tokens on known problems:
+Discord help channels send only the fixed Community redirect. They no longer seed new Help forum topics or look up individual error codes. Staff can still add topics and sync the multilingual catalog.
 
-- **Zero-token fast path (`internal/helpforum`):** Known error codes (such as `2123-0011`, `2321-4992`, `2618-0201`, `2618-0006`, `2810-1224`, `2124-3001`, `2219-1028`), curated error phrases, and previously reported Help Forum topics match deterministically with **0 LLM calls** and reply in the channel/player's language with direct links to the OpenPak Community app **Video guides** (`openpak://guides/<slug>` and `https://openpak.org/media/guides/videos/<lang>/<slug>.mp4`), the matching **Help forum** post (`openpak://post/<channel>/<id>`), and `https://openpak.org/downloads`. Direct replies to Pakka and "already tried / still stuck" follow-ups bypass the fast path so Neon can troubleshoot them.
 - **Multi-language Community Help Forum sync:** Reusing `PAKKA_COMMUNITY_URL` and `PAKKA_COMMUNITY_PUBLISH_KEY` (`PAKKA_HELP_FORUM_SYNC`, default `true` when configured; interval `PAKKA_HELP_FORUM_SYNC_INTERVAL`, default `15m`), Pakka idempotently seeds and maintains all 19 curated problem guides (all 15 Video Guides plus core recurring troubleshooting topics) across every active public Help forum language channel on `openpak-chat` (`help`, `ayuda`, `ajuda`, `aide`, `hilfe`, `aiuto`, `ヘルプ`, `도움말`, `pomoc`, `hulp`, `помощь`).
-- **Auto-publishing newly reported problems (`PAKKA_HELP_FORUM_AUTO_ADD`, default `true` when sync is enabled):** When Neon triages a newly reported reusable problem (`valid_help` or `valid_bug`) not yet covered by existing guides or forum entries, it returns a plain-language `forum_entry` which Pakka sanitizes, redacts, translates in a single batched call across all active Help forum languages, publishes via `POST /internal/community/help-entries`, links in the Discord reply, and indexes immediately for future zero-token redirects.
 - **Staff commands:** `!pakka help-forum status`, `!pakka help-forum sync`, and `!pakka help-forum add <tag> <slug> | <title> | <body>`.
 
 The optional [native Fluxer Updates mirror](docs/publisher.md#fluxer-updates)

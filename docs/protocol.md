@@ -34,7 +34,7 @@ scenarios: `all-pass`, `local-misconfig`, `service-outage`.
 
 ## Discord
 
-Prefix `!pakka` (`PAKKA_DISCORD_PREFIX`):
+Staff commands use prefix `!pakka` (`PAKKA_DISCORD_PREFIX`):
 
 - `help` - usage
 - `run [scenario] [fixture|live]` - run checks
@@ -44,21 +44,17 @@ Prefix `!pakka` (`PAKKA_DISCORD_PREFIX`):
 - `events [status] [kind]` - Live events status across S3/MK8/MK8D/ARMS/SV/T99 (staff: `dry-run`, `propose`, `reward`, `approve`, `reject`, `poll`, `cancel <kind> <id>`)
 - `mod list|show|warn|reverse|dismiss|silence|kick|ban` - moderation review queue (staff only; buttons on review cards also act)
 
-`@pakka <question>` talks to the moderator agent (live diagnostics, service
-status, recent log alerts). All chat-bound output is redacted (IPs, tokens,
+Public mentions, commands and direct replies receive the Community help link.
+Only staff commands run in approved channels. All chat-bound output is redacted (IPs, tokens,
 secrets, paths). Discord identity is never treated as an OpenPak account.
 
-Gateway intents required: Message Content, Server Members (moderator roles,
-welcomer). Without Message Content the gateway closes with 4014.
+Gateway intents required: Message Content, Server Members (moderator roles). Without Message Content the gateway closes with 4014.
 
 ## Background jobs
 
 - Status monitor: polls `PAKKA_STATUS_TARGETS` (`Area/service=https://...` or
   `=tcp://host:port`) every `PAKKA_STATUS_INTERVAL` (60s); posts up/down
   transitions only. The first poll baselines, so restarts never flood.
-- Welcomer: tags new members every `PAKKA_DISCORD_WELCOME_INTERVAL` (15m).
-- Support routing: model classifies messages in the help/bug (optional
-  connection) channels and redirects once per user per hour; unsure stays silent.
 - Log watching: filters shipped units by `PAKKA_LOG_WATCH_UNITS` (glob list),
   warning+ to the ops alerts channel, moderation signals to the modlog channel,
   30-minute cooldown per distinct message.

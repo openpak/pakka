@@ -100,7 +100,7 @@ func TestRoutingIndependentOfCommandChannels(t *testing.T) {
 	b.channels["hackathon"] = true
 	b.router = NewRouter(keywordClassifier{}, "setup1", "conn1", "bug1", 0, nil)
 	mismatch := supportMsg("setup1", "u1", "cannot connect to lobby")
-	if posts := handle(t, b, mismatch); len(posts) != 1 || !strings.Contains(posts[0], "<#conn1>") {
+	if posts := handle(t, b, mismatch); len(posts) != 1 || posts[0] != communityHelp {
 		t.Errorf("support routing broke under channel gating: %v", posts)
 	}
 	cmd := supportMsg("setup1", "u1", "!pakka help")
@@ -116,12 +116,8 @@ func TestMention(t *testing.T) {
 	if posts := handle(t, b, incoming("<@999> help")); len(posts) != 1 || !strings.Contains(posts[0], "diagnostics") {
 		t.Errorf("mention help: %v", posts)
 	}
-	if posts := handle(t, b, incoming("<@!999>")); len(posts) != 1 || !strings.Contains(posts[0], "diagnostics") {
-		t.Errorf("bare mention: %v", posts)
-	}
-	// Free text becomes a live investigation (no AI model enabled here).
-	if posts := handle(t, b, incoming("<@999> cannot connect")); len(posts) != 1 || !strings.Contains(posts[0], "AI assistant is not enabled") || strings.Contains(strings.ToLower(posts[0]), "agy") {
-		t.Errorf("mention question: %v", posts)
+	if posts := handle(t, b, incoming("<@!999>")); len(posts) != 1 || posts[0] != communityHelp {
+		t.Fatal(posts)
 	}
 	// Unknown IDs are not mentions.
 	if posts := handle(t, b, incoming("<@123> help")); len(posts) != 0 {

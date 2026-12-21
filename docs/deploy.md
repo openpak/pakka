@@ -226,6 +226,10 @@ Check the service logs before retrying interrupted writes.
 
 ## Ticket intake
 
+New support requests start in the Community app or website. The Discord gateway sends a static Community redirect for commands from players, mentions, direct replies, ordinary DMs and top-level posts in configured help, setup, connection, bug and matchmaking channels. It limits repeated redirects to one per user per channel every ten minutes. Existing ticket buttons and forms respond privately with the new instructions. The staff panel command posts a link. Automatic welcomes and matchmaking expiry are retired.
+
+For an active Discord-origin ticket only, a DM beginning with `#123 ` followed by a message or attachment can add a follow-up. Pakka verifies the original sender and active status before fetching a file. Linked accounts alone do not enable DM delivery of website or app replies. Private staff ticket mirrors, ticket assistance, moderation, operational alerts and publishing remain enabled. Keep the gateway and ticket bridge configured while those workflows depend on them.
+
 Deploy the website with `POST /internal/tickets/{id}/resolve-opening` first.
 Set the website’s `PAKKA_URL` to core and match its `PAKKA_TICKETS_KEY` to
 `PAKKA_TICKETS_INGEST_KEY` on Pakka. The callback uses `PAKKA_TICKETS_WEBSITE_URL`
