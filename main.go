@@ -581,6 +581,7 @@ func startModeration(ctx context.Context, cfg config.Config, b *discord.Bot, cha
 		b.SetModeration(svc, cfg.ModReviewChannel, cfg.ModChannels)
 	}
 	if chatSvc != nil {
+		chatSvc.ForgetModeration = svc.ForgetPlayer
 		chatSvc.SetModerationHook(func(accountID, convID, text string) {
 			svc.Submit(moderation.Message{
 				Source:   "player-chat",

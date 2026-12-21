@@ -49,6 +49,7 @@ const (
 
 // Message is one chat message submitted to the conversation monitor.
 type Message struct {
+	pending *screening
 	Gateway bool `json:"-"`
 	// Source identifies where the chat lives: "discord", "player-chat",
 	// "openpak-chat", "openverse", etc.

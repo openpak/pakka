@@ -564,7 +564,102 @@ func TestStorageFailuresAndRetry(t *testing.T) {
 		t.Fatal("consent after restart", err)
 	}
 	st, err := NewStore(ds, 3)
-	if err != nil || len(st.List("acct-a")) != 0 {
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list, err := st.List("acct-a"); err != nil || len(list) != 0 {
 		t.Fatal("conversation after restart", err)
+	}
+}
+
+func TestBusyDoesNotSpendQuota(t *testing.T) {
+	r := newRig(t, &scriptModel{}, func(c *Config) { c.MaxConcurrent = 1; c.DailyCap = 1 })
+	id := mustConv(t, r, "acct-a", "g-a")
+	send := func() int {
+		code, _ := r.as(t, "acct-a", "g-a", "POST", "/v1/chat/conversations/"+id+"/messages", map[string]string{"text": "hello"})
+		return code
+	}
+	r.svc.sem <- struct{}{}
+	if code := send(); code != 503 {
+		t.Fatal(code)
+	}
+	<-r.svc.sem
+	if code := send(); code != 200 {
+		t.Fatal(code)
+	}
+}
+
+func TestPostgresTranscriptMigration(t *testing.T) {
+	url := os.Getenv("PAKKA_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("requires scratch Postgres")
+	}
+	db, err := store.Open(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	account := newID()
+	defer db.ChatDeleteAccount(account)
+	st, err := NewStore(db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := st.Create(account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = st.Create(account); err != ErrLimit {
+		t.Fatal(err)
+	}
+	c.Messages = []Message{{Role: RoleUser, Text: "legacy"}}
+	if err = st.persist(&c); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"second", "third"} {
+		if err = st.Append(account, c.ID, Message{Role: RoleUser, Text: text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st, err = NewStore(db, 1)
+	if err != nil || len(st.byID) != 0 {
+		t.Fatal(err)
+	}
+	list, err := st.List(account)
+	if err != nil || len(list) != 1 || len(list[0].Messages) != 0 {
+		t.Fatal(list, err)
+	}
+	got, err := st.Get(account, c.ID)
+	if err != nil || len(got.Messages) != 3 || got.Messages[0].Text != "legacy" {
+		t.Fatal(got, err)
+	}
+	got, err = st.read(account, c.ID, 1)
+	if err != nil || len(got.Messages) != 1 || got.Messages[0].Text != "third" {
+		t.Fatal(got, err)
+	}
+	if err = st.Append("other", c.ID, Message{}); err != ErrNotFound {
+		t.Fatal(err)
+	}
+	if n, err := st.EraseAccount(account); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if _, err = st.Get(account, c.ID); err != ErrNotFound {
+		t.Fatal(err)
+	}
+}
+
+func TestWithdrawalCancelsOnlyOwner(t *testing.T) {
+	r := newRig(t, &scriptModel{}, nil)
+	a := mustConv(t, r, "acct-a", "g-a")
+	b := mustConv(t, r, "acct-b", "g-b")
+	first, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	second, other := context.WithCancel(context.Background())
+	defer other()
+	r.svc.busy.Store(a, activeReply{"acct-a", cancel})
+	r.svc.busy.Store(b, activeReply{"acct-b", other})
+	status, _ := r.as(t, "acct-a", "g-a", "DELETE", "/v1/chat/consent", nil)
+	if status != 200 || first.Err() == nil || second.Err() != nil {
+		t.Fatal(status, first.Err(), second.Err())
 	}
 }

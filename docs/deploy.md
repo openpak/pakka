@@ -136,6 +136,16 @@ For [player chat](chat.md), share `PAKKA_CHAT_KEY` with the website, set `PAKKA_
 
 Never commit credentials, player logs or account data.
 
+## Storage upgrade
+
+Back up PostgreSQL and stop old writers before upgrading. Startup creates
+`pakka_chat_messages` with a cascading foreign key. The first append to each
+legacy conversation moves its inline messages into rows in the same transaction.
+Publisher drafts override the old snapshot individually. Older binaries cannot
+read the new writes. Before a downgrade, stop writes and reconcile post-upgrade
+changes against the backup. Check [approval recovery](publisher.md#approval-recovery)
+for interrupted deliveries.
+
 ## Multi-host
 
 Extra hosts run the same image with `PAKKA_DISCORD_GATEWAY=false` (REST only, no

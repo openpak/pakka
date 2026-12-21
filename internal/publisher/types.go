@@ -663,6 +663,7 @@ var (
 // Draft statuses.
 const (
 	StatusPending   = "pending"
+	StatusUncertain = "uncertain"
 	StatusApproving = "approving"
 	StatusPublished = "published"
 	StatusRejected  = "rejected"
@@ -671,6 +672,7 @@ const (
 
 // Draft is a queued action waiting for a staff decision.
 type Draft struct {
+	Revision  uint64     `json:"revision"`
 	ID        string     `json:"id"`
 	Action    Action     `json:"action"`
 	Preview   string     `json:"preview"`
@@ -692,13 +694,14 @@ type Draft struct {
 // Edit is a reviewer's change to a draft's free text. Empty fields are left
 // alone. Templated drafts have no free text and cannot be edited.
 type Edit struct {
-	Body        string `json:"body,omitempty"`
-	Title       string `json:"title,omitempty"`
-	Description string `json:"description,omitempty"`
+	Revision    *uint64 `json:"revision,omitempty"`
+	Body        string  `json:"body,omitempty"`
+	Title       string  `json:"title,omitempty"`
+	Description string  `json:"description,omitempty"`
 }
 
 // Empty reports whether the edit changes nothing.
-func (e Edit) Empty() bool { return e == Edit{} }
+func (e Edit) Empty() bool { return e.Body == "" && e.Title == "" && e.Description == "" }
 
 func (d Draft) String() string {
 	return fmt.Sprintf("#%s [%s/%s] %s", d.ID, d.Action.Tool, d.Action.Category, d.Preview)

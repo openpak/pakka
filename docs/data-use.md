@@ -49,9 +49,10 @@ Multi-model tiers are supported through configuration:
   summaries such as console names, friend counts and service status.
 - On Discord channels where Pakka replies (`#help`, localized help channels,
   `#bug-reports`, `#tickets` triage/suggested replies, and `@pakka` mentions),
-  Pakka downloads up to 4 player-sent image attachments (PNG, JPEG, WebP, GIF,
-  HEIC/HEIF; max 10 MiB each, 20 MiB total, fetched only from Discord CDN or
-  player-visible ticket attachments — never internal staff notes) and sends
+  Pakka accepts up to four PNG, JPEG, WebP, GIF or HEIC/HEIF images per batch
+  (10 MiB each, 20 MiB total). Discord CDN downloads share a 10-second deadline,
+  eight attempts and a 20 MiB response body budget. Pakka only retrieves images
+  from that CDN or player-visible ticket attachments, excludes staff notes and sends
   them to Google Antigravity for visual inspection (e.g. reading error codes or
   console screens). Keep passwords, login codes, tokens, and personal details
   out of screenshots.
@@ -71,7 +72,9 @@ Multi-model tiers are supported through configuration:
 ## What OpenPak stores
 
 Pakka stores conversation text, including the original player messages, and
-records acceptance of the notice. Withdrawing consent stops new requests.
+records acceptance of the notice. Withdrawing consent stops new requests and cancels active replies.
+Withdrawal and deletion clear affected temporary screening context and cancel
+pending player chat screening. Existing staff review cases remain separate.
 Delete conversations separately to remove history. Successful deletion removes
 the saved conversation. If a storage error occurs, retry the request. An
 account erasure can complete in stages and is safe to repeat.

@@ -33,6 +33,12 @@ CREATE TABLE IF NOT EXISTS pakka_chat_conversations (
 	updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS pakka_chat_conversations_account ON pakka_chat_conversations (account);
+CREATE TABLE IF NOT EXISTS pakka_chat_messages (
+ conversation text NOT NULL REFERENCES pakka_chat_conversations(id) ON DELETE CASCADE,
+ seq bigserial NOT NULL,
+ doc jsonb NOT NULL,
+ PRIMARY KEY (conversation,seq)
+);
 CREATE TABLE IF NOT EXISTS pakka_publisher_audit (
 	id  bigserial PRIMARY KEY,
 	at  timestamptz NOT NULL DEFAULT now(),
@@ -517,4 +523,22 @@ func MustFiles(dir string) *Store {
 		panic(err)
 	}
 	return s
+}
+
+// PublisherDrafts reads the per-draft overrides of the original queue snapshot.
+func (s *Store) PublisherDrafts(dst any) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	return s.db.QueryRow(ctx, `SELECT jsonb_agg(doc) FROM pakka_docs WHERE name LIKE 'publisher-draft:%'`).Scan(dst)
+}
+
+// SaveDraft compares revisions inside PostgreSQL so two processes cannot
+// claim the same draft during a restart. Legacy snapshot drafts start at zero.
+func (s *Store) SaveDraft(id string, draft any, previous uint64) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	tag, err := s.db.Exec(ctx, `INSERT INTO pakka_docs(name,doc) VALUES($1,$2)
+ ON CONFLICT(name) DO UPDATE SET doc=excluded.doc,updated_at=now()
+ WHERE (pakka_docs.doc->>'revision')::bigint=$3`, "publisher-draft:"+id, draft, previous)
+	return tag.RowsAffected() == 1, err
 }

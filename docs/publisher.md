@@ -78,7 +78,20 @@ Tool scopes: `openverse:post`, `openverse:community`, `news:publish`, `boss:queu
 
 All need `X-Admin-Key`; with no admin key set they answer 404. `X-Approver` names the person for the audit log. Localhost and the private network only.
 
-`GET /v1/publisher/status`, `GET /v1/publisher/drafts?status=pending|all`, `GET /v1/publisher/drafts/{id}` (the draft with its audit history), `POST /v1/publisher/drafts` (queue an action), `POST /v1/publisher/drafts/{id}/approve` (optional JSON `{body,title,description}` edits the free text first; the proposal is kept on the draft as `original`), `.../reject` (optional `{reason}`), `POST /v1/publisher/run` (staff publish now), `POST /v1/publisher/events`, `POST /v1/publisher/mirror` (`{topic, news_id}`), `POST /v1/publisher/mirror/run`, `POST /v1/publisher/highlights/run`, `POST /v1/publisher/kill`, `GET /v1/publisher/audit?n=`, `DELETE /v1/publisher/posts/{id}` (remove one of Pakka's own OpenVerse posts; rollback and test cleanup, audited).
+`GET /v1/publisher/status`, `GET /v1/publisher/drafts?status=pending|all`, `GET /v1/publisher/drafts/{id}` (the draft with its audit history), `POST /v1/publisher/drafts` (queue an action), `POST /v1/publisher/drafts/{id}/approve` (optional JSON `{revision,body,title,description}` edits the free text first; the proposal is kept on the draft as `original`), `.../reject` (optional `{reason}`), `POST /v1/publisher/run` (staff publish now), `POST /v1/publisher/events`, `POST /v1/publisher/mirror` (`{topic, news_id}`), `POST /v1/publisher/mirror/run`, `POST /v1/publisher/highlights/run`, `POST /v1/publisher/kill`, `GET /v1/publisher/audit?n=`, `DELETE /v1/publisher/posts/{id}` (remove one of Pakka's own OpenVerse posts; rollback and test cleanup, audited).
+
+### Approval recovery
+
+Pass the draft’s top-level `revision` with approval to reject stale previews.
+Pakka commits edits and the approval claim together before sending. PostgreSQL
+stores individual drafts in `pakka_docs` as `publisher-draft:<id>`. These
+override matching entries in the legacy queue snapshot.
+
+An interrupted approval or a failed outcome save leaves an `uncertain` draft.
+List these with `GET /v1/publisher/drafts?status=uncertain`. Compare the event
+ID, audit log and destination receipts. Approval stays disabled. After checking
+delivery, reject the uncertain entry with a reconciliation note. Only submit a
+replacement for confirmed missing delivery, preserving the event ID.
 
 ## Known limits
 

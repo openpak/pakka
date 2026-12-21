@@ -77,8 +77,11 @@ func (f *DiscordImageFetcher) DownloadImages(ctx context.Context, atts []Attachm
 	var out []agy.Image
 	seen := map[string]bool{}
 	totalBytes := 0
+	remaining := int64(agy.MaxTotalImageBytes)
+	ctx, cancel := context.WithTimeout(ctx, imageDownloadTimeout)
+	defer cancel()
 	for _, a := range atts {
-		if len(out) >= agy.MaxImagesPerCall {
+		if len(out) >= agy.MaxImagesPerCall || len(seen) >= 2*agy.MaxImagesPerCall || remaining <= 0 || ctx.Err() != nil {
 			break
 		}
 		rawURL := strings.TrimSpace(a.URL)
@@ -91,18 +94,18 @@ func (f *DiscordImageFetcher) DownloadImages(ctx context.Context, atts []Attachm
 		if !f.isURLAllowed(rawURL) {
 			continue
 		}
-		if a.Size > agy.MaxImageBytes {
-			f.log.Warn("discord image skipped: declared size exceeds limit", "filename", a.Filename, "size", a.Size)
+		if a.Size > agy.MaxImageBytes || int64(a.Size) > remaining {
+			f.log.Warn("discord image skipped: declared size exceeds limit", "size", a.Size)
 			continue
 		}
 		seen[rawURL] = true
-		img, err := f.downloadOne(ctx, client, a, rawURL)
+		img, err := f.downloadOne(ctx, client, a, rawURL, &remaining)
 		if err != nil {
-			f.log.Warn("discord image download failed", "filename", a.Filename, "err", err)
+			f.log.Warn("discord image download failed")
 			continue
 		}
 		if totalBytes+len(img.Data) > agy.MaxTotalImageBytes {
-			f.log.Warn("discord image skipped: total image byte cap reached", "filename", a.Filename, "bytes", len(img.Data))
+			f.log.Warn("discord image skipped: total image byte cap reached", "bytes", len(img.Data))
 			continue
 		}
 		totalBytes += len(img.Data)
@@ -111,7 +114,7 @@ func (f *DiscordImageFetcher) DownloadImages(ctx context.Context, atts []Attachm
 	return out
 }
 
-func (f *DiscordImageFetcher) downloadOne(ctx context.Context, client *http.Client, att AttachmentInfo, rawURL string) (agy.Image, error) {
+func (f *DiscordImageFetcher) downloadOne(ctx context.Context, client *http.Client, att AttachmentInfo, rawURL string, remaining *int64) (agy.Image, error) {
 	dlCtx, cancel := context.WithTimeout(ctx, imageDownloadTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(dlCtx, http.MethodGet, rawURL, nil)
@@ -126,7 +129,15 @@ func (f *DiscordImageFetcher) downloadOne(ctx context.Context, client *http.Clie
 	if resp.StatusCode != http.StatusOK {
 		return agy.Image{}, fmt.Errorf("status %d", resp.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, agy.MaxImageBytes+1))
+	if resp.ContentLength > *remaining {
+		return agy.Image{}, errors.New("image exceeds remaining budget")
+	}
+	limit := min(*remaining, int64(agy.MaxImageBytes+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit))
+	*remaining -= int64(len(data))
+	if int64(len(data)) == limit && resp.ContentLength < 0 {
+		return agy.Image{}, errors.New("unverified image length")
+	}
 	if err != nil {
 		return agy.Image{}, err
 	}

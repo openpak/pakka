@@ -379,7 +379,7 @@ func TestFailedPublishStaysRetryable(t *testing.T) {
 	}
 }
 
-func TestQueueSurvivesRestartAndInterruptedApprovalRetries(t *testing.T) {
+func TestQueueSurvivesRestartAndInterruptedApprovalNeedsReview(t *testing.T) {
 	dir := t.TempDir()
 	q, _ := NewQueue(store.MustFiles(dir))
 	d, _ := q.Add(free(), "p", "model")
@@ -391,10 +391,10 @@ func TestQueueSurvivesRestartAndInterruptedApprovalRetries(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, ok := q2.Get(d.ID)
-	if !ok || got.Status != StatusFailed {
+	if !ok || got.Status != StatusUncertain {
 		t.Fatalf("%+v %v", got, ok)
 	}
-	if _, err := q2.Begin(d.ID, "r"); err != nil {
+	if _, err := q2.Begin(d.ID, "r"); !errors.Is(err, ErrNotPending) {
 		t.Fatalf("retry after interruption: %v", err)
 	}
 }
@@ -1187,5 +1187,91 @@ func TestCleanFactAndPlayerSafeTemplateRendering(t *testing.T) {
 	}
 	if body2 != "The Splatoon 3 Splatfest is live now!" {
 		t.Errorf("unexpected generic started body: %q", body2)
+	}
+}
+
+func TestQueueClaimRevisionAndStorageErrors(t *testing.T) {
+	dir := t.TempDir()
+	q, err := NewQueue(store.MustFiles(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := q.Add(free(), "original", "author")
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview := func(a Action) string { return a.Body }
+	if _, err = q.Edit(d.ID, "editor", Edit{Body: "changed"}, preview); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = q.change(d.ID, "reviewer", Edit{}, preview, &d.Revision); !errors.Is(err, ErrNotPending) {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "publisher-queue.json.tmp")
+	if err = os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = q.Begin(d.ID, "reviewer"); err == nil {
+		t.Fatal("claimed without persistence")
+	}
+	if _, err = q.Reject(d.ID, "reviewer", "reason"); err == nil {
+		t.Fatal("rejected without persistence")
+	}
+	got, _ := q.Get(d.ID)
+	if got.Status != StatusPending || got.Reviewer != "" {
+		t.Fatal(got)
+	}
+	if err = os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = q.Begin(d.ID, "reviewer"); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = q.Finish(d.ID, &Result{}, nil); err == nil {
+		t.Fatal("lost save error")
+	}
+	got, _ = q.Get(d.ID)
+	if got.Status != StatusUncertain {
+		t.Fatal(got)
+	}
+}
+
+func TestPostgresDraftRestart(t *testing.T) {
+	url := os.Getenv("PAKKA_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("requires scratch Postgres")
+	}
+	db, err := store.Open(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	q, err := NewQueue(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := q.Add(free(), "preview", "model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale, err := NewQueue(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = q.Reject(d.ID, "staff", "reason"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = stale.Begin(d.ID, "stale"); !errors.Is(err, ErrNotPending) {
+		t.Fatal("stale claim", err)
+	}
+	q, err = NewQueue(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := q.Get(d.ID); !ok || got.Status != StatusRejected {
+		t.Fatal(got)
 	}
 }

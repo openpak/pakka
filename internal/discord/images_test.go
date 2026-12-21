@@ -447,3 +447,15 @@ func TestBotMentionAgentDownloadsAndViewsImages(t *testing.T) {
 		t.Fatalf("expected usage for bare mention without images, got %v", posts3)
 	}
 }
+
+func TestImageFailureOmitsURL(t *testing.T) {
+	var buf bytes.Buffer
+	f := NewDiscordImageFetcher(slog.New(slog.NewTextHandler(&buf, nil)))
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close()
+	f.urlAllowed = func(string) bool { return true }
+	f.DownloadImages(context.Background(), []AttachmentInfo{{URL: srv.URL + "/image.png?signature=private", Filename: "private.png"}})
+	if buf.Len() == 0 || strings.Contains(buf.String(), "private") {
+		t.Fatal("unsafe or missing failure log")
+	}
+}

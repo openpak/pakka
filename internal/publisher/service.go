@@ -329,6 +329,9 @@ func (s *Service) ApproveEdited(ctx context.Context, reviewer Actor, id string, 
 	if s.Killed() {
 		return Draft{}, s.deny(reviewer, a, ErrKilled)
 	}
+	if edit.Revision != nil && *edit.Revision != d.Revision {
+		return Draft{}, ErrNotPending
+	}
 	if !edit.Empty() {
 		edited := a
 		if edit.Body != "" {
@@ -343,25 +346,23 @@ func (s *Service) ApproveEdited(ctx context.Context, reviewer Actor, id string, 
 		if err := s.validate(&edited); err != nil {
 			return Draft{}, err
 		}
-		nd, err := s.queue.Edit(id, reviewer.Name, edit, s.preview)
-		if err != nil {
-			return Draft{}, err
-		}
-		a = nd.Action
-		_ = s.audit.Record(AuditEntry{Actor: reviewer.Name, Event: "edited", Tool: a.Tool, Category: a.Category, EventID: a.EventID, DraftID: id, Detail: nd.Preview})
 	}
-	if _, err := s.queue.Begin(id, reviewer.Name); err != nil {
+	claimed, err := s.queue.change(id, reviewer.Name, edit, s.preview, &d.Revision)
+	if err != nil {
 		return Draft{}, err
 	}
+	a = claimed.Action
+	if !edit.Empty() {
+		_ = s.audit.Record(AuditEntry{Actor: reviewer.Name, Event: "edited", Tool: a.Tool, Category: a.Category, EventID: a.EventID, DraftID: id, Detail: claimed.Preview})
+	}
+
 	_ = s.audit.Record(AuditEntry{Actor: reviewer.Name, Event: "approved", Tool: a.Tool, Category: a.Category, EventID: a.EventID, DraftID: id})
 	res, err := s.run(ctx, reviewer.Name, a)
 	if err == nil && res.Status == "blocked" {
 		err = errors.New(res.Detail)
 	}
-	if err != nil {
-		s.queue.Finish(id, nil, err)
-	} else {
-		s.queue.Finish(id, &res, nil)
+	if saveErr := s.queue.Finish(id, &res, err); saveErr != nil {
+		err = errors.Join(err, fmt.Errorf("delivery uncertain: %w", saveErr))
 	}
 	d, _ = s.queue.Get(id)
 	return d, err

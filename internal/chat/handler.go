@@ -18,18 +18,25 @@ import (
 	"pakka/internal/store"
 )
 
+type activeReply struct {
+	account string
+	cancel  context.CancelFunc
+}
+
 // Service is the chat HTTP API.
 type Service struct {
-	EraseFairPlay func(string) error
-	cfg           Config
-	store         *Store
-	consents      *Consents
-	limits        *Limiter
-	agent         *Agent
-	sem           chan struct{}
-	busy          sync.Map // conversation id -> struct{}
-	onUser        func(accountID, convID, text string)
-	log           *slog.Logger
+	ForgetModeration func(string, string)
+	submission       sync.Mutex
+	EraseFairPlay    func(string) error
+	cfg              Config
+	store            *Store
+	consents         *Consents
+	limits           *Limiter
+	agent            *Agent
+	sem              chan struct{}
+	busy             sync.Map // conversation id -> activeReply
+	onUser           func(accountID, convID, text string)
+	log              *slog.Logger
 }
 
 // SetModerationHook registers a non-blocking callback invoked with sanitized
@@ -181,8 +188,25 @@ func (s *Service) accept(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 	writeJSON(w, http.StatusOK, map[string]any{"consent": true, "notice_version": NoticeVersion})
 }
 
+func (s *Service) stop(account, id string) {
+	s.submission.Lock()
+	defer s.submission.Unlock()
+	s.busy.Range(func(k, v any) bool {
+		a := v.(activeReply)
+		if a.account == account && (id == "" || id == k) {
+			a.cancel()
+		}
+		return true
+	})
+	if s.ForgetModeration != nil {
+		s.ForgetModeration(account, id)
+	}
+}
+
 func (s *Service) withdraw(w http.ResponseWriter, _ *http.Request, rc reqCtx) {
-	if err := s.consents.Withdraw(rc.account); err != nil {
+	err := s.consents.Withdraw(rc.account)
+	s.stop(rc.account, "")
+	if err != nil {
 		storageError(w)
 		return
 	}
@@ -198,7 +222,9 @@ func (s *Service) eraseAccount(w http.ResponseWriter, _ *http.Request, rc reqCtx
 			return
 		}
 	}
-	if err := s.consents.Withdraw(rc.account); err != nil {
+	err := s.consents.Withdraw(rc.account)
+	s.stop(rc.account, "")
+	if err != nil {
 		storageError(w)
 		return
 	}
@@ -217,7 +243,12 @@ func view(c Conversation) map[string]any {
 
 func (s *Service) list(w http.ResponseWriter, _ *http.Request, rc reqCtx) {
 	out := []map[string]any{}
-	for _, c := range s.store.List(rc.account) {
+	list, err := s.store.List(rc.account)
+	if err != nil {
+		storageError(w)
+		return
+	}
+	for _, c := range list {
 		out = append(out, view(c))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"conversations": out})
@@ -241,6 +272,10 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 
 func (s *Service) get(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 	c, err := s.store.Get(rc.account, r.PathValue("id"))
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		storageError(w)
+		return
+	}
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "conversation not found")
 		return
@@ -259,6 +294,7 @@ func (s *Service) remove(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 		writeErr(w, http.StatusNotFound, "not_found", "conversation not found")
 		return
 	}
+	s.stop(rc.account, r.PathValue("id"))
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
 }
 
@@ -269,7 +305,11 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 		return
 	}
 	id := r.PathValue("id")
-	if _, err := s.store.Get(rc.account, id); err != nil {
+	if _, err := s.store.read(rc.account, id, 0); err != nil {
+		if !errors.Is(err, ErrNotFound) {
+			storageError(w)
+			return
+		}
 		writeErr(w, http.StatusNotFound, "not_found", "conversation not found")
 		return
 	}
@@ -289,18 +329,15 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 		writeErr(w, http.StatusServiceUnavailable, "unavailable", "Pakka is not available right now")
 		return
 	}
-	if _, loaded := s.busy.LoadOrStore(id, struct{}{}); loaded {
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	if _, loaded := s.busy.LoadOrStore(id, activeReply{rc.account, cancel}); loaded {
 		writeErr(w, http.StatusConflict, "busy", "Pakka is still answering the previous message")
 		return
 	}
 	defer s.busy.Delete(id)
-	if reason, retry := s.limits.AllowMessage(rc.account); reason != "" {
-		w.Header().Set("Retry-After", strconv.Itoa(int(retry.Seconds())+1))
-		code := "rate_limited"
-		if reason == LimitDaily {
-			code = "daily_cap"
-		}
-		writeErr(w, http.StatusTooManyRequests, code, "message limit reached")
+	if !s.consents.Accepted(rc.account) {
+		writeErr(w, http.StatusForbidden, "consent_required", "accept the data-use notice first")
 		return
 	}
 	select {
@@ -308,6 +345,15 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 		defer func() { <-s.sem }()
 	default:
 		writeErr(w, http.StatusServiceUnavailable, "busy", "Pakka is busy; try again in a moment")
+		return
+	}
+	if reason, retry := s.limits.AllowMessage(rc.account); reason != "" {
+		w.Header().Set("Retry-After", strconv.Itoa(int(retry.Seconds())+1))
+		code := "rate_limited"
+		if reason == LimitDaily {
+			code = "daily_cap"
+		}
+		writeErr(w, http.StatusTooManyRequests, code, "message limit reached")
 		return
 	}
 	if err := s.store.Append(rc.account, id, Message{Role: RoleUser, Text: text}); err != nil {
@@ -318,10 +364,16 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 		writeErr(w, http.StatusNotFound, "not_found", "conversation not found")
 		return
 	}
-	if s.onUser != nil {
+	s.submission.Lock()
+	if ctx.Err() == nil && s.onUser != nil {
 		s.onUser(rc.account, id, Sanitize(text))
 	}
-	conv, _ := s.store.Get(rc.account, id)
+	s.submission.Unlock()
+	conv, err := s.store.read(rc.account, id, historyTurns)
+	if err != nil || ctx.Err() != nil {
+		storageError(w)
+		return
+	}
 
 	rcn := http.NewResponseController(w)
 	_ = rcn.SetWriteDeadline(time.Now().Add(2 * time.Minute))
@@ -336,8 +388,6 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 	}
 	emit("start", map[string]string{"conversation": id})
 
-	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
-	defer cancel()
 	reply, err := s.agent.Reply(ctx, Scope{Account: rc.account, Grant: rc.grant}, conv.Messages, func(tool string) {
 		emit("tool", map[string]string{"name": tool})
 	})
@@ -346,9 +396,11 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 		emit("error", map[string]string{"code": "model_error"})
 		return
 	}
-	for _, chunk := range chunks(reply, 48) {
+	for _, chunk := range chunks(reply, 512) {
+		if ctx.Err() != nil {
+			return
+		}
 		emit("delta", map[string]string{"text": chunk})
-		time.Sleep(15 * time.Millisecond)
 	}
 	m := Message{ID: newID(), Role: RoleAssistant, Text: reply}
 	if err := s.store.Append(rc.account, id, m); err != nil {

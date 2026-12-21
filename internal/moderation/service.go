@@ -60,6 +60,7 @@ type Options struct {
 // Service buffers chat conversations, screens messages asynchronously, and
 // tracks moderation cases for human review.
 type Service struct {
+	pending              map[*screening]bool
 	policy               *Policy
 	decisions            sync.Mutex
 	screener             Screener
@@ -157,6 +158,42 @@ func (s *Service) Run(ctx context.Context) {
 	s.wg.Wait()
 }
 
+type screening struct {
+	account, room string
+	cancel        context.CancelFunc
+}
+
+// ForgetPlayer clears transient player context. Retained review cases have
+// their own lifecycle. An empty room selects every conversation for account.
+func (s *Service) ForgetPlayer(account, room string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for p := range s.pending {
+		if p.account == account && (room == "" || p.room == room) {
+			if p.cancel != nil {
+				p.cancel()
+			}
+			delete(s.pending, p)
+		}
+	}
+	for key, h := range s.history {
+		if strings.HasPrefix(key, "player-chat\x00") && len(h) > 0 && h[0].AuthorID == account && (room == "" || h[0].RoomID == room) {
+			delete(s.history, key)
+		}
+	}
+	for key := range s.last {
+		if strings.HasPrefix(key, "player-chat\x00") && strings.HasSuffix(key, "\x00"+account) && (room == "" || key == "player-chat\x00"+room+"\x00"+account) {
+			delete(s.last, key)
+		}
+	}
+}
+
+func (s *Service) release(p *screening) {
+	s.mu.Lock()
+	delete(s.pending, p)
+	s.mu.Unlock()
+}
+
 // Submit enqueues a message for non-blocking moderation screening. Returns
 // false if the service has no screener, the message is empty, or the queue is full.
 func (s *Service) Submit(msg Message) bool {
@@ -171,10 +208,22 @@ func (s *Service) Submit(msg Message) bool {
 		msg.Gateway = false
 		msg.Timestamp = time.Now().UTC()
 	}
+	if msg.Source == "player-chat" {
+		msg.pending = &screening{account: msg.AuthorID, room: msg.RoomID}
+		s.mu.Lock()
+		if s.pending == nil {
+			s.pending = make(map[*screening]bool)
+		}
+		s.pending[msg.pending] = true
+		s.mu.Unlock()
+	}
 	select {
 	case s.queue <- msg:
 		return true
 	default:
+		if msg.pending != nil {
+			s.release(msg.pending)
+		}
 		s.log.Warn("moderation queue full, dropping message", "source", msg.Source, "room", msg.RoomID)
 		return false
 	}
@@ -199,6 +248,17 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 	authorKey := roomKey + "\x00" + msg.AuthorID
 
 	s.mu.Lock()
+	p := msg.pending
+	if p != nil {
+		if !s.pending[p] {
+			s.mu.Unlock()
+			return nil
+		}
+		ctx, p.cancel = context.WithCancel(ctx)
+		defer p.cancel()
+		defer s.release(p)
+		msg.pending = nil
+	}
 	recent := append([]Message(nil), s.history[roomKey]...)
 	s.appendHistoryLocked(roomKey, msg)
 	inCooldown := false
@@ -354,6 +414,10 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 		}
 	}
 	s.mu.Lock()
+	if p != nil && !s.pending[p] {
+		s.mu.Unlock()
+		return nil
+	}
 	s.last[authorKey] = time.Now()
 	if len(s.last) > 2000 {
 		s.last = map[string]time.Time{authorKey: time.Now()}

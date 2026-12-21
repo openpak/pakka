@@ -19,11 +19,14 @@ func pg(t *testing.T) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		_, _ = s.db.Exec(context.Background(), `TRUNCATE pakka_docs, pakka_chat_conversations, pakka_publisher_audit`)
-		s.Close()
-	})
-	_, _ = s.db.Exec(context.Background(), `TRUNCATE pakka_docs, pakka_chat_conversations, pakka_publisher_audit`)
+	reset := func() {
+		if _, err := s.db.Exec(context.Background(), `TRUNCATE pakka_docs, pakka_chat_messages, pakka_chat_conversations, pakka_publisher_audit`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(s.Close)
+	t.Cleanup(reset)
+	reset()
 	return s
 }
 

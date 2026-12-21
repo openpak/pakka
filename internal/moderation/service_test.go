@@ -338,3 +338,18 @@ func TestSelfHarmContextFallbackUsesInMemoryAfterHistory(t *testing.T) {
 		t.Fatalf("After = %+v, want [m3]", dec.lastWindow.After)
 	}
 }
+
+func TestForgetPlayerDiscardsQueuedWork(t *testing.T) {
+	f := &fakeScreener{}
+	s := New(Options{Screener: f})
+	msg := Message{Source: "player-chat", RoomID: "room", AuthorID: "account", Content: "hello"}
+	s.Process(context.Background(), msg)
+	if !s.Submit(msg) {
+		t.Fatal("not queued")
+	}
+	s.ForgetPlayer("account", "")
+	s.Process(context.Background(), <-s.queue)
+	if len(s.history) != 0 || len(f.seen) != 1 || len(s.pending) != 0 {
+		t.Fatal("context survived deletion")
+	}
+}

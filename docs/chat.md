@@ -27,7 +27,7 @@ Gates, in order: service key, eligibility (adult, not supervised; fail closed),
 consent, message size, per-conversation single flight, burst (`PAKKA_CHAT_BURST`,
 6/min), daily cap (`PAKKA_CHAT_DAILY_CAP`, 100), concurrency. Diagnoses are limited
 to `PAKKA_CHAT_DIAGNOSES_PER_HOUR` (3). Conversations live under
-Postgres (`pakka_chat_conversations`) for `PAKKA_CHAT_RETENTION` (30 days); at most
+Postgres (`pakka_chat_conversations` and `pakka_chat_messages`) for `PAKKA_CHAT_RETENTION` (30 days); at most
 `PAKKA_CHAT_MAX_CONVERSATIONS` (30) per account. Counters are in memory.
 
 Model: `PAKKA_CHAT_AGY_ENABLED` / `PAKKA_CHAT_AGY_MODEL` / `PAKKA_CHAT_AGY_EFFORT` (optional) gives chat its own `agy` CLI model profile; otherwise chat uses the process decision model. Every player message is also screened asynchronously by the conversation moderation monitor when enabled.
@@ -42,3 +42,8 @@ A failed consent write, conversation deletion or account erasure returns HTTP
 requests in the running process, but needs a successful retry to survive a
 restart. A failed reply save emits an SSE `storage_error` instead of `done`.
 Retention cleanup runs at startup and hourly.
+
+Busy responses do not consume message quota. Reply chunks are sent without
+artificial delays once the model finishes. PostgreSQL reads conversation lists
+without transcripts and fetches only the last 20 messages for model input.
+The history endpoint returns the full conversation.
