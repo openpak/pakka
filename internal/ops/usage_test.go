@@ -35,3 +35,21 @@ func TestBudgetIsolation(t *testing.T) {
 	}
 	release2()
 }
+
+func TestStandaloneCallsDoNotShareConversation(t *testing.T) {
+	m := New(2, nil)
+	for range 6 {
+		if err := m.Charge(context.Background(), 24000, true, false); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.Charge(Task(context.Background(), 48000, ""), 24000, true, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(m.conversations) != 0 {
+		t.Fatal("unscoped charges attributed to a conversation")
+	}
+	if m.Charge(context.Background(), 32001, true, false) != ErrBudget {
+		t.Fatal("per-call limit lost")
+	}
+}

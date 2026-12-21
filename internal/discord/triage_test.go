@@ -962,3 +962,23 @@ func TestAdaptiveTicket(t *testing.T) {
 		t.Fatal(fast.calls, normal.calls, high.calls)
 	}
 }
+
+func TestTicketReservesFinalReply(t *testing.T) {
+	for _, fast := range []bool{false, true} {
+		m := &fakeTriageModel{}
+		steps := 3
+		tm := TriageMonitor{model: m, steps: 4, docs: &fakeDocsSearcher{result: strings.Repeat("x", 16000)}}
+		if fast {
+			tm.ticketFast = &fakeTriageModel{}
+			steps--
+		}
+		for range steps - 1 {
+			m.replies = append(m.replies, agy.Message{ToolCalls: []agy.ToolCall{{ID: "check", Function: agy.FunctionCall{Name: "docs_search", Arguments: `{"query":"setup"}`}}}})
+		}
+		m.replies = append(m.replies, agy.Message{Content: `{"verdict":"needs_info","suggested_reply":"Which version are you using?"}`})
+		out, err := tm.evaluateTicket(t.Context(), TicketTriageInput{Category: "app", Body: "Setup"}, nil)
+		if err != nil || out.SuggestedReply == "" || m.calls != steps || len(m.tools[0]) == 0 || len(m.tools[steps-1]) != 0 || len(m.prompts[steps-1]) > 4096+len("…") {
+			t.Fatalf("fast=%v calls=%d err=%v", fast, m.calls, err)
+		}
+	}
+}

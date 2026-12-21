@@ -29,7 +29,11 @@ func Task(ctx context.Context, limit int, conversation string) context.Context {
 	if ctx.Value(budgetKey{}) != nil {
 		return ctx
 	}
-	return context.WithValue(ctx, budgetKey{}, &budget{limit: limit, conversation: sha256.Sum256([]byte(conversation))})
+	b := &budget{limit: limit}
+	if conversation != "" {
+		b.conversation = sha256.Sum256([]byte(conversation))
+	}
+	return context.WithValue(ctx, budgetKey{}, b)
 }
 func (m *Monitor) Usage() map[string]Usage {
 	if m == nil {
@@ -90,10 +94,10 @@ func (m *Monitor) Charge(ctx context.Context, n int, critical, overrun bool) err
 	if now.After(c.until) {
 		c = spend{until: now.Add(time.Hour)}
 	}
-	if !overrun && (b.used+n > b.limit || b.conversation != sha256.Sum256(nil) && c.used+n > 96000 || !critical && m.window.used+n > 2000000) {
+	if !overrun && (b.used+n > b.limit || b.conversation != ([32]byte{}) && c.used+n > 96000 || !critical && m.window.used+n > 2000000) {
 		return ErrBudget
 	}
-	if b.conversation != sha256.Sum256(nil) {
+	if b.conversation != ([32]byte{}) {
 		if len(m.conversations) >= 10000 || now.After(m.sweep) {
 			m.sweep = now.Add(10 * time.Minute)
 			for k, v := range m.conversations {
