@@ -19,6 +19,11 @@ Listens on `PAKKA_ADDR` (default `127.0.0.1:24800`).
   Live mode needs `agy` CLI enabled (`PAKKA_AGY_ENABLED=true`); steps are bounded by `PAKKA_INVESTIGATE_STEPS`.
 - `POST /v1/moderation/messages` - external chat message intake (`{source, room_id, author_id, content, attachments, ...}`)
   for async conversation moderation screening (requiring `content` or `attachments`). The source name `discord` is reserved for gateway events and returns HTTP 400 on this endpoint. Reachable only over localhost / private network (and gated by `PAKKA_MOD_INGEST_KEY` when set).
+- `POST /v1/tickets/events` accepts authenticated website ticket events.
+  For an eligible web or app opening, Pakka posts `opening_id` and `message`
+  to the website’s internal resolution endpoint. The website serializes
+  changes, checks eligibility, and stores the public reply and closed status.
+  A later player reply restores open status. See [ticket intake](deploy.md#ticket-intake).
 - `POST /v1/log-events` - journal shipper ingest (`journalctl -o json` lines).
   Bind to core loopback. Collect remote events using [SSH over NetBird](deploy.md#multi-host).
 - `GET /v1/splatfest/status`, `POST /v1/splatfest/dry-run`, `POST /v1/splatfest/propose`, `POST /v1/splatfest/reward/preview`, `POST /v1/splatfest/reward/propose`, `POST /v1/splatfest/poll`, `DELETE /v1/splatfest/s3/{id}` - Splatfest status, dry-run validation, schedule/reward draft proposals, manual poll, and S3 cancellation (`X-Admin-Key` required; `404` when unset).

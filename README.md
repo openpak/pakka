@@ -64,6 +64,14 @@ Live investigations need `agy` CLI enabled; fixture mode works without it.
 
 Never commit credentials, player logs, account data or private research. Use synthetic diagnostic fixtures in public examples.
 
+## Website and Community app support
+
+Both surfaces read and write the same website ticket. On a new request, Pakka
+checks for a single clear question covered by a video, a game update prompt
+or a documented limitation. The answer and closure are saved together. Replying
+in either surface reopens the existing ticket for staff. This path does not
+require a Discord connection or a language model. See [ticket intake](docs/deploy.md#ticket-intake).
+
 ## Maintenance
 
 Dependabot checks Go modules, GitHub Actions and container images weekly.

@@ -149,6 +149,11 @@ func run() error {
 	chatSvc := startChat(ctx, cfg, health, investigator, decisionClient, model, st, log)
 	modSvc := startModeration(ctx, cfg, bot, chatSvc, monitorClient, decisionClient, st, log)
 	ticketBridge := startTickets(cfg, bot, log)
+	var ticketResolver *tickets.Client
+	if cfg.TicketsAutoResolve && cfg.TicketsWebsiteKey != "" && cfg.TicketsIngestKey != "" {
+		ticketResolver = tickets.NewClient(cfg.TicketsWebsiteURL, cfg.TicketsWebsiteKey)
+		log.Info("automatic website and app ticket replies enabled")
+	}
 	helpForumSvc := startHelpForum(ctx, cfg, bot, log)
 	triageDone := startTriage(ctx, cfg, bot, ticketBridge, helpForumSvc, runner, monitorClient, decisionClient, st, log)
 	var fluxTrigger discord.T3Trigger
@@ -187,6 +192,7 @@ func run() error {
 			Moderation:       modSvc,
 			ModIngestKey:     cfg.ModIngestKey,
 			Tickets:          ticketBridge,
+			TicketResolver:   ticketResolver,
 			TicketsIngestKey: cfg.TicketsIngestKey,
 			Triage:           bot.Triage(),
 			T3CallbackKey:    cfg.T3WebhookSecret,

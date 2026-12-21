@@ -138,8 +138,9 @@ type Config struct {
 	DiscordTicketPanelChannel string
 	// TicketsWebsiteURL and TicketsWebsiteKey reach website's /internal/tickets/*
 	// endpoints (defaulting to PAKKA_DISCORD_GATE_URL / PAKKA_DISCORD_GATE_KEY).
-	TicketsWebsiteURL string
-	TicketsWebsiteKey string
+	TicketsWebsiteURL  string
+	TicketsWebsiteKey  string
+	TicketsAutoResolve bool
 	// TicketsPublicURL is the public website origin used for /admin/tickets links.
 	TicketsPublicURL string
 	// TicketsIngestKey secures POST /v1/tickets/events (defaults to TicketsWebsiteKey).
@@ -377,6 +378,7 @@ func Load() Config {
 		DiscordTicketPanelChannel: strings.TrimSpace(os.Getenv("PAKKA_DISCORD_TICKET_PANEL_CHANNEL")),
 		TicketsWebsiteURL:         ticketsWebsiteURL,
 		TicketsWebsiteKey:         ticketsWebsiteKey,
+		TicketsAutoResolve:        getenvBool("PAKKA_TICKETS_AUTO_RESOLVE", true),
 		TicketsPublicURL:          getenv("PAKKA_TICKETS_PUBLIC_URL", "https://openpak.org"),
 		TicketsIngestKey:          ticketsIngestKey,
 		LogModChannel:             logModChannel,

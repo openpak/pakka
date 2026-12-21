@@ -224,6 +224,24 @@ Send `SIGTERM` or `SIGINT` and allow at least ten seconds before forcing a stop.
 HTTP shutdown and the wait for triage work share the same six-second deadline.
 Check the service logs before retrying interrupted writes.
 
+## Ticket intake
+
+Deploy the website with `POST /internal/tickets/{id}/resolve-opening` first.
+Set the website’s `PAKKA_URL` to core and match its `PAKKA_TICKETS_KEY` to
+`PAKKA_TICKETS_INGEST_KEY` on Pakka. The callback uses `PAKKA_TICKETS_WEBSITE_URL`
+and `PAKKA_TICKETS_WEBSITE_KEY` (the website internal key). Set
+`PAKKA_TICKETS_AUTO_RESOLVE=false` to turn off automatic first replies.
+The default is enabled when both keys are configured.
+
+Only new web and app tickets are considered. The deterministic English
+templates in `internal/tickets/resolve.go` cover specific short questions
+and error codes. Both the subject and body must match the same rule or
+an allowed neutral phrase. The model and generated forum content cannot
+close a ticket. Account and save categories, bug reports, attachments,
+follow-ups, assigned tickets and ambiguous requests go to staff. Existing
+tickets are never scanned. Discord-origin tickets are excluded. A matched
+opening skips staff forum creation after the website confirms the write.
+
 ## Fluxer bug tickets
 
 Run one poller with durable state on the OpenPak publisher. Set

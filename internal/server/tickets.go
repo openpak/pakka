@@ -13,7 +13,7 @@ import (
 // /admin/tickets) and mirrors them into the staff #tickets Discord Forum channel.
 // Secured by TicketsIngestKey (Authorization: Bearer <key> or X-Internal-Key).
 func (s *Server) createTicketEvent(w http.ResponseWriter, r *http.Request) {
-	if s.tickets == nil {
+	if s.tickets == nil && s.ticketResolver == nil {
 		writeError(w, http.StatusServiceUnavailable, "tickets bridge disabled")
 		return
 	}
@@ -36,6 +36,20 @@ func (s *Server) createTicketEvent(w http.ResponseWriter, r *http.Request) {
 	ev.Type = strings.TrimSpace(ev.Type)
 	if ev.Type == "" || ev.Ticket.ID <= 0 {
 		writeError(w, http.StatusBadRequest, "type and ticket.id are required")
+		return
+	}
+	if s.ticketResolver != nil && s.ticketsIngestKey != "" {
+		resolved, err := s.ticketResolver.ResolveOpening(r.Context(), ev)
+		if err != nil {
+			s.log.Warn("automatic ticket reply unavailable", "ticket", ev.Ticket.ID)
+		}
+		if resolved {
+			writeJSON(w, http.StatusOK, map[string]string{"status": "resolved"})
+			return
+		}
+	}
+	if s.tickets == nil {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "manual"})
 		return
 	}
 	threadID, err := s.tickets.HandleWebsiteEvent(r.Context(), ev)

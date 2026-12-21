@@ -20,6 +20,7 @@ import (
 	"pakka/internal/officialevents"
 	"pakka/internal/publisher"
 	"pakka/internal/splatfest"
+	"pakka/internal/tickets"
 )
 
 // maxBody caps run requests; targets never come from the body.
@@ -45,6 +46,7 @@ type Options struct {
 	Moderation       *moderation.Service // nil = moderation message ingest off
 	ModIngestKey     string
 	Tickets          *discord.TicketBridge // nil = unified ticket events off
+	TicketResolver   *tickets.Client
 	TicketsIngestKey string
 	Triage           *discord.TriageMonitor // nil = triage callbacks return 503
 	T3CallbackKey    string
@@ -71,6 +73,7 @@ type Server struct {
 	moderation       *moderation.Service
 	modIngestKey     string
 	tickets          *discord.TicketBridge
+	ticketResolver   *tickets.Client
 	ticketsIngestKey string
 	triage           *discord.TriageMonitor
 	t3CallbackKey    string
@@ -102,6 +105,7 @@ func New(opts Options) *Server {
 		moderation:       opts.Moderation,
 		modIngestKey:     opts.ModIngestKey,
 		tickets:          opts.Tickets,
+		ticketResolver:   opts.TicketResolver,
 		ticketsIngestKey: opts.TicketsIngestKey,
 		triage:           opts.Triage,
 		t3CallbackKey:    strings.TrimSpace(opts.T3CallbackKey),

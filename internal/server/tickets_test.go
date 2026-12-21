@@ -85,3 +85,36 @@ func TestCreateTicketEventAuthAndDispatch(t *testing.T) {
 		t.Fatalf("expected forum post created, got %q", stub.created)
 	}
 }
+
+func TestSharedTicketResolutionWithoutDiscord(t *testing.T) {
+	for _, source := range []string{"app", "web"} {
+		t.Run(source, func(t *testing.T) {
+			website := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "POST" || r.URL.Path != "/internal/tickets/7/resolve-opening" || r.Header.Get("Authorization") != "Bearer website-key" {
+					t.Error("wrong route or auth")
+					http.Error(w, "bad", 400)
+					return
+				}
+				var input struct {
+					Opening int64  `json:"opening_id"`
+					Message string `json:"message"`
+				}
+				if json.NewDecoder(r.Body).Decode(&input) != nil || input.Opening != 11 || !bytes.Contains([]byte(input.Message), []byte("15-updating-games-eshop.mp4")) {
+					t.Error("missing video or opening ID")
+				}
+				w.WriteHeader(201)
+				io.WriteString(w, `{"ticket":{"id":7,"status":"closed"},"message":{"staff":true}}`)
+			}))
+			defer website.Close()
+			srv := New(Options{TicketsIngestKey: "event-key", TicketResolver: tickets.NewClient(website.URL, "website-key"), Log: slog.Default()})
+			payload, _ := json.Marshal(tickets.Event{Source: source, Type: "opened", Ticket: tickets.Ticket{ID: 7, Subject: "Update", Category: "app", Status: "open", Messages: 1}, Message: &tickets.Message{ID: 11, TicketID: 7, Body: "Game needs update"}})
+			req := httptest.NewRequest("POST", "/v1/tickets/events", bytes.NewReader(payload))
+			req.Header.Set("Authorization", "Bearer event-key")
+			rec := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(rec, req)
+			if rec.Code != 200 || !bytes.Contains(rec.Body.Bytes(), []byte("resolved")) {
+				t.Fatal(rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
