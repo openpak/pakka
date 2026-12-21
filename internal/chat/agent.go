@@ -3,12 +3,14 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
 	"pakka/internal/agy"
 	"pakka/internal/discord"
 	"pakka/internal/investigate"
+	"pakka/internal/ops"
 )
 
 const maxSteps = 5
@@ -70,6 +72,9 @@ type Scope struct {
 
 // Agent runs one reply.
 type Agent struct {
+	Fast     investigate.Model
+	Metrics  *ops.Monitor
+	Verified func(string) string
 	Model    investigate.Model
 	Docs     *Docs
 	Website  *Website
@@ -86,17 +91,32 @@ type Event struct {
 // user message). onTool is called as each tool starts.
 func (a *Agent) Reply(ctx context.Context, sc Scope, history []Message, onTool func(string)) (string, error) {
 	msgs := []agy.Message{{Role: agy.RoleSystem, Content: systemPrompt}}
-	if len(history) > historyTurns {
-		history = history[len(history)-historyTurns:]
+	if len(history) == 1 && history[0].Role == agy.RoleUser && a.Verified != nil {
+		if answer := a.Verified(history[0].Text); answer != "" {
+			a.Metrics.Count("Chat · verified answers", ops.Usage{Hits: 1})
+			return answer, nil
+		}
 	}
-	for _, m := range history {
-		msgs = append(msgs, agy.Message{Role: m.Role, Content: Sanitize(m.Text)})
+	msgs = append(msgs, compact(history)...)
+	fast := a.Fast != nil && routine(history)
+	if fast {
+		msgs[0].Content += " If uncertain or the problem needs deeper investigation, return exactly [ESCALATE] with no tools."
 	}
 	last := ""
-	for range maxSteps {
-		reply, err := a.Model.Complete(ctx, msgs, tools())
-		if err != nil {
+	for step := range maxSteps {
+		model := a.Model
+		if fast {
+			model = a.Fast
+		}
+		reply, err := model.Complete(ctx, msgs, tools())
+		if err != nil && !(fast && errors.Is(err, agy.ErrInvalidTurn)) {
 			return "", err
+		}
+		if fast && (err != nil || len(reply.ToolCalls) > 1 || strings.TrimSpace(reply.Content) == "[ESCALATE]" || len(reply.ToolCalls) == 0 && strings.TrimSpace(reply.Content) == "" || len(reply.ToolCalls) > 0 && (step > 0 || reply.ToolCalls[0].Function.Name != "docs_search")) {
+			fast = false
+			msgs[0].Content = systemPrompt
+			investigate.RecordEscalation(a.Fast)
+			continue
 		}
 		msgs = append(msgs, reply)
 		if len(reply.ToolCalls) == 0 {

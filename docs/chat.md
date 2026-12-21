@@ -30,7 +30,7 @@ to `PAKKA_CHAT_DIAGNOSES_PER_HOUR` (3). Conversations live under
 Postgres (`pakka_chat_conversations` and `pakka_chat_messages`) for `PAKKA_CHAT_RETENTION` (30 days); at most
 `PAKKA_CHAT_MAX_CONVERSATIONS` (30) per account. Counters are in memory.
 
-Model: `PAKKA_CHAT_AGY_ENABLED` / `PAKKA_CHAT_AGY_MODEL` / `PAKKA_CHAT_AGY_EFFORT` (optional) gives chat its own `agy` CLI model profile; otherwise chat uses the process decision model. Every player message is also screened asynchronously by the conversation moderation monitor when enabled.
+Model: `PAKKA_CHAT_AGY_ENABLED` / `PAKKA_CHAT_AGY_MODEL` / `PAKKA_CHAT_AGY_EFFORT` (optional) gives chat its own `agy` CLI model profile. Without an override, chat uses the decision model unless adaptive routing is enabled. Adaptive chat checks the first question against approved guidance and live service exceptions, then routes short routine questions to the fast profile. Uncertainty, malformed tool turns, extra calls and requests for tools beyond a single documentation lookup escalate to the decision model. The prompt includes the latest eight sanitized messages and up to 120 characters from each earlier player message within the last 20 turns. Stored history is unchanged. Every player message is also screened asynchronously by the conversation moderation monitor when enabled.
 
 Tools: `docs_search` (docs.openpak.org search index), `service_status`,
 `my_consoles`, `my_friends`, `my_rewards`, `diagnose_connection` (existing

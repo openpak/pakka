@@ -419,3 +419,11 @@ validated sample, and stale after 16 minutes of silence. Unknown hosts do
 not register themselves. Keep log intake restricted to the trusted collector.
 The counter resets on process restart. A stale record needs investigation of
 the source timer and collector before assuming an outage.
+
+## Model work budgets
+
+Enable `PAKKA_ADAPTIVE=true` on core after checking the available profiles. Use Hydrogen Low for the monitor and Neon Medium for decisions and technical triage. Adaptive chat and highlights respect their dedicated overrides. Remove the flag to revert profile selection and disable private advice. Budget checks, aggregate usage and compact chat history remain active.
+
+The service estimates one token per three formatted bytes, adds 1,024 per image and reserves 1,024 for the response. Larger estimated or reported usage is charged after the call. These are admission checks. A running response can exceed its allowance. Single calls and chat turns allow 32,000 units. Triage and investigations allow 48,000 and inherit an enclosing task's remaining allowance. Chat allows 96,000 per conversation per hour. Routine traffic shares two million units per five-hour window and leaves one concurrent slot available when the process limit exceeds one. Moderation, investigations and deeper triage bypass the routine pool and retain task and concurrency limits. A denied call appears as a refusal. These local windows start on first use and reset on restart. Provider quotas are independent.
+
+Check /admin/pakka for calls, mean elapsed time including queueing, escalations per call, failures, refusals, verified answer hits and token coverage. Compare these with staff corrections, reopens and moderation reversals before tuning the policy.

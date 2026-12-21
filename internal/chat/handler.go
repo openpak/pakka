@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"pakka/internal/ops"
 	"pakka/internal/store"
 )
 
@@ -388,7 +389,7 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 	}
 	emit("start", map[string]string{"conversation": id})
 
-	reply, err := s.agent.Reply(ctx, Scope{Account: rc.account, Grant: rc.grant}, conv.Messages, func(tool string) {
+	reply, err := s.agent.Reply(ops.Task(ctx, 32000, id), Scope{Account: rc.account, Grant: rc.grant}, conv.Messages, func(tool string) {
 		emit("tool", map[string]string{"name": tool})
 	})
 	if err != nil {

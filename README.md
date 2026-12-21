@@ -463,3 +463,7 @@ successful Switch shop poll and exact known names. Unknown titles do not
 establish availability. See [protocol](docs/protocol.md) for read-only
 preflight and staff metrics, [deployment](docs/deploy.md) for stream
 labels and [publishing](docs/publisher.md) for partial retries.
+
+## Adaptive model routing
+
+Set `PAKKA_ADAPTIVE=true` to enable the [routing policy](docs/architecture.md#adaptive-routing) with the configured monitor and decision profiles. See [work budgets](docs/deploy.md#model-work-budgets) and the [staff API](docs/protocol.md#staff-model-review). Website and Community app tickets share the same review history.

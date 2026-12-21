@@ -1119,3 +1119,20 @@ func TestTriageMonitorMentionFloodGuard(t *testing.T) {
 		t.Fatalf("expected only 1 eager placeholder total (on 1st mention), got %d", len(rep.replies))
 	}
 }
+
+func TestAdaptiveTicket(t *testing.T) {
+	help := agy.Message{Content: `{"verdict":"help","valid":true,"staff_summary":"Setup","analysis":"Guide","suggested_reply":"See the guide."}`}
+	fast := &fakeTriageModel{replies: []agy.Message{help, {Content: `{"verdict":"bug","valid":true}`}}}
+	normal := &fakeTriageModel{replies: []agy.Message{help, help}}
+	high := &fakeTriageModel{replies: []agy.Message{help}}
+	m := TriageMonitor{ticketFast: fast, model: normal, ticketHigh: high, steps: 1}
+	for _, subject := range []string{"Setup", "Help", "Account error", "[Bug] crash"} {
+		out, err := m.evaluateTicket(context.Background(), TicketTriageInput{Subject: subject, Category: "app", Body: "Question"}, nil)
+		if err != nil || out.Verdict != "help" {
+			t.Fatal(subject, out, err)
+		}
+	}
+	if fast.calls != 2 || normal.calls != 2 || high.calls != 1 || len(fast.tools[0]) != 0 {
+		t.Fatal(fast.calls, normal.calls, high.calls)
+	}
+}

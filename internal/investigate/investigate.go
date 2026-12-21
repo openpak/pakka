@@ -15,6 +15,7 @@ import (
 	"pakka/internal/config"
 	"pakka/internal/diagnostics"
 	"pakka/internal/evidence"
+	"pakka/internal/ops"
 	"pakka/internal/privacy"
 )
 
@@ -54,6 +55,14 @@ type Model interface {
 // ClientModel adapts an agy CLI client to Model.
 type ClientModel struct {
 	Client *agy.Client
+}
+
+func (m ClientModel) Escalated() { m.Client.Escalated() }
+
+func RecordEscalation(model Model) {
+	if counter, ok := model.(interface{ Escalated() }); ok {
+		counter.Escalated()
+	}
 }
 
 // Complete implements Model.
@@ -134,6 +143,7 @@ func NewInvestigator(cfg config.Config) *Investigator {
 // Run investigates symptoms with model, returning the validated finding plus
 // every collected check result.
 func (in *Investigator) Run(ctx context.Context, model Model, symptoms string) (Finding, []evidence.Result, error) {
+	ctx = ops.Task(ctx, 48000, "")
 	messages := []agy.Message{
 		{Role: agy.RoleSystem, Content: systemPrompt},
 		{Role: agy.RoleUser, Content: privacy.Sanitize(symptoms)},

@@ -106,3 +106,5 @@ assistant conversation or warning. The chat service owns the report, removal,
 restriction and staff access. Screening failures remain retryable. An
 uncertain second assessment sends the first flag to human review without
 automatic removal or restriction.
+
+The usage dashboard contains aggregate feature and profile counters without prompts, replies or player identifiers. Hourly chat accounting uses a hash of the conversation ID in process memory. Expired entries are swept during subsequent activity. The verified answer cache contains static guidance only. Private staff requests send sanitized facts to the selected model. The audit records the requester and purpose. Keep secrets and personal details out of the input.

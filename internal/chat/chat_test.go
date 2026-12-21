@@ -663,3 +663,29 @@ func TestWithdrawalCancelsOnlyOwner(t *testing.T) {
 		t.Fatal(status, first.Err(), second.Err())
 	}
 }
+
+func TestAdaptiveRouting(t *testing.T) {
+	fast := &scriptModel{final: func([]agy.Message) string { return "[ESCALATE]" }}
+	deep := &scriptModel{}
+	a := Agent{Model: deep, Fast: fast, Verified: func(s string) string {
+		if s == "guide" {
+			return "verified"
+		}
+		return ""
+	}}
+	for _, q := range []string{"guide", "hello", "account error"} {
+		if _, err := a.Reply(context.Background(), Scope{}, []Message{{Role: agy.RoleUser, Text: q}}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if fast.turn != 1 || deep.turn != 2 {
+		t.Fatal(fast.turn, deep.turn)
+	}
+	h := make([]Message, 25)
+	for i := range h {
+		h[i] = Message{Role: agy.RoleUser, Text: strings.Repeat("ü", 150)}
+	}
+	if m := compact(h); len(m) != 9 || m[0].Role != agy.RoleUser || m[8].Content != h[24].Text {
+		t.Fatal("compaction")
+	}
+}

@@ -71,7 +71,9 @@ type FunctionDef struct {
 
 // Options configures an agy CLI Client.
 type Options struct {
-	Monitor *ops.Monitor
+	Feature  string
+	Critical bool
+	Monitor  *ops.Monitor
 	// Bin is the agy binary path or name (default "agy").
 	Bin string
 	// Model is an optional --model slug; empty uses agy's configured default.
@@ -130,6 +132,24 @@ func (c *Client) WithModel(model, effort string) *Client {
 	}
 	return NewClient(cp)
 }
+
+func (c *Client) For(feature string, critical bool) *Client {
+	if c == nil {
+		return nil
+	}
+	cp := c.opts
+	cp.Feature = feature
+	cp.Critical = critical
+	return NewClient(cp)
+}
+func (c *Client) key() string {
+	feature := c.opts.Feature
+	if feature == "" {
+		feature = "general"
+	}
+	return feature + " · " + c.ModelName()
+}
+func (c *Client) Escalated() { c.opts.Monitor.Count(c.key(), ops.Usage{Escalations: 1}) }
 
 // ModelName returns a human-readable label for logging (never secrets).
 func (c *Client) ModelName() string {
@@ -270,6 +290,9 @@ func (c *Client) Chat(ctx context.Context, messages []Message, tools []Tool) (ms
 	if err == nil && msg.Content == "" && len(msg.ToolCalls) == 0 {
 		err = errors.New("agy: empty tool turn")
 	}
+	if err != nil {
+		err = errors.Join(ErrInvalidTurn, err)
+	}
 	return msg, err
 }
 
@@ -294,11 +317,22 @@ func (c *Client) ChatJSON(ctx context.Context, messages []Message, schema any, o
 	return nil
 }
 
+var ErrInvalidTurn = errors.New("invalid model turn")
+
 func (c *Client) observe(ctx context.Context, start time.Time, err *error) {
 	if c == nil || c.opts.Monitor == nil || errors.Is(ctx.Err(), context.Canceled) {
 		return
 	}
-	c.opts.Monitor.Model(c.ModelName(), time.Since(start), *err != nil)
+	if !errors.Is(*err, ops.ErrBudget) {
+		c.opts.Monitor.Model(c.ModelName(), time.Since(start), *err != nil)
+	}
+	u := ops.Usage{Calls: 1, TotalMS: time.Since(start).Milliseconds()}
+	if errors.Is(*err, ops.ErrBudget) {
+		u = ops.Usage{Refused: 1}
+	} else if *err != nil {
+		u.Failures = 1
+	}
+	c.opts.Monitor.Count(c.key(), u)
 }
 
 type streamEvent struct {
@@ -307,6 +341,11 @@ type streamEvent struct {
 }
 
 type headlessResult struct {
+	Usage struct {
+		Total  int64 `json:"total_tokens"`
+		Input  int64 `json:"input_tokens"`
+		Output int64 `json:"output_tokens"`
+	} `json:"usage"`
 	ConversationID   string          `json:"conversation_id"`
 	Status           string          `json:"status"`
 	Response         string          `json:"response"`
@@ -325,7 +364,7 @@ func (c *Client) invoke(ctx context.Context, buildPrompt func([]stagedImage) str
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	release, err := c.opts.Monitor.Acquire(runCtx)
+	release, err := c.opts.Monitor.AcquireFor(runCtx, c.opts.Critical)
 	if err != nil {
 		return zero, err
 	}
@@ -411,8 +450,27 @@ func (c *Client) invoke(ctx context.Context, buildPrompt func([]stagedImage) str
 	cmd.Stdout = &limitedBuffer{buf: &stdout, limit: 8 << 20}
 	cmd.Stderr = &limitedBuffer{buf: &stderr, limit: 64 << 10}
 
+	schemaJSON, _ := json.Marshal(schema)
+	estimate := (len(prompt)+len(schemaJSON)+2)/3 + 1024*len(images)
+	if err := c.opts.Monitor.Charge(ctx, estimate+1024, c.opts.Critical, false); err != nil {
+		return zero, err
+	}
 	runErr := cmd.Run()
 	res, found := parseStreamResult(stdout.Bytes())
+	tokens := res.Usage.Total
+	if tokens <= 0 {
+		tokens = res.Usage.Input + res.Usage.Output
+	}
+	estimated := estimate + (len(res.Response)+len(res.StructuredOutput)+2)/3
+	u := ops.Usage{EstimatedTokens: int64(estimated)}
+	if tokens > 0 {
+		u.ReportedTokens = tokens
+		u.ReportedCalls = 1
+	}
+	c.opts.Monitor.Count(c.key(), u)
+	if extra := max(estimated, int(tokens)) - estimate - 1024; extra > 0 {
+		_ = c.opts.Monitor.Charge(ctx, extra, c.opts.Critical, true)
+	}
 	if found && res.Status != "" && res.Status != "SUCCESS" {
 		msg := strings.TrimSpace(res.Error)
 		if msg == "" {

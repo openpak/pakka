@@ -13,6 +13,7 @@ import (
 	"pakka/internal/agy"
 	"pakka/internal/diagnostics"
 	"pakka/internal/investigate"
+	"pakka/internal/ops"
 	"pakka/internal/privacy"
 	"pakka/internal/publisher"
 )
@@ -95,6 +96,7 @@ func (a *Agent) Run(ctx context.Context, question string) (string, error) {
 
 // RunWithImages answers one question with optional validated image attachments.
 func (a *Agent) RunWithImages(ctx context.Context, question string, images []agy.Image) (string, error) {
+	ctx = ops.Task(ctx, 48000, "")
 	steps := a.steps
 	if steps <= 0 {
 		steps = defaultAgentSteps

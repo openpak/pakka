@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"pakka/internal/ops"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -296,5 +297,19 @@ func TestRefreshDoesNotReplaceNewLogin(t *testing.T) {
 	}
 	if data, err := os.ReadFile(l.source); err != nil || string(data) != "new login" {
 		t.Fatal("overwrote newer login")
+	}
+}
+
+func TestModelUsage(t *testing.T) {
+	bin, _ := writeFakeAgy(t, `{"event":"result","result":{"status":"SUCCESS","response":"ok","usage":{"input_tokens":31,"output_tokens":5}}}`, 0)
+	m := ops.New(2, nil)
+	c := NewClient(Options{Bin: bin, Monitor: m, Model: "test"}).For("Chat", false)
+	if _, err := c.Chat(context.Background(), []Message{{Role: RoleUser, Content: "hello"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	c.Escalated()
+	u := m.Usage()[c.key()]
+	if u.Calls != 1 || u.EstimatedTokens == 0 || u.ReportedCalls != 1 || u.ReportedTokens != 36 || u.Escalations != 1 {
+		t.Fatal(u)
 	}
 }

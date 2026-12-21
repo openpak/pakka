@@ -70,7 +70,7 @@ func run() error {
 		baseClient := newAgyClient(cfg, health, cfg.AgyModel, cfg.AgyEffort)
 		monitorClient = baseClient.WithModel(cfg.AgyMonitorModel, cfg.AgyMonitorEffort)
 		decisionClient = baseClient.WithModel(cfg.AgyDecisionModel, cfg.AgyDecisionEffort)
-		model = investigate.ClientModel{Client: decisionClient}
+		model = investigate.ClientModel{Client: decisionClient.For("Investigation", true)}
 		log.Info("agy CLI integration enabled",
 			"bin", cfg.AgyBin,
 			"monitor_model", monitorClient.ModelName(),
@@ -95,7 +95,7 @@ func run() error {
 	var lander *news.Lander
 	var relay discord.Sender
 	if cfg.DiscordToken != "" {
-		b, err := discord.New(cfg, runner, investigator, model, monitorClient, log)
+		b, err := discord.New(cfg, runner, investigator, model, monitorClient.For("Message routing", false), log)
 		if err != nil {
 			return err
 		}
@@ -149,7 +149,7 @@ func run() error {
 	sf := startSplatfest(ctx, cfg, bot, pub, st, log)
 	le := startLiveEvents(ctx, cfg, bot, pub, st, log)
 	oe := startOfficialEvents(ctx, cfg, pub, st, log)
-	chatSvc := startChat(ctx, cfg, health, investigator, decisionClient, model, st, log)
+	chatSvc := startChat(ctx, cfg, health, investigator, decisionClient, model, st, log, supportChecks(statusMonitor, eshopWatcher))
 	modSvc := startModeration(ctx, cfg, bot, chatSvc, monitorClient, decisionClient, st, log)
 	ticketBridge := startTickets(cfg, bot, log)
 	var ticketResolver *tickets.Client
@@ -179,10 +179,19 @@ func run() error {
 			chatSvc.EraseFairPlay = fp.Erase
 		}
 	}
+	var important, exceptional investigate.Model
+	if decisionClient != nil && envTrue("PAKKA_ADAPTIVE") {
+		important = investigate.ClientModel{Client: decisionClient.For("Important announcements", false)}
+		exceptional = investigate.ClientModel{Client: decisionClient.WithModel("gemini-4-carbon-high", "high").For("Staff investigation", true)}
+		log.Info("adaptive profiles enabled")
+	}
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: server.New(server.Options{
 			FairPlay:         fpHandler,
+			Metrics:          health,
+			Important:        important,
+			Exceptional:      exceptional,
 			Runner:           runner,
 			Investigator:     investigator,
 			Model:            model,
@@ -415,7 +424,7 @@ func newAgyClient(cfg config.Config, health *ops.Monitor, model, effort string) 
 type agyWriter struct{ c *agy.Client }
 
 func (w agyWriter) Write(ctx context.Context, system, user string) (string, error) {
-	reply, err := w.c.Chat(ctx, []agy.Message{
+	reply, err := w.c.For("Highlights", false).Chat(ctx, []agy.Message{
 		{Role: agy.RoleSystem, Content: system},
 		{Role: agy.RoleUser, Content: user},
 	}, nil)
@@ -468,6 +477,9 @@ func startPublisher(ctx context.Context, cfg config.Config, health *ops.Monitor,
 	// publisher can use a model without switching Discord features on).
 	var w publisher.Writer
 	if dc != nil {
+		if envTrue("PAKKA_ADAPTIVE") {
+			dc = dc.WithModel("gemini-4-hydrogen-low", "low")
+		}
 		w = agyWriter{dc}
 	}
 	pubModel := strings.TrimSpace(os.Getenv("PAKKA_PUBLISH_AGY_MODEL"))
@@ -499,7 +511,7 @@ func startPublisher(ctx context.Context, cfg config.Config, health *ops.Monitor,
 // The chat model is the process decision model unless PAKKA_CHAT_AGY_ENABLED
 // or PAKKA_CHAT_AGY_MODEL is set, which gives chat its own agy profile so
 // enabling chat does not switch Discord and publisher features on.
-func startChat(ctx context.Context, cfg config.Config, health *ops.Monitor, inv *investigate.Investigator, dc *agy.Client, model investigate.Model, st *store.Store, log *slog.Logger) *chat.Service {
+func startChat(ctx context.Context, cfg config.Config, health *ops.Monitor, inv *investigate.Investigator, dc *agy.Client, model investigate.Model, st *store.Store, log *slog.Logger, check func(string, string, string) string) *chat.Service {
 	ccfg := chat.LoadConfig("")
 	ccfg.Store = st
 	if ccfg.Key == "" {
@@ -516,19 +528,29 @@ func startChat(ctx context.Context, cfg config.Config, health *ops.Monitor, inv 
 			chatEffort = cfg.AgyDecisionEffort
 		}
 		c := newAgyClient(cfg, health, chatModel, chatEffort)
-		model = investigate.ClientModel{Client: c}
+		model = investigate.ClientModel{Client: c.For("Chat", false)}
 		log.Info("player chat uses its own agy model", "model", c.ModelName())
 	} else if dc != nil && model == nil {
 		model = investigate.ClientModel{Client: dc}
+	}
+	diagnosticModel := model
+	if dc != nil && chatModel == "" && chatEffort == "" && !envTrue("PAKKA_CHAT_AGY_ENABLED") {
+		model = investigate.ClientModel{Client: dc.For("Chat", false)}
 	}
 	agent := &chat.Agent{
 		Model:   model,
 		Docs:    chat.NewDocs(ccfg.DocsIndexURL, ccfg.DocsBaseURL),
 		Website: chat.NewWebsite(ccfg.WebsiteURL, ccfg.Key),
 	}
+	if dc != nil && envTrue("PAKKA_ADAPTIVE") && chatModel == "" && chatEffort == "" && !envTrue("PAKKA_CHAT_AGY_ENABLED") {
+		agent.Metrics = health
+		agent.Fast = investigate.ClientModel{Client: dc.WithModel("gemini-4-hydrogen-low", "low").For("Chat", false)}
+		cache := &tickets.Client{Check: check}
+		agent.Verified = func(text string) string { answer, _ := cache.Suggest("Help", "other", text); return answer }
+	}
 	if model != nil {
 		agent.Diagnose = func(ctx context.Context, symptoms string) (string, error) {
-			f, results, err := inv.Run(ctx, model, chat.Sanitize(symptoms))
+			f, results, err := inv.Run(ctx, diagnosticModel, chat.Sanitize(symptoms))
 			if err != nil {
 				return "", err
 			}
@@ -563,7 +585,7 @@ func startModeration(ctx context.Context, cfg config.Config, b *discord.Bot, cha
 	}
 	var decider moderation.Decider
 	if decisionClient != nil && !decisionClient.EqualProfile(monitorClient) {
-		decider = moderation.AgyDecider{Client: decisionClient}
+		decider = moderation.AgyDecider{Client: decisionClient.For("Moderation review", true)}
 	}
 	redactExtras := discord.RedactExtras(cfg)
 	var policy *moderation.Policy
@@ -579,7 +601,7 @@ func startModeration(ctx context.Context, cfg config.Config, b *discord.Bot, cha
 	}
 	svc := moderation.New(moderation.Options{
 		Policy:               policy,
-		Screener:             moderation.AgyScreener{Client: monitorClient},
+		Screener:             moderation.AgyScreener{Client: monitorClient.For("Moderation screening", true)},
 		Decider:              decider,
 		Store:                st,
 		Redact:               func(s string) string { return discord.RedactWith(s, redactExtras) },
@@ -688,12 +710,17 @@ func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, tb *dis
 	triageClient := decisionClient.WithModel(cfg.AgyTriageModel, cfg.AgyTriageEffort)
 	var fastModel investigate.Model
 	if monitorClient != nil {
-		fastModel = investigate.ClientModel{Client: monitorClient}
+		fastModel = investigate.ClientModel{Client: monitorClient.For("Translation", false)}
 	}
 	ccfg := chat.LoadConfig("")
 	t3Trigger := discord.NewWebhookT3Trigger(cfg.T3WebhookURL, cfg.T3WebhookSecret).WithFollowupURL(cfg.T3FollowupWebhookURL)
-	tm := discord.NewTriageMonitor(discord.TriageOptions{
-		Model:          investigate.ClientModel{Client: triageClient},
+	var ticketFast, ticketHigh investigate.Model
+	if envTrue("PAKKA_ADAPTIVE") {
+		ticketFast = investigate.ClientModel{Client: triageClient.WithModel("gemini-4-hydrogen-low", "low").For("Ticket classification", false)}
+		ticketHigh = investigate.ClientModel{Client: triageClient.WithModel("gemini-4-neon-high", "high").For("Complex ticket", true)}
+	}
+	tm := discord.NewTriageMonitor(discord.TriageOptions{TicketFast: ticketFast, TicketHigh: ticketHigh,
+		Model:          investigate.ClientModel{Client: triageClient.For("Support triage", true)},
 		FastModel:      fastModel,
 		ModelLabel:     triageClient.ModelName(),
 		HelpChannel:    cfg.SupportSetupChannel,

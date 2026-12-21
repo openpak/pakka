@@ -18,6 +18,7 @@ import (
 	"pakka/internal/moderation"
 	"pakka/internal/news"
 	"pakka/internal/officialevents"
+	"pakka/internal/ops"
 	"pakka/internal/publisher"
 	"pakka/internal/splatfest"
 	"pakka/internal/tickets"
@@ -32,56 +33,60 @@ const maxBody = 64 << 10
 // intake then reports disabled. Lander may be nil; landings then report
 // disabled. Relay may be nil; the announce relay then reports disabled.
 type Options struct {
-	FairPlay         http.Handler
-	Runner           *diagnostics.Runner
-	Investigator     *investigate.Investigator
-	Model            investigate.Model
-	LogWatcher       *discord.LogWatcher
-	Publisher        *publisher.Service      // nil = publisher API off
-	Splatfest        *splatfest.Service      // nil = splatfest endpoints return 503
-	LiveEvents       *liveevents.Service     // nil = live-event endpoints return 503
-	OfficialEvents   *officialevents.Service // nil = official-event endpoints return 503
-	Writer           publisher.Writer        // drafts the weekly highlights; nil = plain list
-	Chat             *chat.Service
-	Moderation       *moderation.Service // nil = moderation message ingest off
-	ModIngestKey     string
-	Tickets          *discord.TicketBridge // nil = unified ticket events off
-	TicketResolver   *tickets.Client
-	TicketsIngestKey string
-	Triage           *discord.TriageMonitor // nil = triage callbacks return 503
-	T3CallbackKey    string
-	Shops            map[string]*eshop.BrokenTracker // console -> broken tracker
-	Lander           *news.Lander
-	Relay            discord.Sender
-	MaxRuns          int
-	Log              *slog.Logger
+	Metrics                *ops.Monitor
+	Important, Exceptional investigate.Model
+	FairPlay               http.Handler
+	Runner                 *diagnostics.Runner
+	Investigator           *investigate.Investigator
+	Model                  investigate.Model
+	LogWatcher             *discord.LogWatcher
+	Publisher              *publisher.Service      // nil = publisher API off
+	Splatfest              *splatfest.Service      // nil = splatfest endpoints return 503
+	LiveEvents             *liveevents.Service     // nil = live-event endpoints return 503
+	OfficialEvents         *officialevents.Service // nil = official-event endpoints return 503
+	Writer                 publisher.Writer        // drafts the weekly highlights; nil = plain list
+	Chat                   *chat.Service
+	Moderation             *moderation.Service // nil = moderation message ingest off
+	ModIngestKey           string
+	Tickets                *discord.TicketBridge // nil = unified ticket events off
+	TicketResolver         *tickets.Client
+	TicketsIngestKey       string
+	Triage                 *discord.TriageMonitor // nil = triage callbacks return 503
+	T3CallbackKey          string
+	Shops                  map[string]*eshop.BrokenTracker // console -> broken tracker
+	Lander                 *news.Lander
+	Relay                  discord.Sender
+	MaxRuns                int
+	Log                    *slog.Logger
 }
 
 // Server is the harness HTTP API.
 type Server struct {
-	fairPlay         http.Handler
-	runner           *diagnostics.Runner
-	investigator     *investigate.Investigator
-	model            investigate.Model
-	logWatcher       *discord.LogWatcher
-	publisher        *publisher.Service
-	splatfest        *splatfest.Service
-	events           *liveevents.Service
-	officialEvents   *officialevents.Service
-	writer           publisher.Writer
-	chat             *chat.Service
-	moderation       *moderation.Service
-	modIngestKey     string
-	tickets          *discord.TicketBridge
-	ticketResolver   *tickets.Client
-	ticketsIngestKey string
-	triage           *discord.TriageMonitor
-	t3CallbackKey    string
-	shops            map[string]*eshop.BrokenTracker
-	lander           *news.Lander
-	relay            discord.Sender
-	sem              chan struct{}
-	log              *slog.Logger
+	metrics                *ops.Monitor
+	important, exceptional investigate.Model
+	fairPlay               http.Handler
+	runner                 *diagnostics.Runner
+	investigator           *investigate.Investigator
+	model                  investigate.Model
+	logWatcher             *discord.LogWatcher
+	publisher              *publisher.Service
+	splatfest              *splatfest.Service
+	events                 *liveevents.Service
+	officialEvents         *officialevents.Service
+	writer                 publisher.Writer
+	chat                   *chat.Service
+	moderation             *moderation.Service
+	modIngestKey           string
+	tickets                *discord.TicketBridge
+	ticketResolver         *tickets.Client
+	ticketsIngestKey       string
+	triage                 *discord.TriageMonitor
+	t3CallbackKey          string
+	shops                  map[string]*eshop.BrokenTracker
+	lander                 *news.Lander
+	relay                  discord.Sender
+	sem                    chan struct{}
+	log                    *slog.Logger
 }
 
 // New builds the server.
@@ -91,8 +96,8 @@ func New(opts Options) *Server {
 		maxRuns = 1
 	}
 	return &Server{
-		fairPlay:         opts.FairPlay,
-		runner:           opts.Runner,
+		fairPlay: opts.FairPlay,
+		runner:   opts.Runner, metrics: opts.Metrics, important: opts.Important, exceptional: opts.Exceptional,
 		investigator:     opts.Investigator,
 		model:            opts.Model,
 		logWatcher:       opts.LogWatcher,

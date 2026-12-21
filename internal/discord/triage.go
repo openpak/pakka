@@ -25,6 +25,7 @@ import (
 	"pakka/internal/diagnostics"
 	"pakka/internal/helpforum"
 	"pakka/internal/investigate"
+	"pakka/internal/ops"
 	"pakka/internal/privacy"
 	"pakka/internal/store"
 )
@@ -647,6 +648,8 @@ type triageHistoryItem struct {
 
 // TriageOptions configures the #help, #bug-reports, and #tickets Neon triage monitor.
 type TriageOptions struct {
+	TicketFast, TicketHigh investigate.Model
+
 	Model          investigate.Model
 	FastModel      investigate.Model // optional lightweight model for batched Help forum translations
 	ModelLabel     string
@@ -676,6 +679,8 @@ type TriageOptions struct {
 // alerts, diagnostics), replies inline, and lets staff launch T3 Code
 // investigation threads for verified bugs.
 type TriageMonitor struct {
+	ticketFast, ticketHigh investigate.Model
+
 	model         investigate.Model
 	fastModel     investigate.Model
 	modelLabel    string
@@ -798,7 +803,7 @@ func NewTriageMonitor(opts TriageOptions) *TriageMonitor {
 		primaryHelp = helpOrder[0]
 	}
 	tm := &TriageMonitor{
-		model:         opts.Model,
+		model: opts.Model, ticketFast: opts.TicketFast, ticketHigh: opts.TicketHigh,
 		fastModel:     opts.FastModel,
 		modelLabel:    opts.ModelLabel,
 		helpChannel:   primaryHelp,
@@ -1364,6 +1369,7 @@ func (t *TriageMonitor) downloadMessageImages(ctx context.Context, in Incoming, 
 }
 
 func (t *TriageMonitor) evaluate(ctx context.Context, in Incoming, recent []triageHistoryItem, images []agy.Image, now time.Time, onResearch func()) (TriageOutcome, error) {
+	ctx = ops.Task(ctx, 48000, "")
 	messages := []agy.Message{
 		{Role: agy.RoleSystem, Content: t.systemPrompt()},
 		{Role: agy.RoleUser, Content: t.formatPrompt(in, recent, images, now), Images: images},
@@ -1811,7 +1817,7 @@ func (t *TriageMonitor) ProcessTicket(ctx context.Context, in TicketTriageInput)
 
 	t.log.Info("ticket triage decision",
 		"ticket", in.TicketID, "category", in.Category, "source", in.Source,
-		"verdict", outcome.Verdict, "valid", outcome.Valid, "model", t.modelLabel)
+		"verdict", outcome.Verdict, "valid", outcome.Valid)
 
 	if t.replier == nil {
 		return outcome, false
@@ -2178,13 +2184,46 @@ func (t *TriageMonitor) evaluateTicket(ctx context.Context, in TicketTriageInput
 		{Role: agy.RoleSystem, Content: ticketTriageSystemPrompt},
 		{Role: agy.RoleUser, Content: formatTicketPrompt(in, images), Images: images},
 	}
+	ctx = ops.Task(ctx, 48000, "")
+	model := t.model
+	technical := false
+	text := strings.ToLower(in.Subject + " " + in.Body)
+	for _, term := range []string{"error", "crash", "exception", "bug", "security", "hacked", "payment", "password", "account", "stack trace", "\n---\n"} {
+		if strings.Contains(text, term) {
+			technical = true
+			break
+		}
+	}
+	simpleCategory := in.Category == "app" || in.Category == "network" || in.Category == "switch" || in.Category == "other"
+	attached := len(images) > 0 || len(in.Images) > 0 || in.AttachmentName != "" || len(in.Attachments) > 0 || len(in.AttachmentNames) > 0
+	if t.ticketFast != nil && !technical && !attached && simpleCategory && len(text) < 1200 {
+		// A first pass may only provide a routine staff suggestion. Never let a
+		// lightweight verdict dismiss a ticket, create a bug report or run tools.
+		reply, err := t.ticketFast.Complete(ctx, messages, nil)
+		if ctx.Err() != nil {
+			return TicketTriageOutcome{}, ctx.Err()
+		}
+		if err != nil && !errors.Is(err, agy.ErrInvalidTurn) {
+			return TicketTriageOutcome{}, err
+		}
+		if err == nil && len(reply.ToolCalls) == 0 {
+			out, e := parseTicketTriageOutcome(reply.Content)
+			if e == nil && out.Valid && out.Verdict == "help" && strings.TrimSpace(out.SuggestedReply) != "" {
+				return out, nil
+			}
+		}
+		investigate.RecordEscalation(t.ticketFast)
+	}
+	if t.ticketHigh != nil && (len(images) > 0 || strings.HasPrefix(strings.ToLower(in.Subject), "[bug]") || strings.Contains(in.Body, "\n---\n") && len(in.Body) > 1200) {
+		model = t.ticketHigh
+	}
 	tools := t.tools()
 	for step := range t.steps {
 		stepTools := tools
 		if step == t.steps-1 {
 			stepTools = nil
 		}
-		reply, err := t.model.Complete(ctx, messages, stepTools)
+		reply, err := model.Complete(ctx, messages, stepTools)
 		if err != nil {
 			return TicketTriageOutcome{}, err
 		}

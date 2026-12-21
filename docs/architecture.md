@@ -2,6 +2,32 @@
 
 The Go service exposes HTTP diagnostics and [player chat](chat.md), integrates with Discord and supports [publishing](publisher.md). PostgreSQL stores durable state. The Google Antigravity CLI runs with an explicit environment allowlist. See [deployment](deploy.md) and [data use](data-use.md).
 
+## Adaptive routing
+
+```mermaid
+flowchart TD
+  Web[Website and Community app] --> Shared[Shared ticket history]
+  Shared --> Rules{Approved guide and live checks}
+  Rules -->|Eligible| Close[Reply and close with reopen option]
+  Rules -->|Needs review| Review[Staff ticket review]
+  Web --> Chat[Chat with compact history]
+  Chat -->|Verified first question| Guide[Approved answer]
+  Chat -->|Routine| Fast[Hydrogen Low]
+  Review -->|Simple classification| Fast
+  Fast -->|Uncertain or needs tools| Decision[Neon Medium]
+  Chat -->|Sensitive or complex| Decision
+  Review -->|Technical| Decision
+  Review -->|Bug label, images or long follow-up| Deep[Neon High]
+  Routine[Translations, highlights and screening] --> Fast
+  Moderation[Moderation decisions and investigations] --> Decision
+  Staff[Confirmed administrator request] -->|Announcement| Decision
+  Staff -->|Exceptional review only| Carbon[Carbon High]
+  Fast & Decision & Deep & Carbon --> Usage[Core work budgets and aggregate usage]
+  Usage --> Dashboard[Website admin]
+```
+
+These labels assume the recommended monitor and decision profiles. The ticket first pass can only suggest a help response for staff. Only deterministic ticket rules can auto-close. A private staff draft has no tools or publishing authority. All inference starts on core. Other servers supply permitted diagnostics over SSH through NetBird.
+
 The following sections describe the original design and future client work.
 
 ## Go harness foundation

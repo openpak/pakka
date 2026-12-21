@@ -15,6 +15,11 @@ type sample struct {
 }
 
 type Monitor struct {
+	routine               chan struct{}
+	usage                 map[string]Usage
+	conversations         map[[32]byte]spend
+	sweep                 time.Time
+	window                spend
 	slots                 chan struct{}
 	log                   *slog.Logger
 	mu                    sync.Mutex
@@ -24,7 +29,7 @@ type Monitor struct {
 }
 
 func New(limit int, log *slog.Logger) *Monitor {
-	return &Monitor{slots: make(chan struct{}, max(1, limit)), log: log, models: make(map[string]sample), last: make(map[string]time.Time)}
+	return &Monitor{routine: make(chan struct{}, max(1, limit-1)), slots: make(chan struct{}, max(1, limit)), log: log, models: make(map[string]sample), last: make(map[string]time.Time)}
 }
 
 // Acquire shares the same budget across all profiles, including child clients.

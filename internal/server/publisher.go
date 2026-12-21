@@ -23,6 +23,7 @@ func (s *Server) registerPublisher(mux *http.ServeMux) {
 	}
 	h := func(f http.HandlerFunc) http.HandlerFunc { return s.pubAuth(f) }
 	mux.HandleFunc("GET /v1/publisher/status", h(s.pubStatus))
+	mux.HandleFunc("POST /v1/publisher/advice", h(s.staffAdvice))
 
 	mux.HandleFunc("GET /v1/publisher/drafts", h(s.pubDrafts))
 	mux.HandleFunc("POST /v1/publisher/drafts", h(s.pubDraftCreate))
@@ -125,6 +126,8 @@ func (s *Server) pubStatus(w http.ResponseWriter, _ *http.Request) {
 		"queue":           s.publisher.Queue().Counts(), "tools": publisher.Registry(),
 	}
 	s.operations(out)
+	out["usage"] = s.metrics.Usage()
+	out["staff_advice"] = s.exceptional != nil
 	writeJSON(w, 200, out)
 }
 

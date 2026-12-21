@@ -18,6 +18,9 @@ type answerRule struct {
 }
 
 func rule(pattern, slug, answer string) answerRule {
+	if slug != "" {
+		answer += "\n\nWatch the video guide here\n" + helpforum.VideoURL("", "en", slug)
+	}
 	return answerRule{regexp.MustCompile("^(?:" + pattern + ")$"), slug, answer}
 }
 
@@ -80,11 +83,7 @@ func ticketAnswer(ev Event) string {
 		if !matches && !(r.pattern.MatchString(subject) && (body == "please help" || body == "how do i fix this" || body == "how do i do this")) {
 			continue
 		}
-		answer := r.answer
-		if r.slug != "" {
-			answer += "\n\nWatch the video guide here\n" + helpforum.VideoURL("", "en", r.slug)
-		}
-		return answer + "\n\nI’ve closed this ticket. If you still need help, reply here with what you tried and what happened. That reopens it for the support team."
+		return r.answer + "\n\nI’ve closed this ticket. If you still need help, reply here with what you tried and what happened. That reopens it for the support team."
 	}
 	return ""
 }

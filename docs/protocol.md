@@ -86,3 +86,9 @@ welcomer). Without Message Content the gateway closes with 4014.
   format. The response lists overlapping calendar entries, offline sources,
   cover availability and eligible count when known. Read-only. A cover
   availability check cannot confirm its relevance or uniqueness.
+
+## Staff model review
+
+`GET /v1/publisher/status` includes `staff_advice` and a `usage` map keyed by feature and profile. Each value carries Calls, Failures, Escalations, EstimatedTokens, ReportedTokens, ReportedCalls, TotalMS, Refused and Hits since process start. Reported and estimated totals overlap.
+
+`POST /v1/publisher/advice` requires the publisher X-Admin-Key, X-Approver and JSON with kind (`announcement` or `investigation`), text (1–4,000 bytes) and confirm set to true. The publisher kill switch and audit must permit the request. The response contains private text for staff review. No draft is queued or sent.
