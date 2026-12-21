@@ -679,3 +679,14 @@ func TestChangelogExcerptSanitizesHeadingsHexIDsAndJargon(t *testing.T) {
 		t.Fatalf("broken heading snippet leaked into announcement: %q", post)
 	}
 }
+
+func TestTicketCatalogAvailability(t *testing.T) {
+	w := &Watcher{lastPoll: time.Now(), availability: map[string]bool{"example": false, "available": true}}
+	if !w.Unavailable("example") || w.Unavailable("unknown") || w.Unavailable("available") {
+		t.Fatal("wrong catalog result")
+	}
+	w.lastPoll = time.Now().Add(-2 * time.Hour)
+	if w.Unavailable("example") {
+		t.Fatal("stale catalog")
+	}
+}

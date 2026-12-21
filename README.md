@@ -452,3 +452,14 @@ T3 handoff in the restricted tickets channel.
 The restricted ticket forum also tracks open and waiting support records.
 For Fluxer reports, Pakka routes replies to a specific support DM back to
 the corresponding forum post.
+
+### Guide checks and staff review
+
+Website and app drafts use the same matcher as ticket intake. An optional
+guide check has no publication side effects. Recent confirmed account,
+connectivity, matchmaking or shop incidents can replace advice with a
+status link and suppress automatic closure. Catalog checks use the latest
+successful Switch shop poll and exact known names. Unknown titles do not
+establish availability. See [protocol](docs/protocol.md) for read-only
+preflight and staff metrics, [deployment](docs/deploy.md) for stream
+labels and [publishing](docs/publisher.md) for partial retries.

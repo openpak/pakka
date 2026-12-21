@@ -62,6 +62,8 @@ var moderationWords = []string{
 // LogWatcher classifies journal lines and announces errors/warnings and
 // moderation signals to their Discord channels.
 type LogWatcher struct {
+	started    time.Time
+	hosts      map[string]time.Time
 	units      []string
 	modChannel string
 	opsChannel string
@@ -121,6 +123,13 @@ func (w *LogWatcher) Handle(data []byte) {
 	ev, err := ParseJournalEvent(data)
 	if err != nil || ev.Message == "" {
 		return
+	}
+	if ev.Unit == "openpak-capacity.service" && capacitySignal.MatchString(ev.Message) {
+		w.mu.Lock()
+		if _, ok := w.hosts[ev.Hostname]; ok {
+			w.hosts[ev.Hostname] = time.Now().UTC()
+		}
+		w.mu.Unlock()
 	}
 	if !matchAnyUnit(w.units, ev.Unit) {
 		return

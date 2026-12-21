@@ -110,6 +110,7 @@ type Store interface {
 
 // Client calls website's /internal/tickets/* endpoints.
 type Client struct {
+	Check   func(subject, body, answer string) string
 	BaseURL string
 	Key     string
 	HTTP    *http.Client

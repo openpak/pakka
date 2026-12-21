@@ -320,7 +320,7 @@ func (s *Service) ApproveEdited(ctx context.Context, reviewer Actor, id string, 
 	if a.Tool == ToolChat && (reviewer.Kind != KindStaff || !strings.HasPrefix(reviewer.Name, "staff:web:") || reviewer.Name == d.CreatedBy) {
 		return Draft{}, s.deny(reviewer, a, ErrForbidden)
 	}
-	if !reviewer.Scopes[ScopeApprove] || !reviewer.Scopes[toolScope[a.Tool]] {
+	if !reviewer.Scopes[ScopeApprove] || !reviewer.Scopes[toolScope[a.Tool]] || (a.SendAsNews && !reviewer.Scopes[toolScope[ToolNews]]) {
 		return Draft{}, s.deny(reviewer, a, ErrForbidden)
 	}
 	if !s.cfg.Categories[a.Category] {
@@ -357,7 +357,23 @@ func (s *Service) ApproveEdited(ctx context.Context, reviewer Actor, id string, 
 	}
 
 	_ = s.audit.Record(AuditEntry{Actor: reviewer.Name, Event: "approved", Tool: a.Tool, Category: a.Category, EventID: a.EventID, DraftID: id})
-	res, err := s.run(ctx, reviewer.Name, a)
+	var res Result
+	if a.Tool == ToolPost && a.SendAsNews && claimed.Result != nil && claimed.Result.Refs["openverse"] != "" {
+		text, e := postText(a)
+		if e != nil {
+			return Draft{}, e
+		}
+		a.Tool = ToolNews
+		a.Body = text
+		if a.Title == "" {
+			a.Title = firstLine(text)
+		}
+		news, e := s.run(ctx, reviewer.Name, a)
+		err = e
+		res = combineDelivery(*claimed.Result, news, err)
+	} else {
+		res, err = s.run(ctx, reviewer.Name, a)
+	}
 	if err == nil && res.Status == "blocked" {
 		err = errors.New(res.Detail)
 	}
@@ -407,7 +423,7 @@ func (s *Service) run(ctx context.Context, by string, a Action) (Result, error) 
 		return Result{}, fmt.Errorf("refusing to publish: %w", err)
 	}
 	res, err := s.execute(ctx, by, a)
-	ev := AuditEntry{Actor: by, Tool: a.Tool, Category: a.Category, EventID: a.EventID}
+	ev := AuditEntry{Outcome: res.Status, Actor: by, Tool: a.Tool, Category: a.Category, EventID: a.EventID}
 	switch {
 	case err != nil:
 		ev.Event, ev.Detail = "failed", err.Error()
@@ -624,6 +640,7 @@ func (s *Service) execPost(ctx context.Context, a Action) (Result, error) {
 		})
 	}
 	if a.SendAsNews {
+		res.Refs["openverse"] = res.Status
 		na := a
 		na.Tool = ToolNews
 		if na.Title == "" {
@@ -632,11 +649,10 @@ func (s *Service) execPost(ctx context.Context, a Action) (Result, error) {
 		na.Body = text
 		nres, err := s.execNews(ctx, na)
 		if err != nil {
-			res.Detail = "post published, News failed: " + err.Error()
+			res = combineDelivery(res, nres, err)
 			return res, fmt.Errorf("post published (%s) but News failed: %w", pr.URL, err)
 		}
-		res.Refs["articles"] = nres.Refs["articles"]
-		res.Refs["build"] = nres.Refs["build"]
+		res = combineDelivery(res, nres, nil)
 	}
 	return res, nil
 }
@@ -811,4 +827,20 @@ func (s *Service) DeletePost(ctx context.Context, by Actor, id string) error {
 	}
 	_ = s.audit.Record(ev)
 	return err
+}
+
+func combineDelivery(post, news Result, err error) Result {
+	refs := map[string]string{}
+	for k, v := range post.Refs {
+		refs[k] = v
+	}
+	if err != nil {
+		refs["news"] = "failed"
+		return Result{Status: "partial", Refs: refs, Detail: "post published, News failed: " + err.Error()}
+	}
+	for k, v := range news.Refs {
+		refs[k] = v
+	}
+	refs["news"] = news.Status
+	return Result{Status: news.Status, Refs: refs}
 }

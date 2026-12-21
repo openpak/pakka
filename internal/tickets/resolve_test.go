@@ -51,3 +51,18 @@ func TestManualReview(t *testing.T) {
 		}
 	}
 }
+
+func TestDraftSuggestion(t *testing.T) {
+	c := &Client{}
+	a, g := c.Suggest("Help", "switch", "Game needs update")
+	if g != "15-updating-games-eshop" || strings.Contains(a, "closed") {
+		t.Fatalf("%s %s", a, g)
+	}
+	c.Check = func(string, string, string) string { return "incident" }
+	if a, g = c.Suggest("Help", "switch", "Game needs update"); a != "incident" || g != "review" {
+		t.Fatal(a, g)
+	}
+	if a, _ = c.Suggest("Help", "account", "Game needs update"); a != "" {
+		t.Fatal(a)
+	}
+}

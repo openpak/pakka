@@ -138,14 +138,15 @@ func (w *Watcher) RequestSync(reason string, post func(string)) (bool, string) {
 // and announcing landed updates publicly. The first poll only baselines,
 // so (re)starts never flood either channel.
 type Watcher struct {
-	catalog  Catalog
-	releases Releases
-	trigger  Trigger // nil = detect and announce only
-	pausedFn func() bool
-	staff    Announcer
-	public   Announcer
-	staffID  string
-	publicID string
+	availability map[string]bool
+	catalog      Catalog
+	releases     Releases
+	trigger      Trigger // nil = detect and announce only
+	pausedFn     func() bool
+	staff        Announcer
+	public       Announcer
+	staffID      string
+	publicID     string
 	// byTitle maps hbstore title ids to repo slugs for titles whose
 	// catalog source is not a GitHub release URL yet.
 	byTitle map[string]string
@@ -249,6 +250,11 @@ func (w *Watcher) RunOnce(ctx context.Context) {
 	wasDown := w.down
 	w.down = false
 	w.lastErr = ""
+	w.availability = make(map[string]bool, len(titles))
+	for _, t := range titles {
+		key := strings.ToLower(strings.TrimSpace(t.Name))
+		w.availability[key] = w.availability[key] || t.Published
+	}
 	w.lastPoll = time.Now()
 	w.mu.Unlock()
 	if wasDown {
@@ -720,4 +726,23 @@ func ParseSources(raw string) (map[string]string, error) {
 		out[pkg] = strings.ToLower(slug)
 	}
 	return out, nil
+}
+
+// Unavailable reports only known catalog entries. Missing names are inconclusive.
+func (w *Watcher) Unavailable(name string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.down || time.Since(w.lastPoll) > time.Hour {
+		return false
+	}
+	available, known := w.availability[name]
+	if known && !available {
+		return true
+	}
+	for _, v := range w.behindLocked() {
+		if strings.EqualFold(name, v.Name) {
+			return true
+		}
+	}
+	return false
 }

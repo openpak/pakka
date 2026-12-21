@@ -23,6 +23,7 @@ func (s *Server) registerPublisher(mux *http.ServeMux) {
 	}
 	h := func(f http.HandlerFunc) http.HandlerFunc { return s.pubAuth(f) }
 	mux.HandleFunc("GET /v1/publisher/status", h(s.pubStatus))
+
 	mux.HandleFunc("GET /v1/publisher/drafts", h(s.pubDrafts))
 	mux.HandleFunc("POST /v1/publisher/drafts", h(s.pubDraftCreate))
 	mux.HandleFunc("GET /v1/publisher/drafts/{id}", h(s.pubDraft))
@@ -116,12 +117,15 @@ func (s *Server) pubStatus(w http.ResponseWriter, _ *http.Request) {
 			on = append(on, c)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	w.Header().Set("Cache-Control", "no-store")
+	out := map[string]any{
 		"community_enabled": cfg.ChatURL != "" && cfg.ChatKey != "" && cfg.Categories[publisher.CatAnnounce],
 		"killed":            s.publisher.Killed(), "configured": cfg.Enabled(), "categories_on": on,
 		"auto_categories": []string{publisher.CatNewsMirror, publisher.CatSplatfest, publisher.CatLiveEvent, publisher.CatTournament, publisher.CatCourse},
 		"queue":           s.publisher.Queue().Counts(), "tools": publisher.Registry(),
-	})
+	}
+	s.operations(out)
+	writeJSON(w, 200, out)
 }
 
 func (s *Server) pubDrafts(w http.ResponseWriter, r *http.Request) {
@@ -306,4 +310,41 @@ func (s *Server) pubDeletePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+}
+
+func (s *Server) operations(out map[string]any) {
+	counts := map[string]int{"Partial deliveries": 0, "Duplicates avoided": 0, "Grant failures": 0, "Announcement failures": 0}
+	for _, a := range s.publisher.Audit().Recent(500) {
+		switch {
+		case a.Outcome == "exists":
+			counts["Duplicates avoided"]++
+		case a.Outcome == "partial":
+			counts["Partial deliveries"]++
+		case a.Event == "failed" && (a.Tool == publisher.ToolEventReward || a.Tool == publisher.ToolSplatfestReward):
+			counts["Grant failures"]++
+		case a.Event == "failed" && (a.Tool == publisher.ToolPost || a.Tool == publisher.ToolNews || a.Tool == publisher.ToolChat):
+			counts["Announcement failures"]++
+		}
+	}
+	out["delivery"] = counts
+	if s.logWatcher != nil {
+		out["streams"] = s.logWatcher.Streams(time.Now())
+	}
+	if s.moderation != nil {
+		stats := map[string]map[string]int{}
+		rules := map[string]map[string]int{}
+		for _, c := range s.moderation.List(false, 1000) {
+			if stats[c.Source] == nil {
+				stats[c.Source] = map[string]int{}
+			}
+			stats[c.Source][string(c.Status)]++
+			key := c.Source + " · " + c.Category
+			if rules[key] == nil {
+				rules[key] = map[string]int{}
+			}
+			rules[key][string(c.Status)]++
+		}
+		out["review_by_source"] = stats
+		out["review_by_rule"] = rules
+	}
 }

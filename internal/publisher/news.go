@@ -2,7 +2,9 @@ package publisher
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
@@ -97,6 +99,28 @@ func (s *Service) execNews(ctx context.Context, a Action) (Result, error) {
 	// One publish at a time: it signs every container and takes a while.
 	s.newsMu.Lock()
 	defer s.newsMu.Unlock()
+	if saved, ok := s.done.get(key); ok {
+		saved.Status = "exists"
+		return saved, nil
+	}
+	raw, _ := json.Marshal(a)
+	fingerprint := fmt.Sprintf("%x", sha256.Sum256(raw))
+	checkpoint := "news-progress:" + a.EventID
+	progress, ok := s.done.get(checkpoint)
+	if ok && progress.Detail != fingerprint {
+		return Result{}, fmt.Errorf("%w: a partially delivered article cannot be changed", ErrBadAction)
+	}
+	steps := map[string]string{}
+	for k, v := range progress.Refs {
+		steps[k] = v
+	}
+	save := func() error {
+		snapshot := map[string]string{}
+		for k, v := range steps {
+			snapshot[k] = v
+		}
+		return s.done.put(checkpoint, Result{Detail: fingerprint, Refs: snapshot})
+	}
 	chans, err := s.news.Channels(ctx)
 	if err != nil {
 		return Result{}, err
@@ -133,14 +157,31 @@ func (s *Service) execNews(ctx context.Context, a Action) (Result, error) {
 	}
 	var ids []string
 	for _, t := range topics {
-		id, err := s.news.PostArticle(ctx, t, art)
-		if err == nil {
-			err = s.news.PutArticleImage(ctx, t, id, banner)
+		var id uint32
+		if raw := steps["article:"+t]; raw != "" {
+			n, e := strconv.ParseUint(raw, 10, 32)
+			if e != nil {
+				return Result{}, e
+			}
+			id = uint32(n)
+		} else {
+			id, err = s.news.PostArticle(ctx, t, art)
+			if err != nil {
+				return Result{}, fmt.Errorf("news article in %s failed (created before: %s): %w", t, orNone(ids), err)
+			}
+			steps["article:"+t] = strconv.FormatUint(uint64(id), 10)
+			if err = save(); err != nil {
+				return Result{}, err
+			}
 		}
-		if err != nil {
-			// Articles already created stay in the source tree unpublished;
-			// say which, so staff can finish by hand.
-			return Result{}, fmt.Errorf("news article in %s failed (created before: %s): %w", t, orNone(ids), err)
+		if steps["cover:"+t] != "ok" {
+			if err = s.news.PutArticleImage(ctx, t, id, banner); err != nil {
+				return Result{}, fmt.Errorf("news image in %s failed: %w", t, err)
+			}
+			steps["cover:"+t] = "ok"
+			if err = save(); err != nil {
+				return Result{}, err
+			}
 		}
 		ids = append(ids, t+":"+strconv.FormatUint(uint64(id), 10))
 		s.markMirrored(t, id)

@@ -91,7 +91,7 @@ func ticketAnswer(ev Event) string {
 
 // ResolveOpening asks the shared ticket store to commit both changes or neither.
 func (c *Client) ResolveOpening(ctx context.Context, ev Event) (bool, error) {
-	answer := ticketAnswer(ev)
+	answer, _ := c.guidance(ev)
 	if answer == "" {
 		return false, nil
 	}
@@ -106,4 +106,35 @@ func (c *Client) ResolveOpening(ctx context.Context, ev Event) (bool, error) {
 		return false, err
 	}
 	return result.Message != nil && result.Message.Staff && !result.Message.Internal && result.Ticket.ID == ev.Ticket.ID, nil
+}
+
+// Suggest uses the same eligibility rules as intake without writing a ticket.
+func (c *Client) Suggest(subject, category, body string) (string, string) {
+	ev := Event{Type: "opened", Source: "web", Ticket: Ticket{ID: 1, Status: "open", Subject: subject, Category: category, Messages: 1}, Message: &Message{ID: 1, TicketID: 1, Body: body}}
+	answer, manual := c.guidance(ev)
+	if manual != "" {
+		return manual, "review"
+	}
+	if answer == "" {
+		return "", ""
+	}
+	guide := "faq"
+	for _, r := range answers {
+		if r.slug != "" && strings.Contains(answer, "/"+r.slug+".mp4") {
+			guide = r.slug
+			break
+		}
+	}
+	text, _, _ := strings.Cut(answer, "\n\nI’ve closed")
+	return text, guide
+}
+
+func (c *Client) guidance(ev Event) (string, string) {
+	answer := ticketAnswer(ev)
+	if answer != "" && c.Check != nil {
+		if reason := c.Check(cleaned(ev.Ticket.Subject), cleaned(ev.Message.Body), answer); reason != "" {
+			return "", reason
+		}
+	}
+	return answer, ""
 }

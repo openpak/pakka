@@ -85,3 +85,22 @@ func (s *Server) assistTicket(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, result)
 }
+
+func (s *Server) suggestTicket(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if s.ticketsIngestKey == "" || !keyEqual(r.Header.Get("Authorization"), "Bearer "+s.ticketsIngestKey) {
+		writeError(w, 401, "unauthorized")
+		return
+	}
+	if s.ticketResolver == nil {
+		writeError(w, 503, "unavailable")
+		return
+	}
+	var input struct{ Subject, Category, Message string }
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10)).Decode(&input) != nil || len(input.Subject) > 200 || len(input.Message) > 20000 {
+		writeError(w, 400, "invalid question")
+		return
+	}
+	answer, guide := s.ticketResolver.Suggest(input.Subject, input.Category, input.Message)
+	writeJSON(w, 200, map[string]string{"answer": answer, "guide": guide})
+}

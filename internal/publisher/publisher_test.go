@@ -1275,3 +1275,39 @@ func TestPostgresDraftRestart(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+type retryNews struct {
+	*fakeNews
+	fail bool
+}
+
+func (n *retryNews) Publish(ctx context.Context, title string) (int, error) {
+	if n.fail {
+		return 0, fmt.Errorf("offline")
+	}
+	return n.fakeNews.Publish(ctx, title)
+}
+func TestResumeNews(t *testing.T) {
+	s, ov, n := newSvc(t, CatAnnounce)
+	svc := &retryNews{n, true}
+	s.news = svc
+	s.FetchImage = func(context.Context, string) (string, error) { return "QUJD", nil }
+	a := free()
+	a.SendAsNews = true
+	a.ImageURL = "https://openpak.org/static/announce/test.jpg"
+	ctx := context.Background()
+	out, err := s.Submit(ctx, Model(), a, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.Approve(ctx, Staff("a"), out.DraftID)
+	if err == nil || d.Result == nil || d.Result.Refs["news"] != "failed" {
+		t.Fatalf("missing receipt %+v %v", d, err)
+	}
+	count := len(n.created)
+	svc.fail = false
+	d, err = s.Approve(ctx, Staff("b"), out.DraftID)
+	if err != nil || d.Result.Refs["news"] != "published" || ov.calls != 1 || count == 0 || len(n.created) != count {
+		t.Fatalf("resumed %+v %v %d %v", d, err, ov.calls, n.created)
+	}
+}

@@ -409,3 +409,13 @@ are fetched, without bot credentials or redirects. Files must decode as
 JPEG or PNG within 2 MiB and 2048 pixels per side. Missing art leaves
 a text card. Verify an existing thread keeps its ID, tags and content
 and gains one image attachment. Restart and check for duplicate files.
+
+## Capacity stream freshness
+
+Set `PAKKA_EXPECTED_HOSTS` to space-separated trusted collector labels, including
+the local hostname when monitoring core. With five-minute capacity samples,
+the publisher status response reports waiting after restart, fresh on a
+validated sample, and stale after 16 minutes of silence. Unknown hosts do
+not register themselves. Keep log intake restricted to the trusted collector.
+The counter resets on process restart. A stale record needs investigation of
+the source timer and collector before assuming an outage.

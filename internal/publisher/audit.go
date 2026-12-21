@@ -11,6 +11,7 @@ import (
 
 // AuditEntry is one line of the audit log.
 type AuditEntry struct {
+	Outcome  string    `json:"outcome,omitempty"`
 	Time     time.Time `json:"time"`
 	Actor    string    `json:"actor"`
 	Event    string    `json:"event"` // attempt, published, denied, queued, approved, rejected, failed, killed

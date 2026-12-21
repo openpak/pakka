@@ -83,6 +83,10 @@ func TestEventsAdminEndpoints(t *testing.T) {
 
 	plan := `{"kind":"mk8d_cup","id":"9002","title":"Spring Cup","payload":{"name":"Spring Cup"}}`
 
+	check := call(h, "POST", "/v1/events/preflight", "k", `{"start":"2030-01-01T10:00:00Z","end":"2030-01-01T11:00:00Z","reward":{"kind":"mk8d_cup","event_id":"9001","item_id":"badge","reason":"Cup"}}`)
+	if check.Code != 200 || !strings.Contains(check.Body.String(), `"artwork":"missing"`) || !strings.Contains(check.Body.String(), `"eligibility":1`) || grants != 0 || published != 0 {
+		t.Fatal(check.Code, check.Body.String())
+	}
 	// Dry-run validates without mutating.
 	if rec := call(h, "POST", "/v1/events/dry-run", "k", plan); rec.Code != http.StatusOK || published != 0 {
 		t.Fatalf("dry-run: %d %s published=%d", rec.Code, rec.Body.String(), published)

@@ -88,6 +88,7 @@ func run() error {
 	}
 	defer st.Close()
 
+	var statusMonitor *discord.Monitor
 	var bot *discord.Bot
 	var shops map[string]*eshop.BrokenTracker
 	var eshopWatcher *eshop.Watcher
@@ -116,7 +117,7 @@ func run() error {
 		b.SetGate(gate.Func())
 		bot = b
 		relay = b.NewsRedactingSender(cfg.EshopAnnounceChannel)
-		startMonitor(ctx, cfg, b, log)
+		statusMonitor = startMonitor(ctx, cfg, b, log)
 		startWelcomer(ctx, cfg, b, log)
 		startMatchmaking(ctx, cfg, b, log)
 		shops, eshopWatcher = startEshop(ctx, cfg, b, st, log)
@@ -131,6 +132,8 @@ func run() error {
 		watcher = discord.NewLogWatcher(cfg.LogWatchUnits,
 			cfg.LogModChannel, cfg.LogOpsChannel,
 			discord.SenderAnnouncer{Sender: bot.RedactingSender()}, 30*time.Minute, log)
+		hosts := strings.Fields(os.Getenv("PAKKA_EXPECTED_HOSTS"))
+		watcher.ExpectHosts(hosts)
 		bot.SetAgentWatcher(watcher)
 		log.Info("log watcher started")
 	} else {
@@ -152,6 +155,7 @@ func run() error {
 	var ticketResolver *tickets.Client
 	if cfg.TicketsAutoResolve && cfg.TicketsWebsiteKey != "" && cfg.TicketsIngestKey != "" {
 		ticketResolver = tickets.NewClient(cfg.TicketsWebsiteURL, cfg.TicketsWebsiteKey)
+		ticketResolver.Check = supportChecks(statusMonitor, eshopWatcher)
 		log.Info("automatic website and app ticket replies enabled")
 	}
 	helpForumSvc := startHelpForum(ctx, cfg, bot, log)
@@ -243,11 +247,11 @@ func run() error {
 
 // startMonitor launches outage announcements when a status channel and at
 // least one valid target are configured.
-func startMonitor(ctx context.Context, cfg config.Config, b *discord.Bot, log *slog.Logger) {
+func startMonitor(ctx context.Context, cfg config.Config, b *discord.Bot, log *slog.Logger) *discord.Monitor {
 	targets := discord.ParseTargets(cfg.StatusTargetsRaw)
 	if cfg.DiscordStatusChannel == "" || len(targets) == 0 {
 		log.Info("status monitor disabled: needs status channel and targets")
-		return
+		return nil
 	}
 	mon := discord.NewMonitor(targets, cfg.StatusInterval,
 		discord.NewNetProber(cfg.CheckTimeout),
@@ -261,6 +265,7 @@ func startMonitor(ctx context.Context, cfg config.Config, b *discord.Bot, log *s
 	b.SetAgentMonitor(mon)
 	go mon.Run(ctx)
 	log.Info("status monitor started", "targets", len(targets))
+	return mon
 }
 
 // startEshop launches eShop update monitoring when the store API and both

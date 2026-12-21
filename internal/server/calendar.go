@@ -37,7 +37,11 @@ func (s *Server) communityCalendar(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 401, "unauthorized")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	writeJSON(w, 200, s.calendar(r.Context()))
+}
+
+func (s *Server) calendar(parent context.Context) calendarFeed {
+	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
 	defer cancel()
 	var fests splatfest.Snapshot
 	var kinds map[string]liveevents.KindStatus
@@ -73,7 +77,7 @@ func (s *Server) communityCalendar(w http.ResponseWriter, r *http.Request) {
 	if s.events == nil {
 		feed.Offline = append(feed.Offline, "Special events")
 	}
-	writeJSON(w, 200, feed)
+	return feed
 }
 
 func calendarKey(kind, id string) string {

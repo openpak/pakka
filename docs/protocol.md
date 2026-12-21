@@ -70,3 +70,19 @@ welcomer). Without Message Content the gateway closes with 4014.
   release gets one staff "failed to update" alert. `PAKKA_ESHOP_SYNC_COMMAND`
   triggers the build/publish pipeline, single-flight with
   `PAKKA_ESHOP_SYNC_TIMEOUT` (2h) and `PAKKA_ESHOP_SYNC_COOLDOWN` (6h).
+
+## Support previews and operational review
+
+- POST /v1/tickets/suggest uses the ticket bridge bearer token. JSON fields
+  are subject, category and message. The response has answer and guide.
+  Empty means no match. A review result leaves the ticket for staff. No
+  ticket is created, no model runs and no attachment is accepted as evidence.
+- GET /v1/publisher/status includes streams, review_by_source, review_by_rule
+  and delivery for the staff console. Reviews cover up to 1,000 retained
+  moderation cases. Decisions in other services are outside that count.
+  Delivery outcomes cover at most 500 recent audit entries.
+- POST /v1/events/preflight uses the publisher admin key. Supply start and
+  end as RFC 3339, optional image_url and optional reward in reward preview
+  format. The response lists overlapping calendar entries, offline sources,
+  cover availability and eligible count when known. Read-only. A cover
+  availability check cannot confirm its relevance or uniqueness.

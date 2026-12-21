@@ -118,3 +118,18 @@ func TestSharedTicketResolutionWithoutDiscord(t *testing.T) {
 		})
 	}
 }
+
+func TestGuideNoMutation(t *testing.T) {
+	s := testServer(nil)
+	s.ticketsIngestKey = "guide"
+	s.ticketResolver = tickets.NewClient("", "")
+	for _, key := range []string{"wrong", "guide"} {
+		req := httptest.NewRequest("POST", "/v1/tickets/suggest", bytes.NewBufferString(`{"subject":"Help","category":"switch","message":"Game needs update"}`))
+		req.Header.Set("Authorization", "Bearer "+key)
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		if key == "wrong" && rec.Code != 401 || key == "guide" && (rec.Code != 200 || !bytes.Contains(rec.Body.Bytes(), []byte("15-updating-games-eshop"))) {
+			t.Fatal(rec.Code, rec.Body.String())
+		}
+	}
+}

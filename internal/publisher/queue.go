@@ -183,7 +183,7 @@ func (q *Queue) Finish(id string, res *Result, runErr error) error {
 	t := q.now().UTC()
 	d.DecidedAt = &t
 	if runErr != nil {
-		d.Status, d.Error = StatusFailed, runErr.Error()
+		d.Status, d.Error, d.Result = StatusFailed, runErr.Error(), res
 	} else {
 		d.Status, d.Result = StatusPublished, res
 	}
@@ -219,6 +219,9 @@ func (q *Queue) change(id, reviewer string, e Edit, preview func(Action) string,
 		return Draft{}, ErrNotPending
 	}
 	if !e.Empty() || expected == nil {
+		if d.Result != nil && d.Result.Refs["openverse"] != "" {
+			return Draft{}, fmt.Errorf("%w: already delivered to OpenVerse", ErrBadAction)
+		}
 		if d.Action.Template != "" {
 			return Draft{}, fmt.Errorf("%w: a templated post has no free text to edit", ErrBadAction)
 		}

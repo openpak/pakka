@@ -160,3 +160,12 @@ It does not backfill posts from before receipt tracking or propagate source
 deletions. Failed sends retry on the next poll with the same nonce.
 A long outage can lose posts beyond the 100-message window. A lost
 acknowledgment can lead to a duplicate after Fluxer's nonce cache expires.
+
+## Partial deliveries
+
+A combined OpenVerse and News draft retains destination receipts on failure.
+After the post succeeds, the draft text is locked. Approve the same draft
+again to retry News. Each successfully recorded topic article and cover is
+reused on retry. Do not start a new draft for a partial delivery. Verify
+ambiguous transport failures and uncertain writes with the destination
+before retrying. Other channels have independent actions and receipts.

@@ -119,12 +119,13 @@ type Monitor struct {
 
 // targetState is one target's tracked outage state.
 type targetState struct {
-	up        bool
-	seen      bool
-	fails     int       // consecutive failures in the current streak
-	posted    bool      // DOWN alert posted for the current streak
-	downSince time.Time // first failure of the current streak
-	lastErr   string
+	lastOK, checked time.Time
+	up              bool
+	seen            bool
+	fails           int       // consecutive failures in the current streak
+	posted          bool      // DOWN alert posted for the current streak
+	downSince       time.Time // first failure of the current streak
+	lastErr         string
 }
 
 // SetAlertsMirror also posts tagged transitions to the staff alerts
@@ -158,9 +159,11 @@ func shortName(name string) string {
 
 // TargetState is one target's last known state.
 type TargetState struct {
-	Name string
-	Up   bool
-	Seen bool // false before the first poll covers it
+	LastOK, Checked time.Time
+	ConfirmedDown   bool
+	Name            string
+	Up              bool
+	Seen            bool // false before the first poll covers it
 }
 
 // Snapshot returns the last known state per target for the mod agent.
@@ -175,7 +178,7 @@ func (m *Monitor) Snapshot() []TargetState {
 			out = append(out, TargetState{Name: t.Name})
 			continue
 		}
-		out = append(out, TargetState{Name: t.Name, Up: st.up, Seen: st.seen})
+		out = append(out, TargetState{Name: t.Name, Up: st.up, Seen: st.seen, LastOK: st.lastOK, Checked: st.checked, ConfirmedDown: !st.up && st.fails >= m.downAfter})
 	}
 	return out
 }
@@ -247,6 +250,10 @@ func (m *Monitor) transition(t Target, up bool, detail string) (string, string) 
 	if st == nil {
 		st = &targetState{}
 		m.states[t.Name] = st
+	}
+	st.checked = now
+	if up {
+		st.lastOK = now
 	}
 	if !m.baselined || !st.seen {
 		st.seen, st.up = true, up

@@ -14,6 +14,7 @@ import (
 func (s *Server) registerEvents(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/events/status", s.pubAuth(s.handleEventsStatus))
 	mux.HandleFunc("POST /v1/events/dry-run", s.pubAuth(s.handleEventsDryRun))
+	mux.HandleFunc("POST /v1/events/preflight", s.pubAuth(s.preflight))
 	mux.HandleFunc("POST /v1/events/propose", s.pubAuth(s.handleEventsPropose))
 	mux.HandleFunc("POST /v1/events/reward/preview", s.pubAuth(s.handleEventsRewardPreview))
 	mux.HandleFunc("POST /v1/events/reward/propose", s.pubAuth(s.handleEventsRewardPropose))
@@ -192,4 +193,53 @@ func (s *Server) handleEventsCancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"cancelled": true, "kind": kind, "id": id})
+}
+
+// A read-only staff preview. Missing backend data must not look like a clean calendar.
+func (s *Server) preflight(w http.ResponseWriter, r *http.Request) {
+	if !s.requireLiveEvents(w) {
+		return
+	}
+	var input struct {
+		Start  time.Time                  `json:"start"`
+		End    time.Time                  `json:"end"`
+		Image  string                     `json:"image_url"`
+		Reward *publisher.EventRewardPlan `json:"reward"`
+	}
+	if !decode(w, r, &input) {
+		return
+	}
+	if input.Start.IsZero() || !input.End.After(input.Start) {
+		writeError(w, 400, "expected start and later end")
+		return
+	}
+	if input.Reward != nil {
+		if err := input.Reward.Validate(); err != nil {
+			writeError(w, 400, err.Error())
+			return
+		}
+	}
+	feed := s.calendar(r.Context())
+	overlaps := []calendarEntry{}
+	for _, event := range feed.Events {
+		if event.Start.Before(input.End) && input.Start.Before(event.End) {
+			overlaps = append(overlaps, event)
+		}
+	}
+	result := map[string]any{"conflicts": overlaps, "offline": feed.Offline, "artwork": "missing", "eligibility": "no reward selected"}
+	if strings.TrimSpace(input.Image) != "" {
+		result["artwork"] = "unavailable"
+		if s.publisher != nil {
+			if _, err := s.publisher.FetchImage(r.Context(), input.Image); err == nil {
+				result["artwork"] = "available"
+			}
+		}
+	}
+	if input.Reward != nil {
+		result["eligibility"] = "unavailable"
+		if preview, err := s.events.PreviewRewardGrant(r.Context(), *input.Reward); err == nil && preview.OK {
+			result["eligibility"] = preview.EligibleCount
+		}
+	}
+	writeJSON(w, 200, result)
 }
