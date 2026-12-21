@@ -20,7 +20,7 @@ Listens on `PAKKA_ADDR` (default `127.0.0.1:24800`).
 - `POST /v1/moderation/messages` - external chat message intake (`{source, room_id, author_id, content, attachments, ...}`)
   for async conversation moderation screening (requiring `content` or `attachments`). The source name `discord` is reserved for gateway events and returns HTTP 400 on this endpoint. Reachable only over localhost / private network (and gated by `PAKKA_MOD_INGEST_KEY` when set).
 - `POST /v1/log-events` - journal shipper ingest (`journalctl -o json` lines).
-  Reachable only over localhost and the private ZeroTier network; never expose it publicly.
+  Bind to core loopback. Collect remote events using [SSH over NetBird](deploy.md#multi-host).
 - `GET /v1/splatfest/status`, `POST /v1/splatfest/dry-run`, `POST /v1/splatfest/propose`, `POST /v1/splatfest/reward/preview`, `POST /v1/splatfest/reward/propose`, `POST /v1/splatfest/poll`, `DELETE /v1/splatfest/s3/{id}` - Splatfest status, dry-run validation, schedule/reward draft proposals, manual poll, and S3 cancellation (`X-Admin-Key` required; `404` when unset).
 - `GET /v1/events/status`, `POST /v1/events/dry-run`, `POST /v1/events/propose`, `POST /v1/events/reward/preview`, `POST /v1/events/reward/propose`, `POST /v1/events/poll`, `DELETE /v1/events/{kind}/{id}` - Unified live-event status, dry-run validation, schedule/reward draft proposals, manual poll, and cancellation across all 8 kinds (`s3_big_run`, `s3_eggstra_work`, `s3_challenge`, `mk8_cup`, `mk8d_cup`, `arms_party_crash`, `sv_tera_raid`, `t99_maximus_cup`) (`X-Admin-Key` required; `404` when unset).
 

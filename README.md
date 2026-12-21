@@ -156,16 +156,16 @@ Matchmaking sweep: with `PAKKA_DISCORD_MATCHMAKING_CHANNEL` set, the bot
 deletes posts older than `PAKKA_MATCHMAKING_MAX_AGE` (default 24h) every
 hour, so the single LFG channel stays fresh. Pins are never touched.
 
-Log watching: each monitored host runs a journal shipper (a user service
-piping `journalctl --user --follow -o json` into `POST /v1/log-events`).
+Log watching: a host service on core submits filtered operational signals
+to the loopback `POST /v1/log-events` endpoint. Core collects remote signals
+over restricted SSH on NetBird.
 Pakka filters by `PAKKA_LOG_WATCH_UNITS` (glob list, default `openpak-*`),
 posts priority warning+ to `PAKKA_DISCORD_OPS_ALERTS_CHANNEL` and
 moderation signals to `PAKKA_DISCORD_MODLOG_CHANNEL`, with a 30-minute
 cooldown per distinct message. Point both at one #logs channel to merge
 the streams; actionable `[Area - service]` alerts go to
 `PAKKA_DISCORD_ALERTS_CHANNEL` instead. The ingest endpoint is reachable
-only over localhost and the private ZeroTier network — never expose it
-publicly.
+only through loopback on the core host.
 
 Chat moderation monitor: with `agy` enabled and `PAKKA_DISCORD_MOD_REVIEW_CHANNEL`
 (defaults to `PAKKA_DISCORD_MODLOG_CHANNEL`) set, Pakka monitors conversations
@@ -201,11 +201,9 @@ OpenPak account (`PAKKA_DISCORD_GATE_KEY` = the website internal key,
 `PAKKA_DISCORD_GATE_URL` default `http://openpak-website:20010`); unset key
 refuses everyone, children are never answered.
 
-Multi-host alerts: additional hosts run the same image with
-`PAKKA_DISCORD_GATEWAY=false` (REST-only, no second gateway session) plus a
-local shipper posting to their own localhost ingest. Each instance announces
-with its own hostname; run the status monitor, welcomer, and eShop watcher
-on one host only to avoid duplicates.
+Deploy Pakka only on the core server. Keep the Discord gateway, publisher,
+monitoring and scheduled jobs together there. Remote hosts need no Pakka
+container, listener or application credentials. See [remote alerts](docs/deploy.md#multi-host).
 
 eShop watch: with `PAKKA_ESHOP_API_BASE` (the `nx-shop` store admin API root, e.g.
 `http://openpak-nx-shop:20070`), `PAKKA_DISCORD_ALERTS_CHANNEL` (staff-only) and

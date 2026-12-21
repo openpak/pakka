@@ -96,7 +96,7 @@ replacement for confirmed missing delivery, preserving the event ID.
 ## Known limits
 
 - `news.publish` goes through the News admin API (create article, publish). Consoles read News from nx-bcat; while nx-bcat serves its static tree (`NX_BCAT_SYNC_URL` unset) an article published this way does not reach consoles. The News to OpenVerse mirror does not depend on that.
-- The Discord approval commands need the process that holds the queue to have the Discord gateway. In prod the publisher runs on the REST-only instance, so approvals go through the admin API there.
+- The Discord approval commands need the process that holds the queue to have the Discord gateway. Core hosts both the publisher and the gateway. The admin API is also available there.
 - Splatoon 1, Splatoon 2, and Splatoon 3 Splatfest lifecycle notices (`announced`, `started`, `halftime`, `result`) are emitted by Pakka's Splatfest watcher (`internal/splatfest`); S1/S2 result posts skip cleanly with a staff alert if no matches or leader are recorded. Live-event lifecycle notices (`announced`, `started`, `result`) for Splatoon 3 events, Mario Kart 8 / 8 Deluxe Weekend Cups, ARMS Party Crash, Pokémon SV Tera Raids, and Tetris 99 Maximus Cups are emitted by `internal/liveevents`. Custom course posts still wait for game servers to call `POST /v1/publisher/events`.
 - Splatoon 3 scheduling sets metadata, optional phase decryption keys, and team entry/results on NPLN; Splatoon 2 schedules update native BCAT (`bcatserve`) and track matches via `switch-nex`.
 

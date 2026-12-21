@@ -148,12 +148,18 @@ for interrupted deliveries.
 
 ## Multi-host
 
-Extra hosts run the same image with `PAKKA_DISCORD_GATEWAY=false` (REST only, no
-second gateway session) and a local journal shipper posting to their own
-localhost `/v1/log-events`. Each instance announces with its own hostname. Run
-the status monitor, welcomer and eShop watcher on one host only to avoid
-duplicates. The eShop sync command must run on a host with the hbstore-tools
-checkout, toolchain and keys.
+Run one Pakka instance on core and bind the host port to `127.0.0.1:24800`.
+Keep the gateway, publisher, state, status monitor and scheduled jobs on core.
+If enabled, the eShop sync command needs its checkout, toolchain and keys there.
+
+For each remote host, allow TCP 22 from core over NetBird. Pin the SSH host key
+and use a dedicated identity with a forced read-only command restricted to the
+core peer. Disable forwarding and terminal access. The remote command follows
+new operational events and emits only numeric capacity readings and generic
+unit failure notices. Revalidate each record on core, assign a trusted host
+label and post to the loopback log endpoint. Check for HTTP 202 after a capacity
+reading. A disconnected stream resumes with new events and does not replay
+history. Keep SSH keys outside the container and model environment.
 
 ## Discord warning policy
 
