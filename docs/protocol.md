@@ -32,6 +32,8 @@ Listens on `PAKKA_ADDR` (default `127.0.0.1:24800`).
 Live-check targets come only from the environment, never from requests. Fixture
 scenarios: `all-pass`, `local-misconfig`, `service-outage`.
 
+- `GET /v1/staff/activity` uses the ticket bridge bearer key and returns private, uncached JSON entries with id, at, stream and message. Only the Community staff backend should fetch this feed. It applies current channel permissions before returning any entry.
+
 ## Discord
 
 Staff commands use prefix `!pakka` (`PAKKA_DISCORD_PREFIX`):
@@ -42,9 +44,9 @@ Staff commands use prefix `!pakka` (`PAKKA_DISCORD_PREFIX`):
 - `eshop` - eShop update watch status
 - `splatfest [status] [s1|s2|s3]` - Splatfest status (staff: `results`, `dry-run`, `propose`, `reward`, `approve`, `reject`, `poll`, `cancel s3 <id>`)
 - `events [status] [kind]` - Live events status across S3/MK8/MK8D/ARMS/SV/T99 (staff: `dry-run`, `propose`, `reward`, `approve`, `reject`, `poll`, `cancel <kind> <id>`)
-- `mod list|show|warn|reverse|dismiss|silence|kick|ban` - moderation review queue (staff only; buttons on review cards also act)
+- `mod list|show|warn|reverse|dismiss|silence|kick|ban` - moderation review queue (staff only, new case notices appear in Community)
 
-Public mentions, commands and direct replies receive the Community help link.
+Public mentions, commands and direct replies receive the Community help link only in the primary help channel.
 Only staff commands run in approved channels. All chat-bound output is redacted (IPs, tokens,
 secrets, paths). Discord identity is never treated as an OpenPak account.
 
@@ -56,7 +58,7 @@ Gateway intents required: Message Content, Server Members (moderator roles). Wit
   `=tcp://host:port`) every `PAKKA_STATUS_INTERVAL` (60s); posts up/down
   transitions only. The first poll baselines, so restarts never flood.
 - Log watching: filters shipped units by `PAKKA_LOG_WATCH_UNITS` (glob list),
-  warning+ to the ops alerts channel, moderation signals to the modlog channel,
+  warning+ and moderation signals to Community staff logs,
   30-minute cooldown per distinct message.
 - eShop watch: polls the store catalog (`PAKKA_ESHOP_API_BASE`, `nx-shop`) and upstream
   GitHub releases every `PAKKA_ESHOP_INTERVAL` (1h), retrying transient catalog

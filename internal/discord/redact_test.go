@@ -98,6 +98,7 @@ func TestReplyRedactsInfra(t *testing.T) {
 func TestRoutingIndependentOfCommandChannels(t *testing.T) {
 	b := testBot()
 	b.channels["hackathon"] = true
+	b.redirectChannel = "setup1"
 	b.router = NewRouter(keywordClassifier{}, "setup1", "conn1", "bug1", 0, nil)
 	mismatch := supportMsg("setup1", "u1", "cannot connect to lobby")
 	if posts := handle(t, b, mismatch); len(posts) != 1 || posts[0] != communityHelp {
@@ -116,7 +117,7 @@ func TestMention(t *testing.T) {
 	if posts := handle(t, b, incoming("<@999> help")); len(posts) != 1 || !strings.Contains(posts[0], "diagnostics") {
 		t.Errorf("mention help: %v", posts)
 	}
-	if posts := handle(t, b, incoming("<@!999>")); len(posts) != 1 || posts[0] != communityHelp {
+	if posts := handle(t, b, incoming("<@!999>")); len(posts) != 0 {
 		t.Fatal(posts)
 	}
 	// Unknown IDs are not mentions.

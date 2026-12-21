@@ -404,6 +404,15 @@ func TestCommunityRedirectSkipsPublicTriage(t *testing.T) {
 		if ch == "general" {
 			in.ReplyToAuthorID = "999"
 		}
+		if ch != "help" {
+			for _, msg := range []string{"please help", "<@999> help", "hello <@!999>", "!pakka help"} {
+				in.Content = msg
+				if got := handle(t, bot, in); len(got) != 0 {
+					t.Fatalf("redirect outside help in %s: %v", ch, got)
+				}
+			}
+			continue
+		}
 		if got := handle(t, bot, in); len(got) != 1 || got[0] != communityHelp {
 			t.Fatalf("%s: %v", ch, got)
 		}

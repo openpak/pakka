@@ -156,7 +156,7 @@ func TestFreeTextNeverRunsAgent(t *testing.T) {
 	b.ownID = "999"
 	m := &recordingImageModel{}
 	b.model = m
-	if posts := handle(t, b, incoming("<@999> check services")); len(posts) != 1 || posts[0] != communityHelp || m.calls != 0 {
+	if posts := handle(t, b, incoming("<@999> check services")); len(posts) != 0 || m.calls != 0 {
 		t.Fatal(posts, m.calls)
 	}
 }

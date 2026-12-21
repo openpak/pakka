@@ -72,6 +72,7 @@ func staffBot() *Bot {
 func TestRedirectAndCooldown(t *testing.T) {
 	for _, text := range []string{"!pakka help", "!pakka", "!pakka run all-pass", "!pakka network", "!pakka investigate live x", "!pakka frobnicate", "<@999> help", "hello <@999>"} {
 		b := testBot()
+		b.redirectChannel = "c1"
 		b.ownID = "999"
 		in := incoming(text)
 		if got := handle(t, b, in); len(got) != 1 || got[0] != communityHelp {
@@ -121,7 +122,7 @@ func TestAckCommands(t *testing.T) {
 		in := incoming("!pakka " + cmd)
 		in.AuthorID = "player" + cmd
 		denied := handle(t, b, in)
-		if len(denied) != 1 || denied[0] != communityHelp {
+		if len(denied) != 0 {
 			t.Fatalf("unprivileged alert command: %v", denied)
 		}
 	}
@@ -135,6 +136,7 @@ func TestAckCommands(t *testing.T) {
 func TestGuildAllowlist(t *testing.T) {
 	b := testBot()
 	b.guilds["g1"] = true
+	b.redirectChannel = "c1"
 	if posts := handle(t, b, incoming("!pakka help")); len(posts) != 1 {
 		t.Errorf("allowed guild got %d replies", len(posts))
 	}
@@ -200,7 +202,7 @@ func TestListenChannels(t *testing.T) {
 	}
 	other := incoming("!pakka help")
 	other.ChannelID = "c2"
-	if posts := handle(t, b, other); len(posts) != 1 || posts[0] != communityHelp {
+	if posts := handle(t, b, other); len(posts) != 0 {
 		t.Errorf("unlisted channel got %d replies", len(posts))
 	}
 }
@@ -279,7 +281,7 @@ func TestMentionOwnerBypass(t *testing.T) {
 	}
 	pleb := incoming("<@999> help")
 	pleb.AuthorID = "u9"
-	if posts := handle(t, b, pleb); len(posts) != 1 || posts[0] != communityHelp {
+	if posts := handle(t, b, pleb); len(posts) != 0 {
 		t.Errorf("non-owner mention got %d replies", len(posts))
 	}
 }
@@ -317,7 +319,7 @@ func TestPrivilegedAccessRequiresCurrentStaff(t *testing.T) {
 	b := testBot()
 	b.ownID = "999"
 	in := incoming("<@999> help")
-	if posts := handle(t, b, in); len(posts) != 1 || posts[0] != communityHelp {
+	if posts := handle(t, b, in); len(posts) != 0 {
 		t.Fatal("empty role configuration opened privileged mentions")
 	}
 	owner := "u1"

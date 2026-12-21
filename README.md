@@ -101,7 +101,7 @@ Staff commands (prefix `!pakka`, configurable via `PAKKA_DISCORD_PREFIX`):
 - `!pakka events [status] [kind]` — Live events status across Splatoon 3 (Big Run, Eggstra Work, Challenges), Mario Kart 8 / 8 Deluxe cups, ARMS Party Crash, Pokémon SV Tera Raids, and Tetris 99 Maximus Cups (staff: `dry-run`, `propose`, `reward`, `approve`, `reject`, `poll`, `cancel <kind> <id>`)
 - `!pakka mod list|show|warn|reverse|dismiss|silence|kick|ban` — review and act on flagged chat moderation cases (staff only)
 
-Discord now points players to the Community app for Help, Video guides and private tickets. Public support, bug reports, mentions and ordinary DMs receive a fixed redirect. The gateway skips support classification, image inspection and free-text answers. Moderation still screens eligible guild messages. Existing ticket follow-ups are described in [ticket intake](docs/deploy.md#ticket-intake).
+Discord now points players to the Community app for Help, Video guides and private tickets. Only the primary help channel (`PAKKA_DISCORD_SETUP_CHANNEL`) gets public redirects. Mentions, replies and player commands elsewhere stay silent. Ordinary DMs retain private guidance. The gateway skips support classification, image inspection and free-text answers. Moderation still screens eligible guild messages. Existing ticket follow-ups are described in [ticket intake](docs/deploy.md#ticket-intake).
 
 Commands require a configured moderator role or the current guild owner in an allowed channel. Set `PAKKA_MOD_GUILD` to restrict staff tools to one guild.
 
@@ -122,7 +122,7 @@ after `PAKKA_STATUS_DOWN_AFTER` consecutive failures (default 3), and the
 posts carry triage inline: failing duration and bad-poll count going down,
 outage length coming back up. The first poll only baselines, so restarts
 never flood. With `PAKKA_DISCORD_ALERTS_CHANNEL` set, transitions are also
-mirrored there as tagged staff alerts (`[Area - service] ...` for targets
+recorded in Community as tagged staff alerts (`[Area - service] ...` for targets
 named `Area/service`, `[Status - name]` otherwise). `!pakka ack <service>
 [duration]` silences a flapping target (default 1h, recovery clears
 early); bare `!pakka ack` lists. `PAKKA_STATUS_DEPENDS`
@@ -130,14 +130,20 @@ early); bare `!pakka ack` lists. `PAKKA_STATUS_DEPENDS`
 parent is posted-down stays silent, and pages if still failing once the
 parent recovers.
 
+Community staff delivery: the configured Discord IDs for logs, alerts and
+moderation identify traffic to divert to **Staff → Logs**. Pakka keeps the latest
+100 sanitized entries per stream in durable storage. Staff can filter by
+service, error and moderation. Review summaries omit excerpts and user details.
+Use the case ID with staff commands in an authorized command channel. No new
+Discord review cards are sent, even when storage fails.
+
 Log watching: a host service on core submits filtered operational signals
 to the loopback `POST /v1/log-events` endpoint. Core collects remote signals
 over restricted SSH on NetBird.
 Pakka filters by `PAKKA_LOG_WATCH_UNITS` (glob list, default `openpak-*`),
 posts priority warning+ to `PAKKA_DISCORD_OPS_ALERTS_CHANNEL` and
 moderation signals to `PAKKA_DISCORD_MODLOG_CHANNEL`, with a 30-minute
-cooldown per distinct message. Point both at one #logs channel to merge
-the streams; actionable `[Area - service]` alerts go to
+cooldown per distinct message. Both feed Community staff logs. Actionable `[Area - service]` alerts go to
 `PAKKA_DISCORD_ALERTS_CHANNEL` instead. The ingest endpoint is reachable
 only through loopback on the core host.
 
@@ -229,7 +235,7 @@ Deploy confirmations: `POST /v1/announce` (`channel`, `text`) relays one
 operator post to Discord (localhost-only, redacted, 2000 chars max).
 Verify `/healthz` first, then confirm from the workstation with
 `clients/tools/pakka-announce.sh <channel-id> <text...>` — e.g.
-`[Switch - nx-baas] deployed v1.2.3, healthy` to #alerts.
+`[Switch - nx-baas] deployed v1.2.3, healthy` to Community staff alerts.
 
 Feature announcements: `clients/tools/announce-feature.sh "<title>" "<text>" "<image-url>"`
 posts one feature everywhere in one command: Discord #announcements (the

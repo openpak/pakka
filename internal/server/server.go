@@ -50,6 +50,7 @@ type Options struct {
 	ModIngestKey           string
 	Tickets                *discord.TicketBridge // nil = unified ticket events off
 	TicketResolver         *tickets.Client
+	StaffFeed              *discord.StaffFeed
 	TicketsIngestKey       string
 	Triage                 *discord.TriageMonitor // nil = triage callbacks return 503
 	T3CallbackKey          string
@@ -79,6 +80,7 @@ type Server struct {
 	modIngestKey           string
 	tickets                *discord.TicketBridge
 	ticketResolver         *tickets.Client
+	staffFeed              *discord.StaffFeed
 	ticketsIngestKey       string
 	triage                 *discord.TriageMonitor
 	t3CallbackKey          string
@@ -111,6 +113,7 @@ func New(opts Options) *Server {
 		modIngestKey:     opts.ModIngestKey,
 		tickets:          opts.Tickets,
 		ticketResolver:   opts.TicketResolver,
+		staffFeed:        opts.StaffFeed,
 		ticketsIngestKey: opts.TicketsIngestKey,
 		triage:           opts.Triage,
 		t3CallbackKey:    strings.TrimSpace(opts.T3CallbackKey),
@@ -128,6 +131,19 @@ func (s *Server) Handler() http.Handler {
 	if s.fairPlay != nil {
 		mux.Handle("POST /v1/fair-play", s.fairPlay)
 	}
+	mux.HandleFunc("GET /v1/staff/activity", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		if s.ticketsIngestKey == "" || !keyEqual(r.Header.Get("Authorization"), "Bearer "+s.ticketsIngestKey) {
+			http.Error(w, "unauthorized", 401)
+			return
+		}
+		if s.staffFeed == nil {
+			http.Error(w, "unavailable", 503)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(s.staffFeed.Events())
+	})
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /readyz", s.healthz)
 	mux.HandleFunc("POST /v1/runs", s.createRun)

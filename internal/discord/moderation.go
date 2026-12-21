@@ -274,6 +274,10 @@ func (b *Bot) postModReview(c moderation.Case) (string, string, error) {
 	if b.modExec == nil || b.modReviewChannel == "" {
 		return "", "", nil
 	}
+	if b.staffFeed.handles(b.modReviewChannel) {
+		id, err := b.staffFeed.post("moderation", "", reviewSummary(c))
+		return b.modReviewChannel, id, err
+	}
 	content := formatModReview(c)
 	components := modReviewComponents(c)
 	msgID, err := b.modExec.PostReview(b.modReviewChannel, content, components)
@@ -281,6 +285,24 @@ func (b *Bot) postModReview(c moderation.Case) (string, string, error) {
 		return "", "", err
 	}
 	return b.modReviewChannel, msgID, nil
+}
+
+func reviewSummary(c moderation.Case) string {
+	status := string(c.Status)
+	if c.FirstApprover != "" && c.Status == moderation.StatusOpen {
+		status = "awaiting second approval"
+	}
+	return fmt.Sprintf("Case %s · %s · %s · %s · %s", c.ID, c.Source, c.Severity, c.Category, status)
+}
+
+func (b *Bot) updateReview(c moderation.Case) {
+	if b.staffFeed.handles(c.ReviewChannelID) {
+		if _, err := b.staffFeed.post("moderation", c.ReviewMessageID, reviewSummary(c)); err != nil {
+			b.log.Error("save review update", "err", err)
+		}
+		return
+	}
+	_ = b.modExec.UpdateReview(c.ReviewChannelID, c.ReviewMessageID, formatModReview(c), modReviewComponents(c))
 }
 
 func formatModReview(c moderation.Case) string {
@@ -619,7 +641,7 @@ func (b *Bot) execModAction(id, action string, dur time.Duration, modID, reason 
 			return err.Error()
 		}
 		if b.modExec != nil && updated.ReviewMessageID != "" {
-			_ = b.modExec.UpdateReview(updated.ReviewChannelID, updated.ReviewMessageID, formatModReview(updated), modReviewComponents(updated))
+			b.updateReview(updated)
 		}
 		if action == "approve" {
 			return "Ban requested. A second moderator must confirm."
@@ -692,7 +714,7 @@ func (b *Bot) execModAction(id, action string, dur time.Duration, modID, reason 
 		return fmt.Sprintf("could not resolve `%s`: %s", c.ID, err)
 	}
 	if b.modExec != nil && resolved.ReviewChannelID != "" && resolved.ReviewMessageID != "" {
-		_ = b.modExec.UpdateReview(resolved.ReviewChannelID, resolved.ReviewMessageID, formatModReview(resolved), modReviewComponents(resolved))
+		b.updateReview(resolved)
 	}
 	return fmt.Sprintf("case `%s` marked **%s**", resolved.ID, resolved.Status)
 }

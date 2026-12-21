@@ -87,6 +87,10 @@ func run() error {
 		return err
 	}
 	defer st.Close()
+	feed, err := discord.NewStaffFeed(st, cfg)
+	if err != nil {
+		return fmt.Errorf("load staff activity: %w", err)
+	}
 
 	var statusMonitor *discord.Monitor
 	var bot *discord.Bot
@@ -99,6 +103,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		b.SetStaffFeed(feed)
 		if cfg.DiscordGateway {
 			if err := b.Start(); err != nil {
 				return fmt.Errorf("discord: %w", err)
@@ -197,6 +202,7 @@ func run() error {
 			ModIngestKey:     cfg.ModIngestKey,
 			Tickets:          ticketBridge,
 			TicketResolver:   ticketResolver,
+			StaffFeed:        feed,
 			TicketsIngestKey: cfg.TicketsIngestKey,
 			Triage:           bot.Triage(),
 			T3CallbackKey:    cfg.T3WebhookSecret,

@@ -523,11 +523,15 @@ type TriageAttachmentFetcher interface {
 }
 
 type sessionTriageReplier struct {
+	feed   *StaffFeed
 	s      *discordgo.Session
 	redact []string
 }
 
 func (r sessionTriageReplier) Reply(channelID, guildID, replyToMessageID, content string) (string, error) {
+	if r.feed.handles(channelID) {
+		return r.PostStaff(channelID, content, nil)
+	}
 	text := truncate(RedactWith(content, r.redact))
 	if replyToMessageID != "" {
 		msg, err := r.s.ChannelMessageSendReply(channelID, text, &discordgo.MessageReference{
@@ -548,6 +552,9 @@ func (r sessionTriageReplier) Reply(channelID, guildID, replyToMessageID, conten
 }
 
 func (r sessionTriageReplier) EditReply(channelID, messageID, content string) error {
+	if r.feed.handles(channelID) {
+		return r.UpdateStaff(channelID, messageID, content, nil)
+	}
 	_, err := r.s.ChannelMessageEdit(channelID, messageID, truncate(RedactWith(content, r.redact)))
 	return err
 }
@@ -561,6 +568,9 @@ func (r sessionTriageReplier) Typing(channelID string) error {
 }
 
 func (r sessionTriageReplier) PostStaff(channelID, content string, components []discordgo.MessageComponent) (string, error) {
+	if r.feed.handles(channelID) {
+		return r.feed.post(r.feed.routes[channelID], "", RedactWith(content, r.redact))
+	}
 	msg, err := r.s.ChannelMessageSendComplex(channelID, &discordgo.MessageSend{
 		Content:    truncate(RedactWith(content, r.redact)),
 		Components: components,
@@ -572,6 +582,10 @@ func (r sessionTriageReplier) PostStaff(channelID, content string, components []
 }
 
 func (r sessionTriageReplier) UpdateStaff(channelID, messageID, content string, components []discordgo.MessageComponent) error {
+	if r.feed.handles(channelID) {
+		_, err := r.feed.post(r.feed.routes[channelID], messageID, RedactWith(content, r.redact))
+		return err
+	}
 	text := truncate(RedactWith(content, r.redact))
 	if components == nil {
 		components = []discordgo.MessageComponent{}
@@ -1659,7 +1673,7 @@ func (b *Bot) Triage() *TriageMonitor {
 
 // TriageReplier returns a redacting Discord replier backed by the bot's session.
 func (b *Bot) TriageReplier() TriageReplier {
-	return sessionTriageReplier{s: b.session, redact: b.redactExtra}
+	return sessionTriageReplier{feed: b.staffFeed, s: b.session, redact: b.redactExtra}
 }
 
 // HandleTriageButton handles staff clicks on #alerts bug-report action buttons

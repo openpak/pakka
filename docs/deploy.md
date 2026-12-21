@@ -38,6 +38,10 @@ Choose one authentication method.
 - set `PAKKA_AGY_GEMINI_API_KEY` (uses Gemini API key mode without a Google account session), or
 - mount Google Cloud ADC credentials and set `AGY_ADC_AUTH=true`.
 
+### Community staff routing
+
+Keep the existing Discord IDs for modlog, ops alerts, alerts and moderation review configured as routing keys, separate from public publishing and command channels. Pakka diverts them to the Community staff activity feed. Verify that the website ticket bridge key matches Pakka's ticket ingest key. Staff need history and management rights for private logs and each source channel. Failures never fall back to Discord. Use another authorized staff channel for case commands.
+
 ### Model capacity and operational alerts
 
 `PAKKA_AGY_MAX_CONCURRENT` defaults to eight CLI processes across all model
@@ -113,7 +117,7 @@ For [player chat](chat.md), share `PAKKA_CHAT_KEY` with the website, set `PAKKA_
 | `PAKKA_AGY_MONITOR_MODEL`, `PAKKA_AGY_MONITOR_EFFORT` | fast/lightweight model for chat moderation screening and support routing |
 | `PAKKA_AGY_DECISION_MODEL`, `PAKKA_AGY_DECISION_EFFORT` | stronger model for investigations, `@pakka` agent, and moderation confirmation |
 | `PAKKA_AGY_PROVIDER`, `PAKKA_AGY_GEMINI_API_KEY`, `PAKKA_AGY_WORKDIR`, `PAKKA_AGY_TIMEOUT` | optional `agy` provider/auth/isolation overrides |
-| `PAKKA_MOD_MONITOR`, `PAKKA_DISCORD_MOD_REVIEW_CHANNEL`, `PAKKA_MOD_CHANNELS`, `PAKKA_MOD_COOLDOWN`, `PAKKA_MOD_MIN_SEVERITY`, `PAKKA_MOD_INGEST_KEY` | conversation moderation monitor and Discord moderator review/action queue |
+| `PAKKA_MOD_MONITOR`, `PAKKA_DISCORD_MOD_REVIEW_CHANNEL`, `PAKKA_MOD_CHANNELS`, `PAKKA_MOD_COOLDOWN`, `PAKKA_MOD_MIN_SEVERITY`, `PAKKA_MOD_INGEST_KEY` | conversation moderation monitor and Community review notices |
 | `PAKKA_INVESTIGATE_STEPS` | investigation step limit |
 | `PAKKA_DISCORD_TOKEN` | enables the bot; channel/guild/role IDs per `.env.example` |
 | `PAKKA_FLUXER_ORIGIN`, `PAKKA_FLUXER_UPDATES_CHANNEL`, `PAKKA_FLUXER_BOT_TOKEN` | Optional [Fluxer Updates mirror](publisher.md#fluxer-updates). Set all three only on the publisher host after verifying channel permissions. |
@@ -226,7 +230,7 @@ Check the service logs before retrying interrupted writes.
 
 ## Ticket intake
 
-New support requests start in the Community app or website. The Discord gateway sends a static Community redirect for commands from players, mentions, direct replies, ordinary DMs and top-level posts in configured help, setup, connection, bug and matchmaking channels. It limits repeated redirects to one per user per channel every ten minutes. Existing ticket buttons and forms respond privately with the new instructions. The staff panel command posts a link. Automatic welcomes and matchmaking expiry are retired.
+New support requests start in the Community app or website. Only the primary help channel (`PAKKA_DISCORD_SETUP_CHANNEL`) receives redirects for player commands, mentions, direct replies and top-level posts. Leave it empty to disable all guild redirects. Ordinary DMs retain private guidance. It limits repeated redirects to one per user per channel every ten minutes. Existing ticket buttons and forms respond privately with the new instructions. The staff panel command posts a link. Automatic welcomes and matchmaking expiry are retired.
 
 For an active Discord-origin ticket only, a DM beginning with `#123 ` followed by a message or attachment can add a follow-up. Pakka verifies the original sender and active status before fetching a file. Linked accounts alone do not enable DM delivery of website or app replies. Private staff ticket mirrors, ticket assistance, moderation, operational alerts and publishing remain enabled. Keep the gateway and ticket bridge configured while those workflows depend on them.
 

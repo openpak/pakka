@@ -50,8 +50,9 @@ type Incoming struct {
 
 // Bot serves Pakka commands on Discord.
 type Bot struct {
+	staffFeed        *StaffFeed
 	redirects        redirectLimiter
-	supportChannels  map[string]bool
+	redirectChannel  string
 	session          *discordgo.Session
 	runner           *diagnostics.Runner
 	investigator     *investigate.Investigator
@@ -103,7 +104,7 @@ func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investi
 	})
 	s.Identify.Intents = discordgo.IntentsGuildMessages | discordgo.IntentsDirectMessages | discordgo.IntentsMessageContent | discordgo.IntentsGuildMembers
 	b := &Bot{
-		supportChannels: toSet(append([]string{cfg.SupportSetupChannel, cfg.SupportConnectionChannel, cfg.SupportBugChannel, cfg.MatchmakingChannel}, cfg.SupportHelpChannels...)),
+		redirectChannel: cfg.SupportSetupChannel,
 		session:         s, runner: runner, investigator: inv, model: model,
 		prefix: cfg.DiscordPrefix, guilds: toSet(cfg.DiscordGuilds),
 		channels: toSet(cfg.DiscordChannels), ops: toSet(cfg.DiscordOpsChannels),
@@ -421,6 +422,10 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 	if len(b.guilds) > 0 && !b.guilds[in.GuildID] {
 		return
 	}
+	if b.staffFeed.handles(in.ChannelID) {
+		b.submitModeration(in)
+		return
+	}
 	if b.tickets != nil && b.tickets.handleThreadCommand(ctx, b, sender, in) {
 		return
 	}
@@ -441,8 +446,10 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 			return
 		}
 	}
-	scoped := in.ChannelID != "" && (b.supportChannels[in.ChannelID] || b.botChannelKind(in.ChannelID) != "")
-	if (mention || b.targetsBot(content, in.ReplyToAuthorID) || scoped && (content != "" || len(in.Attachments) > 0) && in.ReplyToAuthorID == "") && b.redirects.allow(in) {
+	if b.redirectChannel == "" || in.ChannelID != b.redirectChannel {
+		return
+	}
+	if (mention || b.targetsBot(content, in.ReplyToAuthorID) || (content != "" || len(in.Attachments) > 0) && in.ReplyToAuthorID == "") && b.redirects.allow(in) {
 		b.reply(sender, in.ChannelID, communityHelp)
 	}
 }
@@ -736,7 +743,7 @@ func (b *Bot) reply(sender Sender, channelID, content string) {
 // RedactingSender wraps the session so monitor, welcomer, and log-watcher
 // announcements are redacted before send.
 func (b *Bot) RedactingSender() Sender {
-	return Redacting(b.session, b.redactExtra...)
+	return Redacting(staffSender{b.session, b.staffFeed}, b.redactExtra...)
 }
 
 // NewsRedactingSender returns a redacting Sender that also auto-publishes
