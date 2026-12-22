@@ -624,11 +624,11 @@ func TestAssistPrivateDraft(t *testing.T) {
 	store := newFakeTicketStore()
 	store.items[42] = tickets.Ticket{ID: 42, Subject: "Setup"}
 	store.msgs[42] = []*tickets.Message{{Body: "Visible question"}, {Internal: true, Body: "private note"}}
-	model := &fakeTriageModel{replies: []agy.Message{{Role: agy.RoleAssistant, Content: `{"verdict":"help","valid":true,"suggested_reply":"Please retry."}`}}}
+	model := &fakeTriageModel{replies: []agy.Message{{Role: agy.RoleAssistant, Content: `{"verdict":"help","valid":true,"staff_summary":"Setup question","suggested_reply":"Please retry."}`}}}
 	rep := &fakeTriageReplier{}
 	tb := &TicketBridge{store: store, triage: NewTriageMonitor(TriageOptions{Model: model, Replier: rep, TicketsEnabled: true})}
-	v, ok := tb.AssistTicket(t.Context(), 42, "staff", "draft")
-	if !ok || v != "Please retry." || len(rep.staff) != 0 || len(model.prompts) != 1 || strings.Contains(model.prompts[0], "private note") || !strings.Contains(model.prompts[0], "Visible question") {
+	v, ok := tb.AssistTicketDetail(t.Context(), 42, "staff", "draft", "")
+	if !ok || v.Result != "Please retry." || v.StaffSummary != "Setup question" || len(rep.staff) != 0 || len(model.prompts) != 1 || strings.Contains(model.prompts[0], "private note") || !strings.Contains(model.prompts[0], "Visible question") {
 		t.Fatal("draft isolation")
 	}
 	if _, ok = tb.AssistTicket(t.Context(), 42, "staff", "t3"); ok {
