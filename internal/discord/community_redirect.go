@@ -21,10 +21,6 @@ func (l *redirectLimiter) allow(in Incoming) bool {
 		l.next = make(map[[2]string]time.Time)
 	}
 	key := [2]string{in.ChannelID, in.AuthorID}
-	if in.GuildID != "" {
-		// Everyone in the channel can see the same reply.
-		key[1] = ""
-	}
 	if now.Before(l.next[key]) {
 		return false
 	}

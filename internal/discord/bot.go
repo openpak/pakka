@@ -52,7 +52,6 @@ type Incoming struct {
 type Bot struct {
 	staffFeed        *StaffFeed
 	redirects        redirectLimiter
-	redirectChannel  string
 	session          *discordgo.Session
 	runner           *diagnostics.Runner
 	investigator     *investigate.Investigator
@@ -104,8 +103,7 @@ func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investi
 	})
 	s.Identify.Intents = discordgo.IntentsGuildMessages | discordgo.IntentsDirectMessages | discordgo.IntentsMessageContent | discordgo.IntentsGuildMembers
 	b := &Bot{
-		redirectChannel: cfg.SupportSetupChannel,
-		session:         s, runner: runner, investigator: inv, model: model,
+		session: s, runner: runner, investigator: inv, model: model,
 		prefix: cfg.DiscordPrefix, guilds: toSet(cfg.DiscordGuilds),
 		channels: toSet(cfg.DiscordChannels), ops: toSet(cfg.DiscordOpsChannels),
 		modRoles:    toSet(cfg.DiscordModRoles),
@@ -141,7 +139,7 @@ func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investi
 	s.AddHandler(b.onMessage)
 	s.AddHandler(b.onMessageUpdate)
 	s.AddHandler(b.onInteraction)
-	log.Info("Discord community redirects enabled")
+	log.Info("Discord gateway handlers registered")
 	return b, nil
 }
 
@@ -445,17 +443,6 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 			b.runCommand(ctx, sender, in, args)
 			return
 		}
-	}
-	if b.redirectChannel == "" || in.ChannelID != b.redirectChannel {
-		return
-	}
-	explicitHelp := mention && strings.EqualFold(rest, "help")
-	if prefixed {
-		fields := strings.Fields(content)
-		explicitHelp = len(fields) == 2 && fields[0] == b.prefix && strings.EqualFold(fields[1], "help")
-	}
-	if explicitHelp && b.redirects.allow(in) {
-		b.reply(sender, in.ChannelID, communityHelp)
 	}
 }
 

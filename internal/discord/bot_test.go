@@ -69,11 +69,10 @@ func staffBot() *Bot {
 	return b
 }
 
-func TestRedirectAndCooldown(t *testing.T) {
+func TestPublicHelpStaysSilent(t *testing.T) {
 	b := testBot()
-	b.redirectChannel = "c1"
 	b.ownID = "999"
-	for _, text := range []string{"hi", "please help", "!pakka", "!pakkahelp", "!pakka network", "<@999>", "hello <@999>", "<@999> help me", communityHelp} {
+	for _, text := range []string{"!pakka help", "<@999> help", "hi", "please help", "!pakka", "!pakkahelp", "!pakka network", "<@999>", "hello <@999>", "<@999> help me", communityHelp} {
 		if got := handle(t, b, incoming(text)); len(got) != 0 {
 			t.Fatalf("unexpected redirect for %q: %v", text, got)
 		}
@@ -83,21 +82,17 @@ func TestRedirectAndCooldown(t *testing.T) {
 	if got := handle(t, b, reply); len(got) != 0 {
 		t.Fatal(got)
 	}
-	for _, text := range []string{"!pakka help", "<@999> Help"} {
-		b := testBot()
-		b.redirectChannel = "c1"
-		b.ownID = "999"
-		in := incoming(text)
-		if got := handle(t, b, in); len(got) != 1 || got[0] != communityHelp {
-			t.Fatalf("%s: %v", text, got)
-		}
-		if len(handle(t, b, in)) != 0 {
-			t.Fatal("repeat redirect")
-		}
-		in.AuthorID = "other"
-		if len(handle(t, b, in)) != 0 {
-			t.Fatal("repeat public redirect from another user")
-		}
+}
+
+func TestPrivateHelpCooldown(t *testing.T) {
+	b := testBot()
+	in := incoming("help")
+	in.GuildID = ""
+	if got := handle(t, b, in); len(got) != 1 || got[0] != communityHelp {
+		t.Fatal(got)
+	}
+	if got := handle(t, b, in); len(got) != 0 {
+		t.Fatal(got)
 	}
 }
 
@@ -147,9 +142,8 @@ func TestAckCommands(t *testing.T) {
 }
 
 func TestGuildAllowlist(t *testing.T) {
-	b := testBot()
+	b := staffBot()
 	b.guilds["g1"] = true
-	b.redirectChannel = "c1"
 	if posts := handle(t, b, incoming("!pakka help")); len(posts) != 1 {
 		t.Errorf("allowed guild got %d replies", len(posts))
 	}

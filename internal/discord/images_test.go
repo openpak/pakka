@@ -391,7 +391,6 @@ func (s *fakeTicketImageStore) FetchAttachment(_ context.Context, _ int64, messa
 
 func TestRedirectSkipsImages(t *testing.T) {
 	b := staffBot()
-	b.redirectChannel = "c1"
 	b.ownID = "999"
 	m := &recordingImageModel{}
 	b.model = m
