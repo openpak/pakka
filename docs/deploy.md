@@ -230,7 +230,7 @@ Check the service logs before retrying interrupted writes.
 
 ## Ticket intake
 
-New support requests start in the Community app or website. Only the primary help channel (`PAKKA_DISCORD_SETUP_CHANNEL`) receives redirects for player commands, mentions, direct replies and top-level posts. Leave it empty to disable all guild redirects. Ordinary DMs retain private guidance. It limits repeated redirects to one per user per channel every ten minutes. Existing ticket buttons and forms respond privately with the new instructions. The staff panel command posts a link. Automatic welcomes and matchmaking expiry are retired.
+New support requests start in the Community app or website. In the primary help channel (`PAKKA_DISCORD_SETUP_CHANNEL`), only explicit `@Pakka help` or `!pakka help` requests trigger public guidance, at most once per channel every ten minutes. Leave the channel unset to disable public guidance. Ordinary DMs retain private guidance. DM guidance is limited to once every ten minutes per user. Existing ticket buttons and forms respond privately with the new instructions. The staff panel command posts a link. Automatic welcomes and matchmaking expiry are retired.
 
 For an active Discord-origin ticket only, a DM beginning with `#123 ` followed by a message or attachment can add a follow-up. Pakka verifies the original sender and active status before fetching a file. Linked accounts alone do not enable DM delivery of website or app replies. Private staff ticket mirrors, ticket assistance, moderation, operational alerts and publishing remain enabled. Keep the gateway and ticket bridge configured while those workflows depend on them.
 

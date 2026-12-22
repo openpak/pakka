@@ -398,7 +398,7 @@ func TestRedirectSkipsImages(t *testing.T) {
 	in := incoming("<@999>")
 	in.ReplyToMessageID = "original"
 	in.Attachments = []AttachmentInfo{{Filename: "screen.png", ContentType: "image/png"}}
-	if posts := handle(t, b, in); len(posts) != 1 || posts[0] != communityHelp || m.calls != 0 {
+	if posts := handle(t, b, in); len(posts) != 0 || m.calls != 0 {
 		t.Fatal(posts)
 	}
 }

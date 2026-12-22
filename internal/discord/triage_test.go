@@ -413,6 +413,7 @@ func TestCommunityRedirectSkipsPublicTriage(t *testing.T) {
 			}
 			continue
 		}
+		in.Content = "<@999> help"
 		if got := handle(t, bot, in); len(got) != 1 || got[0] != communityHelp {
 			t.Fatalf("%s: %v", ch, got)
 		}

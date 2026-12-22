@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-const communityHelp = "For help, open the **OpenPak Community app**. Try **Troubleshooting → Video guides** or **Help forum**. To open a private ticket, go to **Help → New request**. Download the app at https://openpak.org/downloads"
+const communityHelp = "For help, open the **OpenPak Community app**. Try **Troubleshooting → Video guides** or **Help forum**. To open a private ticket, go to **Help → New request**. Download the app at <https://openpak.org/downloads>"
 const legacyHelp = communityHelp + "\nTo follow up on an existing Discord ticket, start your message with its number, for example `#123`."
 
 type redirectLimiter struct {
@@ -21,6 +21,10 @@ func (l *redirectLimiter) allow(in Incoming) bool {
 		l.next = make(map[[2]string]time.Time)
 	}
 	key := [2]string{in.ChannelID, in.AuthorID}
+	if in.GuildID != "" {
+		// Everyone in the channel can see the same reply.
+		key[1] = ""
+	}
 	if now.Before(l.next[key]) {
 		return false
 	}

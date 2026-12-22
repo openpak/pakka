@@ -101,11 +101,11 @@ func TestRoutingIndependentOfCommandChannels(t *testing.T) {
 	b.redirectChannel = "setup1"
 	b.router = NewRouter(keywordClassifier{}, "setup1", "conn1", "bug1", 0, nil)
 	mismatch := supportMsg("setup1", "u1", "cannot connect to lobby")
-	if posts := handle(t, b, mismatch); len(posts) != 1 || posts[0] != communityHelp {
+	if posts := handle(t, b, mismatch); len(posts) != 0 {
 		t.Errorf("support routing broke under channel gating: %v", posts)
 	}
 	cmd := supportMsg("setup1", "u1", "!pakka help")
-	if posts := handle(t, b, cmd); len(posts) != 0 {
+	if posts := handle(t, b, cmd); len(posts) != 1 || posts[0] != communityHelp {
 		t.Errorf("command in support channel got %d replies", len(posts))
 	}
 }

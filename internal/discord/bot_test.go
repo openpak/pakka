@@ -70,7 +70,20 @@ func staffBot() *Bot {
 }
 
 func TestRedirectAndCooldown(t *testing.T) {
-	for _, text := range []string{"!pakka help", "!pakka", "!pakka run all-pass", "!pakka network", "!pakka investigate live x", "!pakka frobnicate", "<@999> help", "hello <@999>"} {
+	b := testBot()
+	b.redirectChannel = "c1"
+	b.ownID = "999"
+	for _, text := range []string{"hi", "please help", "!pakka", "!pakkahelp", "!pakka network", "<@999>", "hello <@999>", "<@999> help me", communityHelp} {
+		if got := handle(t, b, incoming(text)); len(got) != 0 {
+			t.Fatalf("unexpected redirect for %q: %v", text, got)
+		}
+	}
+	reply := incoming("thanks")
+	reply.ReplyToAuthorID = "999"
+	if got := handle(t, b, reply); len(got) != 0 {
+		t.Fatal(got)
+	}
+	for _, text := range []string{"!pakka help", "<@999> Help"} {
 		b := testBot()
 		b.redirectChannel = "c1"
 		b.ownID = "999"
@@ -82,8 +95,8 @@ func TestRedirectAndCooldown(t *testing.T) {
 			t.Fatal("repeat redirect")
 		}
 		in.AuthorID = "other"
-		if len(handle(t, b, in)) != 1 {
-			t.Fatal("shared cooldown")
+		if len(handle(t, b, in)) != 0 {
+			t.Fatal("repeat public redirect from another user")
 		}
 	}
 }

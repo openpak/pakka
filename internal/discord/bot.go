@@ -449,7 +449,12 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 	if b.redirectChannel == "" || in.ChannelID != b.redirectChannel {
 		return
 	}
-	if (mention || b.targetsBot(content, in.ReplyToAuthorID) || (content != "" || len(in.Attachments) > 0) && in.ReplyToAuthorID == "") && b.redirects.allow(in) {
+	explicitHelp := mention && strings.EqualFold(rest, "help")
+	if prefixed {
+		fields := strings.Fields(content)
+		explicitHelp = len(fields) == 2 && fields[0] == b.prefix && strings.EqualFold(fields[1], "help")
+	}
+	if explicitHelp && b.redirects.allow(in) {
 		b.reply(sender, in.ChannelID, communityHelp)
 	}
 }

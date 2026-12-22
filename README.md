@@ -101,7 +101,7 @@ Staff commands (prefix `!pakka`, configurable via `PAKKA_DISCORD_PREFIX`):
 - `!pakka events [status] [kind]` — Live events status across Splatoon 3 (Big Run, Eggstra Work, Challenges), Mario Kart 8 / 8 Deluxe cups, ARMS Party Crash, Pokémon SV Tera Raids, and Tetris 99 Maximus Cups (staff: `dry-run`, `propose`, `reward`, `approve`, `reject`, `poll`, `cancel <kind> <id>`)
 - `!pakka mod list|show|warn|reverse|dismiss|silence|kick|ban` — review and act on flagged chat moderation cases (staff only)
 
-Discord now points players to the Community app for Help, Video guides and private tickets. Only the primary help channel (`PAKKA_DISCORD_SETUP_CHANNEL`) gets public redirects. Mentions, replies and player commands elsewhere stay silent. Ordinary DMs retain private guidance. The gateway skips support classification, image inspection and free-text answers. Moderation still screens eligible guild messages. Existing ticket follow-ups are described in [ticket intake](docs/deploy.md#ticket-intake).
+Discord now points players to the Community app for Help, Video guides and private tickets. In the primary help channel (`PAKKA_DISCORD_SETUP_CHANNEL`), only explicit `@Pakka help` or `!pakka help` requests trigger public guidance, at most once per channel every ten minutes. Leave the channel unset to disable public guidance. Ordinary DMs retain private guidance. The gateway skips support classification, image inspection and free-text answers. Moderation still screens eligible guild messages. Existing ticket follow-ups are described in [ticket intake](docs/deploy.md#ticket-intake).
 
 Commands require a configured moderator role or the current guild owner in an allowed channel. Set `PAKKA_MOD_GUILD` to restrict staff tools to one guild.
 
@@ -401,7 +401,7 @@ PAKKA_COMMUNITY_FEED_DIR enables a read-only mirror of Pakka’s own public Disc
 
 ### Discord Help Channels, Video Guides & Community Help Forum
 
-Discord help channels send only the fixed Community redirect. They no longer seed new Help forum topics or look up individual error codes. Staff can still add topics and sync the multilingual catalog.
+The Discord help command sends a fixed Community link. Discord messages no longer seed new Help forum topics or look up individual error codes. Staff can still add topics and sync the multilingual catalog.
 
 - **Multi-language Community Help Forum sync:** Reusing `PAKKA_COMMUNITY_URL` and `PAKKA_COMMUNITY_PUBLISH_KEY` (`PAKKA_HELP_FORUM_SYNC`, default `true` when configured; interval `PAKKA_HELP_FORUM_SYNC_INTERVAL`, default `15m`), Pakka idempotently seeds and maintains all 19 curated problem guides (all 15 Video Guides plus core recurring troubleshooting topics) across every active public Help forum language channel on `openpak-chat` (`help`, `ayuda`, `ajuda`, `aide`, `hilfe`, `aiuto`, `ヘルプ`, `도움말`, `pomoc`, `hulp`, `помощь`).
 - **Staff commands:** `!pakka help-forum status`, `!pakka help-forum sync`, and `!pakka help-forum add <tag> <slug> | <title> | <body>`.
