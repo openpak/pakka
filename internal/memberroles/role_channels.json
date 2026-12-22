@@ -1,0 +1,52 @@
+{
+  "Switch": {
+    "forum": "📚・switch-games",
+    "games": {
+      "🌱・animal-crossing-new-horizons": "Animal Crossing: New Horizons",
+      "🏁・crash-team-racing-nitro-fueled": "Crash Team Racing Nitro-Fueled",
+      "🏁・mario-kart-8-deluxe": "Mario Kart 8 Deluxe",
+      "🧱・minecraft": "Minecraft",
+      "🎯・splatoon-3": "Splatoon 3",
+      "🍄・super-mario-odyssey": "Super Mario Odyssey",
+      "🥊・super-smash-bros-ultimate": "Super Smash Bros. Ultimate",
+      "🎯・splatoon-2": "Splatoon 2",
+      "🍄・super-mario-maker-2": "Super Mario Maker 2",
+      "🌾・stardew-valley": "Stardew Valley",
+      "🍄・super-mario-bros-wonder": "Super Mario Bros. Wonder",
+      "⚡・pokemon-scarlet-violet": "Pokemon Scarlet / Violet",
+      "🎲・super-mario-party-jamboree": "Super Mario Party Jamboree",
+      "👑・fall-guys": "Fall Guys",
+      "🚀・among-us": "Among Us",
+      "⚔️・castle-crashers-remastered": "Castle Crashers Remastered"
+    }
+  },
+  "Wii U": {
+    "forum": "📚・wii-u-games",
+    "games": {
+      "🏁・mario-kart-8": "Mario Kart 8",
+      "🎯・splatoon": "Splatoon"
+    }
+  },
+  "3DS": {
+    "forum": "📚・3ds-games",
+    "games": {
+      "🌱・animal-crossing-new-leaf": "Animal Crossing: New Leaf",
+      "🏁・mario-kart-7": "Mario Kart 7",
+      "⚔️・monster-hunter-4-ultimate": "Monster Hunter 4 Ultimate"
+    }
+  },
+  "Wii": {
+    "forum": "📚・wii-games",
+    "games": {
+      "🏁・mario-kart-wii": "Mario Kart Wii",
+      "🥊・super-smash-bros-brawl": "Super Smash Bros. Brawl"
+    }
+  },
+  "DS": {
+    "forum": "📚・ds-games",
+    "games": {
+      "🏁・mario-kart-ds": "Mario Kart DS",
+      "⚡・pokemon-black-white": "Pokemon Black / White"
+    }
+  }
+}

@@ -24,6 +24,7 @@ import (
 	"pakka/internal/config"
 	"pakka/internal/diagnostics"
 	"pakka/internal/discord"
+	"pakka/internal/memberroles"
 
 	"pakka/internal/eshop"
 	"pakka/internal/fairplay"
@@ -111,6 +112,7 @@ func run() error {
 			defer b.Stop()
 			log.Info("discord connected")
 			go b.RunStickyGuides(ctx, cfg.DiscordStickyChannels, cfg.StateDir)
+			go memberroles.Run(ctx, b.Session(), cfg.DiscordStaffGuild, cfg.StateDir, cfg.TicketsWebsiteURL, os.Getenv("PAKKA_MEMBERSHIP_KEY"), os.Getenv("PAKKA_ROLE_LAYOUT"), log)
 		} else {
 			log.Info("discord gateway disabled: REST-only alerts mode")
 		}
