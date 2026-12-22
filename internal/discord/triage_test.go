@@ -21,6 +21,7 @@ import (
 	"pakka/internal/config"
 	"pakka/internal/diagnostics"
 	"pakka/internal/investigate"
+	"pakka/internal/ops"
 )
 
 type fakeTriageModel struct {
@@ -983,5 +984,45 @@ func TestTicketReservesFinalReply(t *testing.T) {
 		if err != nil || out.SuggestedReply == "" || m.calls != steps || len(m.tools[0]) == 0 || len(m.tools[steps-1]) != 0 || len(m.prompts[steps-1]) > 4096+len("…") {
 			t.Fatalf("fast=%v calls=%d err=%v", fast, m.calls, err)
 		}
+	}
+}
+
+type exhaustedHelpModel struct{ calls int }
+
+func (m *exhaustedHelpModel) Complete(_ context.Context, msgs []agy.Message, tools []agy.Tool) (agy.Message, error) {
+	m.calls++
+	if m.calls == 1 {
+		return agy.Message{Role: agy.RoleAssistant, ToolCalls: []agy.ToolCall{{ID: "search", Function: agy.FunctionCall{Name: "docs_search", Arguments: `{"query":"window"}`}}}}, nil
+	}
+	return agy.Message{}, ops.ErrBudget
+}
+
+func TestHelpBudgetFailureKeepsVisibleHandoff(t *testing.T) {
+	rep := &fakeTriageReplier{}
+	tm := NewTriageMonitor(TriageOptions{Model: &exhaustedHelpModel{}, Replier: rep, HelpChannel: "help", BugChannel: "bugs"})
+	in := Incoming{ChannelID: "thread", MessageID: "thread", supportParent: "help", AuthorID: "user", Content: "Why is my window white?", helpLanguage: "Spanish"}
+	out, sent := tm.Process(context.Background(), in)
+	if !sent || out.Action != "needs_staff" || len(rep.replies) != 1 || len(rep.edits) != 1 || len(rep.deleted) != 0 || !strings.Contains(rep.replies[0].content, "equipo") {
+		t.Fatalf("unexpected handoff: %+v %+v", out, rep)
+	}
+	for _, parent := range []string{"help", "bugs"} {
+		in.ChannelID = parent + "-other"
+		in.supportParent = parent
+		if parent == "bugs" {
+			in.MessageID = in.ChannelID
+		}
+		if _, sent := tm.Process(context.Background(), in); sent || len(rep.replies) != 1 {
+			t.Fatal("unwanted fallback", parent)
+		}
+	}
+}
+
+func TestHelpResearchBounds(t *testing.T) {
+	search := agy.Message{Role: agy.RoleAssistant, ToolCalls: []agy.ToolCall{{ID: "lookup", Function: agy.FunctionCall{Name: "docs_search", Arguments: `{"query":"window"}`}}}}
+	model := &fakeTriageModel{replies: []agy.Message{search, search, {Content: `{"action":"needs_info","reply":"Which version?"}`}}}
+	tm := NewTriageMonitor(TriageOptions{Model: model, HelpChannel: "help", Docs: &fakeDocsSearcher{result: strings.Repeat("X", 60000)}})
+	out, sent := tm.Process(context.Background(), Incoming{ChannelID: "help", MessageID: "1", Content: "Why is my window white?"})
+	if !sent || out.Action != "needs_info" || model.calls != 3 || len(model.tools[2]) != 0 || len(model.prompts[1]) > 4100 {
+		t.Fatal("research limits", model.calls, out)
 	}
 }

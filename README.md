@@ -102,10 +102,12 @@ Staff commands (prefix `!pakka`, configurable via `PAKKA_DISCORD_PREFIX`):
 - `!pakka mod list|show|warn|reverse|dismiss|silence|kick|ban` — review and act on flagged chat moderation cases (staff only)
 
 With `PAKKA_DISCORD_PUBLIC_SUPPORT=true`, Pakka answers player questions in
-the configured Help, localized help and Bugs channels of `PAKKA_MOD_GUILD`.
+the configured Help and localized help channels of `PAKKA_MOD_GUILD`.
 In a Help forum, start a post with a question and choose a language and
 platform. Pakka uses the title and body, reads the language tag and replies
 inside the public thread. Follow up by replying to Pakka or mentioning it.
+If research fails on a new Help post, Pakka leaves a short reply and
+marks the post Needs staff when the status tag is available.
 Private threads and unrelated forums stay outside public triage.
 Pakka labels new questions Open and delivered answers Awaiting reply. Only
 the author's clear confirmation (for example “solved”, “ya funciona” or

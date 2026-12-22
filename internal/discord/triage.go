@@ -1204,9 +1204,14 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 
 	outcome, err := t.evaluate(runCtx, in, recent, images, now, sendPlaceholder)
 	if err != nil {
-		cleanupPlaceholder()
 		t.log.Warn("triage evaluation failed", "channel", in.ChannelID, "author", in.AuthorID, "err", err)
-		return TriageOutcome{}, false
+		starter := in.supportParent != "" && in.MessageID == in.ChannelID
+		if ctx.Err() != nil || t.ChannelKind(in.scopeID()) != "help" || !(starter || in.DirectMention || in.ReplyToBot) {
+			cleanupPlaceholder()
+			return TriageOutcome{}, false
+		}
+		// Keep the normal reply/edit and status path, without claiming a diagnosis.
+		outcome = TriageOutcome{Action: "needs_staff", Reply: helpUnavailable(t.replyLanguage(in)), Reason: "evaluation_failed"}
 	}
 
 	outcome.Action = strings.ToLower(strings.TrimSpace(outcome.Action))
@@ -1328,6 +1333,33 @@ func (t *TriageMonitor) replyLanguage(in Incoming) string {
 	return t.helpChannels[in.scopeID()]
 }
 
+func helpUnavailable(language string) string {
+	switch language {
+	case "Spanish":
+		return "No pude verificar una solución. Dejo la consulta para el equipo. Si falta, añade tu plataforma y la versión de la aplicación aquí."
+	case "Portuguese":
+		return "Não consegui confirmar uma solução. Vou deixar a questão para a equipe. Se faltar, indique aqui a plataforma e a versão do aplicativo."
+	case "German":
+		return "Ich konnte keine Lösung bestätigen. Das Team kann hier weiterhelfen. Ergänze bei Bedarf Plattform und App-Version."
+	case "French":
+		return "Je n’ai pas pu confirmer de solution. L’équipe peut prendre le relais ici. Précise la plateforme et la version de l’application si nécessaire."
+	case "Italian":
+		return "Non ho potuto verificare una soluzione. Lascio la richiesta allo staff. Se mancano, aggiungi piattaforma e versione dell’app."
+	case "Japanese":
+		return "解決方法を確認できませんでした。スタッフに引き継ぎます。まだ記載していない場合は、機種とアプリのバージョンをここに追記してください。"
+	case "Korean":
+		return "해결 방법을 확인하지 못했습니다. 담당자에게 넘길게요. 아직 적지 않았다면 플랫폼과 앱 버전을 여기에 추가해 주세요."
+	case "Polish":
+		return "Nie udało mi się potwierdzić rozwiązania. Zostawiam pytanie zespołowi. Jeśli brakuje informacji o platformie i wersji aplikacji, dodaj je tutaj."
+	case "Dutch":
+		return "Ik kon geen oplossing bevestigen. Het team kan hier verder helpen. Voeg zo nodig je platform en appversie toe."
+	case "Russian":
+		return "Не удалось подтвердить решение. Оставлю вопрос команде. Если ещё не указали платформу и версию приложения, добавьте их здесь."
+	default:
+		return "I couldn’t verify a fix. I’ll leave this for staff to review. If you haven’t already, please add your platform and app version here."
+	}
+}
+
 func (t *TriageMonitor) researchingText(in Incoming) string {
 	channelID := in.scopeID()
 	switch t.replyLanguage(in) {
@@ -1411,9 +1443,15 @@ func (t *TriageMonitor) evaluate(ctx context.Context, in Incoming, recent []tria
 		{Role: agy.RoleUser, Content: t.formatPrompt(in, recent, images, now), Images: images},
 	}
 	tools := t.tools()
-	for step := range t.steps {
+	steps := t.steps
+	help := t.ChannelKind(in.scopeID()) == "help"
+	if help {
+		// Each round resends the full prompt and images within one task budget.
+		steps = min(steps, 3)
+	}
+	for step := range steps {
 		stepTools := tools
-		if step == t.steps-1 {
+		if step == steps-1 {
 			// Force a final JSON verdict on the last step instead of looping tools.
 			stepTools = nil
 		}
@@ -1428,8 +1466,14 @@ func (t *TriageMonitor) evaluate(ctx context.Context, in Incoming, recent []tria
 		if onResearch != nil {
 			onResearch()
 		}
-		for _, tc := range reply.ToolCalls {
-			out := t.execTool(ctx, tc)
+		for i, tc := range reply.ToolCalls {
+			out := "Research limit reached. Answer using the available evidence."
+			if !help || i < 4 {
+				out = t.execTool(ctx, tc)
+				if help {
+					out = clipTriage(out, 4096)
+				}
+			}
 			messages = append(messages, agy.Message{Role: agy.RoleTool, ToolCallID: tc.ID, Content: out})
 		}
 	}
