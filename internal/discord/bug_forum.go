@@ -26,8 +26,8 @@ func (f *bugForum) matches(c *discordgo.Channel) bool {
 	return f != nil && c != nil && c.Type == discordgo.ChannelTypeGuildPublicThread && c.GuildID == f.guild && c.ParentID == f.parent
 }
 
-func (b *Bot) bugThread(in Incoming) *discordgo.Channel {
-	if b.bugs == nil || in.GuildID != b.bugs.guild || in.ChannelID == "" {
+func (b *Bot) supportThread(in Incoming) *discordgo.Channel {
+	if (b.bugs == nil || in.GuildID != b.bugs.guild) && (b.ideas == nil || in.GuildID != b.ideas.guild) || in.ChannelID == "" {
 		return nil
 	}
 	c, err := b.session.State.Channel(in.ChannelID)
@@ -43,7 +43,7 @@ func (b *Bot) bugThread(in Incoming) *discordgo.Channel {
 		b.session.State.RUnlock()
 		c = &snapshot
 	}
-	if !b.bugs.matches(c) {
+	if !b.bugs.matches(c) && !b.ideas.matches(c) {
 		return nil
 	}
 	return c
@@ -106,7 +106,10 @@ func (f *bugForum) duplicate(thread *discordgo.Channel, active []*discordgo.Chan
 
 func (f *bugForum) submit(ctx context.Context, in Incoming, title string) error {
 	data, _ := json.Marshal(map[string]string{"guild_id": in.GuildID, "channel_id": in.ChannelID, "message_id": in.MessageID, "reporter_id": in.AuthorID, "reason": "Bug · " + title, "idempotency_key": "bug:" + in.ChannelID})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(f.root, "/")+"/internal/discord/reports", bytes.NewReader(data))
+	return f.bridge(ctx, "reports", data, nil)
+}
+func (f *bugForum) bridge(ctx context.Context, route string, data []byte, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(f.root, "/")+"/internal/discord/"+route, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
@@ -119,7 +122,10 @@ func (f *bugForum) submit(ctx context.Context, in Incoming, title string) error 
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("staff report status %d", res.StatusCode)
+		return fmt.Errorf("staff bridge status %d", res.StatusCode)
+	}
+	if out != nil {
+		return json.NewDecoder(res.Body).Decode(out)
 	}
 	return nil
 }

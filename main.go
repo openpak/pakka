@@ -117,6 +117,7 @@ func run() error {
 			log.Info("discord gateway disabled: REST-only alerts mode")
 		}
 		bot = b
+		go b.RunSuggestions(ctx)
 		relay = b.NewsRedactingSender(cfg.EshopAnnounceChannel)
 		statusMonitor = startMonitor(ctx, cfg, b, log)
 		shops, eshopWatcher = startEshop(ctx, cfg, b, st, log)

@@ -51,6 +51,7 @@ type Incoming struct {
 
 // Bot serves Pakka commands on Discord.
 type Bot struct {
+	ideas            *bugForum
 	bugs             *bugForum
 	staffFeed        *StaffFeed
 	redirects        redirectLimiter
@@ -146,6 +147,9 @@ func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investi
 		b.bugs = &bugForum{guild: b.staffGuild, parent: cfg.SupportBugChannel, root: cfg.TicketsWebsiteURL, key: cfg.BugBridgeKey}
 		s.AddHandler(b.onBugUpdate)
 		log.Info("Discord bug routing configured", "staff_intake", cfg.BugBridgeKey != "")
+	}
+	if b.publicSupport && b.staffGuild != "" && cfg.SuggestionsForum != "" && cfg.SuggestionsForum != cfg.SupportBugChannel && cfg.SuggestionsForum != cfg.DiscordTicketsForum && (len(b.guilds) == 0 || b.guilds[b.staffGuild]) {
+		b.ideas = &bugForum{guild: b.staffGuild, parent: cfg.SuggestionsForum, root: cfg.TicketsWebsiteURL, key: cfg.BugBridgeKey}
 	}
 	s.AddHandler(b.onMessage)
 	s.AddHandler(b.onMessageUpdate)
@@ -438,7 +442,12 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 	if len(b.guilds) > 0 && !b.guilds[in.GuildID] {
 		return
 	}
-	thread := b.bugThread(in)
+	thread := b.supportThread(in)
+	if b.ideas.matches(thread) {
+		b.submitModeration(in)
+		b.handleSuggestion(ctx, thread, in)
+		return
+	}
 	if thread != nil {
 		in.bugParent = thread.ParentID
 	}

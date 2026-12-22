@@ -443,3 +443,11 @@ labels and [publishing](docs/publisher.md) for partial retries.
 ## Adaptive model routing
 
 Set `PAKKA_ADAPTIVE=true` to enable the [routing policy](docs/architecture.md#adaptive-routing) with the configured monitor and decision profiles. See [work budgets](docs/deploy.md#model-work-budgets) and the [staff API](docs/protocol.md#staff-model-review). Website and Community app tickets share the same review history.
+
+### Suggestions forum
+
+With public support enabled, set `PAKKA_DISCORD_SUGGESTIONS_FORUM` to a
+dedicated public forum ID. Pakka acknowledges new posts, adds a thumbs-up
+reaction, suggests similar older titles and answers mentions or replies
+with the current forum tag. Use OpenPak Staff to review and publish decisions.
+Existing posts are imported quietly. See [deployment](docs/deploy.md#suggestions).

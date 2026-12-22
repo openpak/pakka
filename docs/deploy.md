@@ -489,3 +489,21 @@ Only the existing gateway owner runs this job. Leave PAKKA_MEMBERSHIP_KEY unset 
 Provide a writable persistent PAKKA_STATE_DIR and the server members intent. Create one non-mentionable zero-permission ✅ Verified Player role below the bot with no channel overrides. Reserve it for the bot. Exclude it from self-assignment. Allow Manage Roles only for the existing bot. Test in a sandbox before enabling. Verify linking, saving choices, clearing choices, unlinking and an unavailable website.
 
 Every five minutes Pakka requests a complete active-link snapshot from POST /internal/discord/memberships. Invalid snapshots skip the pass. It applies the verification role and selected interests only after checking hierarchy, duplicates, permissions and channel overrides. No private play activity selects roles. A mode-0600 member-roles file tracks Discord IDs and roles added by the bot, preserving previously held manual interests on unlink. Back it up with bot state. Unlinked entries are pruned on successful removal and departed members after a full scan. Removing the key stops synchronization and leaves current roles in place. Never use a cached role to authorize access to account data.
+
+## Suggestions
+
+Use the public support guild and gateway, `PAKKA_DISCORD_SUGGESTIONS_FORUM`
+and the same trusted website origin and `PAKKA_BUG_BRIDGE_KEY` as Bugs.
+The gateway needs View Channel, Read Message History, Send Messages in Threads,
+Add Reactions and Manage Threads in the forum. Keep the ID distinct from
+private tickets and Bugs. Set moderated tags New, Under Review, Planned,
+In Progress, Completed, Declined and Duplicate. Make decisions in Staff.
+Pakka respects Discord's five-tag limit and posts the update without replacing
+player tags if all five slots are in use.
+
+Active posts sync every five minutes via POST /internal/discord/suggestions.
+Votes exclude Pakka's seed reaction. The status at import initializes the
+queue. Staff owns subsequent status updates. Decisions poll every 30 seconds.
+Delivery retries check the last 25 messages for the same bot update.
+Mentions and direct replies use a per-user, per-thread cooldown.
+Unset the forum ID and restart the gateway to stop replies and sync.
