@@ -1026,3 +1026,12 @@ func TestHelpResearchBounds(t *testing.T) {
 		t.Fatal("research limits", model.calls, out)
 	}
 }
+
+func TestHelpScreenshotGathersEvidenceBeforeSingleCall(t *testing.T) {
+	model := &fakeTriageModel{replies: []agy.Message{{Content: `{"action":"needs_info","reply":"Which version?"}`}}}
+	tm := NewTriageMonitor(TriageOptions{Model: model, HelpChannel: "help", Docs: &fakeDocsSearcher{result: "Harbor setup evidence"}})
+	out, err := tm.evaluate(context.Background(), Incoming{ChannelID: "thread", supportParent: "help", Content: "White screen in Harbor"}, nil, []agy.Image{{Name: "window.png"}}, time.Now(), nil)
+	if err != nil || out.Action != "needs_info" || model.calls != 1 || len(model.tools[0]) != 0 || !strings.Contains(model.prompts[0], "Harbor setup evidence") {
+		t.Fatal("missing screenshot evidence", err, out)
+	}
+}
