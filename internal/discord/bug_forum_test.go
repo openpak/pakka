@@ -28,6 +28,7 @@ func TestBugForumLifecycle(t *testing.T) {
 	defer staff.Close()
 	b := testBot()
 	b.staffGuild = "g1"
+	b.ownID = "999"
 	b.publicSupport = true
 	b.bugs = &bugForum{guild: "g1", parent: "bugs", root: staff.URL, key: "test"}
 	s, _ := discordgo.New("Bot test")
@@ -64,9 +65,6 @@ func TestBugForumLifecycle(t *testing.T) {
 			if posts == 1 && (!strings.Contains(msg.Content, "<#150>") || strings.Contains(msg.Content, "100")) {
 				t.Error("duplicate scope")
 			}
-			if posts == 2 && (msg.AllowedMentions == nil || strings.Join(msg.AllowedMentions.Users, ",") != "u1" || !strings.Contains(msg.Content, "fixed")) {
-				t.Error("wrong notification")
-			}
 		default:
 			t.Errorf("unexpected request %s", req.URL.Path)
 		}
@@ -80,22 +78,19 @@ func TestBugForumLifecycle(t *testing.T) {
 	handle(t, b, in)
 	in.MessageID = "201"
 	handle(t, b, in)
+	in.MessageID = "202"
+	in.Content = "<@999> Any updates?"
+	in.ReplyToAuthorID = "999"
+	handle(t, b, in)
 	in.ChannelID = "100"
 	handle(t, b, in)
-	if len(tm.queue) != 2 || reports != 1 || posts != 1 || edits != 1 {
+	if len(tm.queue) != 0 || reports != 1 || posts != 1 || edits != 1 {
 		t.Fatalf("queue=%d reports=%d posts=%d edits=%d", len(tm.queue), reports, posts, edits)
-	}
-	starter := <-tm.queue
-	if starter.ChannelID != "200" || starter.scopeID() != "bugs" || !strings.Contains(starter.Content, thread.Name) {
-		t.Error("thread routing")
 	}
 	fixed := *thread
 	fixed.AppliedTags = []string{"pc", "f"}
-	for _, old := range []*discordgo.Channel{thread, &fixed, nil} {
-		b.onBugUpdate(s, &discordgo.ThreadUpdate{Channel: &fixed, BeforeUpdate: old})
-	}
-	if posts != 2 || initialTags(forum, &fixed) != nil {
-		t.Error("repeat notification or status reset")
+	if initialTags(forum, &fixed) != nil {
+		t.Error("status reset")
 	}
 }
 

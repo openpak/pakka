@@ -34,7 +34,7 @@ type Sender interface {
 type Incoming struct {
 	helpOwner        bool
 	helpLanguage     string
-	supportParent    string // verified public Help or Bugs forum, never used as the reply destination
+	supportParent    string // verified public Help forum, never used as the reply destination
 	SentAt           time.Time
 	AuthorID         string
 	AuthorName       string
@@ -148,7 +148,6 @@ func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investi
 	}
 	if b.publicSupport && b.staffGuild != "" && cfg.SupportBugChannel != "" && (len(b.guilds) == 0 || b.guilds[b.staffGuild]) {
 		b.bugs = &bugForum{guild: b.staffGuild, parent: cfg.SupportBugChannel, root: cfg.TicketsWebsiteURL, key: cfg.BugBridgeKey}
-		s.AddHandler(b.onBugUpdate)
 		log.Info("Discord bug routing configured", "staff_intake", cfg.BugBridgeKey != "")
 	}
 	if b.publicSupport && b.staffGuild != "" && cfg.SuggestionsForum != "" && cfg.SuggestionsForum != cfg.SupportBugChannel && cfg.SuggestionsForum != cfg.DiscordTicketsForum && (len(b.guilds) == 0 || b.guilds[b.staffGuild]) {
@@ -446,31 +445,38 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 		return
 	}
 	thread := b.supportThread(in)
-	if b.ideas.matches(thread) {
+	// Staff own both conversations after the starter, even when someone
+	// mentions Pakka or replies directly to its greeting.
+	if b.ideas.matches(thread) || b.bugs.matches(thread) {
 		b.submitModeration(in)
-		b.handleSuggestion(ctx, thread, in)
+		if in.MessageID != thread.ID {
+			return
+		}
+		if b.ideas.matches(thread) {
+			b.startSuggestion(ctx, thread)
+		} else {
+			b.startBug(ctx, thread, in)
+		}
 		return
 	}
 	if thread != nil {
 		in.supportParent = thread.ParentID
-		if !b.bugs.matches(thread) {
-			if parent, err := b.session.State.Channel(thread.ParentID); err == nil {
-				b.session.State.RLock()
-				for _, tag := range parent.AvailableTags {
-					if !tagged(thread, tag.ID) {
-						continue
-					}
-					switch tag.Name {
-					case "English", "Español", "Português", "Deutsch", "Français", "Italiano", "日本語", "한국어", "Polski", "Nederlands", "Русский":
-						in.helpLanguage = normalizeTriageLanguage(tag.Name)
-					}
+		if parent, err := b.session.State.Channel(thread.ParentID); err == nil {
+			b.session.State.RLock()
+			for _, tag := range parent.AvailableTags {
+				if !tagged(thread, tag.ID) {
+					continue
 				}
-				b.session.State.RUnlock()
+				switch tag.Name {
+				case "English", "Español", "Português", "Deutsch", "Français", "Italiano", "日本語", "한국어", "Polski", "Nederlands", "Русский":
+					in.helpLanguage = normalizeTriageLanguage(tag.Name)
+				}
 			}
+			b.session.State.RUnlock()
 		}
 	}
 	b.submitModeration(in)
-	if b.statuses != nil && thread != nil && !b.bugs.matches(thread) && thread.OwnerID != "" && thread.OwnerID == in.AuthorID {
+	if b.statuses != nil && thread != nil && thread.OwnerID != "" && thread.OwnerID == in.AuthorID {
 		in.helpOwner = true
 		if in.ChannelID == in.MessageID {
 			b.changeHelp(ctx, in, "start")
@@ -484,12 +490,7 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 		}
 	}
 	if thread != nil && in.ChannelID == in.MessageID {
-		if b.bugs.matches(thread) {
-			b.startBug(ctx, thread, in)
-			in.Content = "Bug: " + thread.Name + "\n" + in.Content
-		} else {
-			in.Content = thread.Name + "\n" + in.Content
-		}
+		in.Content = thread.Name + "\n" + in.Content
 	}
 	if b.staffFeed.handles(in.ChannelID) {
 		return

@@ -58,34 +58,17 @@ func (b *Bot) importIdea(ctx context.Context, forum, c *discordgo.Channel) error
 	return b.sendIdea(ctx, idea{ID: c.ID, Title: RedactWith(c.Name, b.redactExtra), Status: ideaStatus(forum, c), Votes: votes(m)}, nil)
 }
 
-func (b *Bot) handleSuggestion(ctx context.Context, c *discordgo.Channel, in Incoming) {
-	starter := in.MessageID == c.ID
-	if !starter && (b.ownID == "" || (in.ReplyToAuthorID != b.ownID && !strings.Contains(in.Content, "<@"+b.ownID+">") && !strings.Contains(in.Content, "<@!"+b.ownID+">"))) {
-		return
-	}
-	if !starter && !b.redirects.allow(in) {
-		return
-	}
-	text := "Thanks for the suggestion! What would change for players? If you can, add an example. Vote with 👍 on the original post to show your support."
-	if starter {
-		if list, err := b.session.GuildThreadsActive(c.GuildID); err == nil {
-			if match := b.ideas.similarIdea(c, list.Threads); match != "" {
-				text += "\nThis may be related to <#" + match + ">. If it’s the same idea, please vote on the original post."
-			}
+func (b *Bot) startSuggestion(ctx context.Context, c *discordgo.Channel) {
+	text := "Thanks for the suggestion! Staff will take it from here. What would change for players? If you can, add an example. Vote with 👍 on the original post to show your support."
+	if list, err := b.session.GuildThreadsActive(c.GuildID); err == nil {
+		if match := b.ideas.similarIdea(c, list.Threads); match != "" {
+			text += "\nThis may be related to <#" + match + ">. If it’s the same idea, please vote on the original post."
 		}
-	} else {
-		forum, err := b.session.Channel(c.ParentID)
-		if err != nil {
-			return
-		}
-		text = "This suggestion is tagged **" + ideaStatus(forum, c) + "**. Vote with 👍 on the first post, or add an example here. I’ll share updates in this thread when staff review it."
 	}
 	if _, err := b.session.ChannelMessageSendComplex(c.ID, &discordgo.MessageSend{Content: text, AllowedMentions: &discordgo.MessageAllowedMentions{}}); err != nil {
 		b.log.Warn("suggestion reply failed", "thread", c.ID)
 	}
-	if !starter {
-		return
-	}
+
 	if err := b.session.MessageReactionAdd(c.ID, c.ID, "👍"); err != nil {
 		b.log.Warn("suggestion reaction failed", "thread", c.ID)
 	}
@@ -135,34 +118,12 @@ func (b *Bot) deliverIdea(ctx context.Context, forum *discordgo.Channel, a idea)
 	if !b.ideas.matches(c) || c.OwnerID == "" || tagID(forum, a.Status) == "" {
 		return fmt.Errorf("unavailable post or status")
 	}
-	text := fmt.Sprintf("<@%s> Staff updated this suggestion to **%s**.", c.OwnerID, a.Status)
-	if a.Target != "" {
-		target, err := b.session.Channel(a.Target)
-		if err != nil || !b.ideas.matches(target) {
-			return fmt.Errorf("invalid duplicate target")
+	if !tagged(c, tagID(forum, a.Status)) {
+		tags := statusTags(forum, c, a.Status)
+		if tags == nil {
+			return fmt.Errorf("no available status tag slot")
 		}
-		text += " Follow the original idea here: <#" + target.ID + ">."
-	}
-	text += fmt.Sprintf("\n-# Suggestion update %d", a.Revision)
-	if tags := statusTags(forum, c, a.Status); tags != nil && !tagged(c, tagID(forum, a.Status)) {
 		if _, err = b.session.ChannelEdit(c.ID, &discordgo.ChannelEdit{AppliedTags: &tags}); err != nil {
-			return err
-		}
-	}
-	// A failed receipt can be retried without repeating the author's mention.
-	messages, err := b.session.ChannelMessages(c.ID, 25, "", "", "")
-	if err != nil {
-		return err
-	}
-	sent := false
-	for _, m := range messages {
-		if m.Author != nil && m.Author.ID == b.ownID && m.Content == text {
-			sent = true
-			break
-		}
-	}
-	if !sent {
-		if _, err = b.session.ChannelMessageSendComplex(c.ID, &discordgo.MessageSend{Content: text, AllowedMentions: &discordgo.MessageAllowedMentions{Users: []string{c.OwnerID}}}); err != nil {
 			return err
 		}
 	}

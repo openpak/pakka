@@ -142,7 +142,7 @@ func (f *bugForum) bridge(ctx context.Context, route string, data []byte, out an
 }
 
 func (b *Bot) startBug(ctx context.Context, c *discordgo.Channel, in Incoming) {
-	text := "Thanks for reporting this! If you haven’t already, please add your device, version, steps to reproduce, and what you expected versus what happened. Keep private details out of screenshots."
+	text := "Thanks for reporting this! Staff will take it from here. If you haven’t already, please add your device, version, steps to reproduce, and what you expected versus what happened. Keep private details out of screenshots."
 	if list, err := b.session.GuildThreadsActive(in.GuildID); err == nil {
 		if id := b.bugs.duplicate(c, list.Threads); id != "" {
 			text += "\nPossible match: <#" + id + ">. If it’s the same issue, please add your details there."
@@ -172,28 +172,5 @@ func (b *Bot) startBug(ctx context.Context, c *discordgo.Channel, in Incoming) {
 			}
 		}
 		b.log.Warn("bug report submission failed", "thread", c.ID)
-	}
-}
-
-func (b *Bot) onBugUpdate(s *discordgo.Session, e *discordgo.ThreadUpdate) {
-	if e == nil || !b.bugs.matches(e.Channel) || !b.bugs.matches(e.BeforeUpdate) || e.OwnerID == "" || len(e.AppliedTags) == 0 {
-		return
-	}
-	forum, err := s.State.Channel(e.ParentID)
-	if err != nil {
-		return
-	}
-	s.State.RLock()
-	fixed := tagID(forum, "Fixed")
-	s.State.RUnlock()
-	if !tagged(e.Channel, fixed) || tagged(e.BeforeUpdate, fixed) {
-		return
-	}
-	_, err = s.ChannelMessageSendComplex(e.ID, &discordgo.MessageSend{
-		Content:         "<@" + e.OwnerID + "> Staff marked this bug as fixed. Please try again and let us know here if it still happens.",
-		AllowedMentions: &discordgo.MessageAllowedMentions{Users: []string{e.OwnerID}},
-	})
-	if err != nil {
-		b.log.Warn("bug fix notification failed", "thread", e.ID)
 	}
 }

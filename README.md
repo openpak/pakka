@@ -117,8 +117,8 @@ get a link to the matching multilingual Discord video thread. Bugs still go thro
 before Pakka adds a related video and flags confirmed problems for staff.
 When Bugs is a Discord forum, Pakka acknowledges each public starter, suggests
 earlier active posts with matching titles and submits a link to the Staff
-Discord reports queue when configured. Follow-ups stay in their own thread.
-A staff member applies the moderated Fixed tag to notify the original author.
+Discord reports queue when configured. Staff handle all follow-ups. Pakka skips
+public triage for the entire thread, including mentions. Fixed tags are silent.
 Existing private ticket follow-ups and quiet guides remain available.
 See [ticket intake](docs/deploy.md#ticket-intake) for settings and rollback.
 
@@ -457,6 +457,6 @@ Set `PAKKA_ADAPTIVE=true` to enable the [routing policy](docs/architecture.md#ad
 
 With public support enabled, set `PAKKA_DISCORD_SUGGESTIONS_FORUM` to a
 dedicated public forum ID. Pakka acknowledges new posts, adds a thumbs-up
-reaction, suggests similar older titles and answers mentions or replies
-with the current forum tag. Use OpenPak Staff to review and publish decisions.
+reaction and suggests similar older titles in the greeting. Staff handle all
+follow-ups. OpenPak Staff decisions update tags silently.
 Existing posts are imported quietly. See [deployment](docs/deploy.md#suggestions).

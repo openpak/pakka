@@ -268,9 +268,9 @@ For a public Discord Bugs forum set `PAKKA_DISCORD_BUG_CHANNEL` to its parent ID
 Keep the private ticket forum separate. Enable Manage Threads and Send Messages
 in Threads for Pakka, and Manage Threads for trusted moderators in Bugs.
 Configure moderated New, Investigating, Confirmed, Fixed and Duplicate tags.
-Pakka adds New when there is a free slot and no staff tag. Replace the previous
-status with Fixed while the post is active to mention the author. A gateway
-update must include the previous state to trigger a notification. Switching the
+Pakka adds New when there is a free slot and no staff tag. Only the starter
+receives a greeting. Staff handle replies and tag changes silently update the
+status. Moderation continues on every message. Switching the
 ID back to a text channel restores ordinary channel triage.
 
 For Staff intake set `PAKKA_BUG_BRIDGE_KEY` to the website's Discord bridge
@@ -514,12 +514,11 @@ The gateway needs View Channel, Read Message History, Send Messages in Threads,
 Add Reactions and Manage Threads in the forum. Keep the ID distinct from
 private tickets and Bugs. Set moderated tags New, Under Review, Planned,
 In Progress, Completed, Declined and Duplicate. Make decisions in Staff.
-Pakka respects Discord's five-tag limit and posts the update without replacing
-player tags if all five slots are in use.
+If all five slots contain player tags, delivery stays pending until a slot opens.
 
 Active posts sync every five minutes via POST /internal/discord/suggestions.
 Votes exclude Pakka's seed reaction. The status at import initializes the
 queue. Staff owns subsequent status updates. Decisions poll every 30 seconds.
-Delivery retries check the last 25 messages for the same bot update.
-Mentions and direct replies use a per-user, per-thread cooldown.
+Delivery updates the moderated tag silently. Only the starter receives a
+greeting. Mentions and direct replies are left for staff.
 Unset the forum ID and restart the gateway to stop replies and sync.

@@ -69,8 +69,11 @@ func TestSuggestionReplies(t *testing.T) {
 	}
 	in.Content = "<@999> status?"
 	handle(t, b, in)
+	in.MessageID = "202"
+	in.Content = "What about this?"
+	in.ReplyToAuthorID = "999"
 	handle(t, b, in)
-	if posts != 2 || reactions != 1 {
-		t.Fatal("mention or cooldown", posts, reactions)
+	if posts != 1 || reactions != 1 {
+		t.Fatal("unexpected follow-up", posts, reactions)
 	}
 }

@@ -117,11 +117,11 @@ The usage dashboard contains aggregate feature and profile counters without prom
 When enabled, Staff intake receives the redacted public post title, reporter
 Discord ID and guild, thread and starter IDs for a direct link. The queue
 does not receive attachments or message bodies through this integration.
-The existing support and moderation rules still apply in the thread.
+The forum skips conversational triage. Normal moderation still runs.
 
 ## Suggestions
 
 Pakka compares titles of active public posts in the same forum and sends
 the redacted title, guild and post IDs, initial status and thumbs-up total
 to Staff. No voter list or post bodies are sent to the suggestion queue.
-Staff decisions mention only the original author. Normal moderation still runs.
+Staff decisions update forum tags silently. Normal moderation still runs.
