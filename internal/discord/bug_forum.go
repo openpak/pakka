@@ -16,8 +16,8 @@ import (
 type bugForum struct{ guild, parent, root, key string }
 
 func (in Incoming) scopeID() string {
-	if in.bugParent != "" {
-		return in.bugParent
+	if in.supportParent != "" {
+		return in.supportParent
 	}
 	return in.ChannelID
 }
@@ -27,7 +27,8 @@ func (f *bugForum) matches(c *discordgo.Channel) bool {
 }
 
 func (b *Bot) supportThread(in Incoming) *discordgo.Channel {
-	if (b.bugs == nil || in.GuildID != b.bugs.guild) && (b.ideas == nil || in.GuildID != b.ideas.guild) || in.ChannelID == "" {
+	helpEnabled := b.session != nil && b.publicSupport && in.GuildID == b.staffGuild && b.triage != nil
+	if !helpEnabled && (b.bugs == nil || in.GuildID != b.bugs.guild) && (b.ideas == nil || in.GuildID != b.ideas.guild) || in.ChannelID == "" {
 		return nil
 	}
 	c, err := b.session.State.Channel(in.ChannelID)
@@ -42,6 +43,16 @@ func (b *Bot) supportThread(in Incoming) *discordgo.Channel {
 		snapshot := *c
 		b.session.State.RUnlock()
 		c = &snapshot
+	}
+	if helpEnabled && c != nil && c.Type == discordgo.ChannelTypeGuildPublicThread && c.GuildID == b.staffGuild && b.triage.ChannelKind(c.ParentID) == "help" {
+		parent, err := b.session.State.Channel(c.ParentID)
+		if err != nil {
+			parent, err = b.session.Channel(c.ParentID)
+		}
+		if err == nil && parent != nil && parent.GuildID == b.staffGuild && parent.Type == discordgo.ChannelTypeGuildForum {
+			return c
+		}
+		return nil
 	}
 	if !b.bugs.matches(c) && !b.ideas.matches(c) {
 		return nil

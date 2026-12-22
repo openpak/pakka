@@ -248,7 +248,15 @@ for Help, `PAKKA_DISCORD_HELP_CHANNELS` for additional comma-separated IDs such 
 `id=es,id=pt`, and `PAKKA_DISCORD_BUG_CHANNEL` for Bugs. Channel names are cosmetic.
 Check for `public_support=true` in the support monitor startup event.
 
-For a public Discord forum set `PAKKA_DISCORD_BUG_CHANNEL` to its parent ID.
+To use a single Help forum, set `PAKKA_DISCORD_SETUP_CHANNEL` to the public
+forum ID and remove archived chat IDs from `PAKKA_DISCORD_HELP_CHANNELS` and
+`PAKKA_DISCORD_STICKY_CHANNELS`. Allow Send Messages in Threads. Use native
+language tags (English, Español, Português, Deutsch, Français, Italiano,
+日本語, 한국어, Polski, Nederlands, Русский). Platform and Solved tags
+do not select a language. Require a tag and ask members to choose both a
+language and platform. Keep help-videos separate from the monitored forum.
+
+For a public Discord Bugs forum set `PAKKA_DISCORD_BUG_CHANNEL` to its parent ID.
 Keep the private ticket forum separate. Enable Manage Threads and Send Messages
 in Threads for Pakka, and Manage Threads for trusted moderators in Bugs.
 Configure moderated New, Investigating, Confirmed, Fixed and Duplicate tags.

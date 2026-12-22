@@ -32,7 +32,8 @@ type Sender interface {
 
 // Incoming is the handler input, decoupled from the gateway event.
 type Incoming struct {
-	bugParent        string // verified public Bugs forum, never used as the reply destination
+	helpLanguage     string
+	supportParent    string // verified public Help or Bugs forum, never used as the reply destination
 	SentAt           time.Time
 	AuthorID         string
 	AuthorName       string
@@ -449,12 +450,31 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 		return
 	}
 	if thread != nil {
-		in.bugParent = thread.ParentID
+		in.supportParent = thread.ParentID
+		if !b.bugs.matches(thread) {
+			if parent, err := b.session.State.Channel(thread.ParentID); err == nil {
+				b.session.State.RLock()
+				for _, tag := range parent.AvailableTags {
+					if !tagged(thread, tag.ID) {
+						continue
+					}
+					switch tag.Name {
+					case "English", "Español", "Português", "Deutsch", "Français", "Italiano", "日本語", "한국어", "Polski", "Nederlands", "Русский":
+						in.helpLanguage = normalizeTriageLanguage(tag.Name)
+					}
+				}
+				b.session.State.RUnlock()
+			}
+		}
 	}
 	b.submitModeration(in)
 	if thread != nil && in.ChannelID == in.MessageID {
-		b.startBug(ctx, thread, in)
-		in.Content = "Bug: " + thread.Name + "\n" + in.Content
+		if b.bugs.matches(thread) {
+			b.startBug(ctx, thread, in)
+			in.Content = "Bug: " + thread.Name + "\n" + in.Content
+		} else {
+			in.Content = thread.Name + "\n" + in.Content
+		}
 	}
 	if b.staffFeed.handles(in.ChannelID) {
 		return

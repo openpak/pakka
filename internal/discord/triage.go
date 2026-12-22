@@ -1130,7 +1130,7 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 	// did not say they already tried the fix), respond immediately in the
 	// channel/user's language without spending LLM tokens.
 	if t.ChannelKind(in.scopeID()) == "help" && !in.ReplyToBot && !hasImageAttachment(in.Attachments) && t.helpForum != nil {
-		if match, ok := t.helpForum.Match(in.Content, t.helpChannels[in.ChannelID]); ok {
+		if match, ok := t.helpForum.Match(in.Content, t.replyLanguage(in)); ok {
 			reply := match.FormatDiscordReply()
 			outcome := TriageOutcome{
 				Action: "valid_help",
@@ -1176,7 +1176,7 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 		if placeholderID != "" || t.replier == nil {
 			return
 		}
-		msgID, err := t.replier.Reply(in.ChannelID, in.GuildID, in.MessageID, t.researchingText(in.scopeID()))
+		msgID, err := t.replier.Reply(in.ChannelID, in.GuildID, in.MessageID, t.researchingText(in))
 		if err != nil {
 			t.log.Warn("triage researching placeholder failed", "channel", in.ChannelID, "err", err)
 			return
@@ -1231,7 +1231,7 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 
 	var guideSlug string
 	if t.helpForum != nil {
-		if match, ok := t.helpForum.Match(in.Content, t.helpChannels[in.ChannelID]); ok {
+		if match, ok := t.helpForum.Match(in.Content, t.replyLanguage(in)); ok {
 			guideSlug = match.GuideSlug
 		}
 	}
@@ -1249,7 +1249,7 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 	// so future reports hit the zero-token fast path instead of repeating on Discord.
 	if outcome.ForumEntry != nil && t.helpForum != nil && t.helpForum.AutoAddEnabled() &&
 		(outcome.Action == "valid_help" || outcome.Action == "valid_bug") {
-		lang := helpforum.DetectMessageLang(in.Content, t.helpChannels[in.ChannelID])
+		lang := helpforum.DetectMessageLang(in.Content, t.replyLanguage(in))
 		translator := t.fastModel
 		if translator == nil {
 			translator = t.model
@@ -1316,8 +1316,16 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 	return outcome, true
 }
 
-func (t *TriageMonitor) researchingText(channelID string) string {
-	switch t.helpChannels[channelID] {
+func (t *TriageMonitor) replyLanguage(in Incoming) string {
+	if in.helpLanguage != "" {
+		return in.helpLanguage
+	}
+	return t.helpChannels[in.scopeID()]
+}
+
+func (t *TriageMonitor) researchingText(in Incoming) string {
+	channelID := in.scopeID()
+	switch t.replyLanguage(in) {
 	case "Portuguese":
 		return "🔍 Pesquisando na documentação e no status do OpenPak para te dar uma resposta precisa…"
 	case "Spanish":
@@ -1505,7 +1513,7 @@ func (t *TriageMonitor) execTool(ctx context.Context, tc agy.ToolCall) string {
 func (t *TriageMonitor) formatPrompt(in Incoming, recent []triageHistoryItem, images []agy.Image, now time.Time) string {
 	var sb strings.Builder
 	kind := t.ChannelKind(in.scopeID())
-	lang := t.helpChannels[in.ChannelID]
+	lang := t.replyLanguage(in)
 	if lang != "" {
 		fmt.Fprintf(&sb, "Channel: #%s (id=%s, language=%s)\n", kind, in.ChannelID, lang)
 	} else {

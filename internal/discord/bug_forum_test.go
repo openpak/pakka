@@ -112,3 +112,36 @@ func TestBugBridgeRejectsRedirect(t *testing.T) {
 		t.Fatal("accepted redirect")
 	}
 }
+
+func TestHelpForumThread(t *testing.T) {
+	b := testBot()
+	b.staffGuild = "g1"
+	b.publicSupport = true
+	b.session, _ = discordgo.New("Bot test")
+	forum := &discordgo.Channel{ID: "help", GuildID: "g1", Type: discordgo.ChannelTypeGuildForum, AvailableTags: []discordgo.ForumTag{{ID: "es", Name: "Español"}}}
+	thread := &discordgo.Channel{ID: "200", ParentID: "help", GuildID: "g1", Type: discordgo.ChannelTypeGuildPublicThread, Name: "Error 2123-0011", AppliedTags: []string{"es"}}
+	private := *thread
+	private.ID = "201"
+	private.Type = discordgo.ChannelTypeGuildPrivateThread
+	if err := b.session.State.GuildAdd(&discordgo.Guild{ID: "g1", Channels: []*discordgo.Channel{forum}, Threads: []*discordgo.Channel{thread, &private}}); err != nil {
+		t.Fatal(err)
+	}
+	tm := NewTriageMonitor(TriageOptions{Model: &fakeTriageModel{}, HelpChannel: "help"})
+	b.SetTriage(tm)
+	in := incoming("Necesito ayuda")
+	in.ChannelID = "200"
+	in.MessageID = "200"
+	handle(t, b, in)
+	if len(tm.queue) != 1 {
+		t.Fatal("missing help request")
+	}
+	got := <-tm.queue
+	if got.ChannelID != "200" || got.scopeID() != "help" || !strings.Contains(got.Content, thread.Name) || tm.replyLanguage(got) != "Spanish" || strings.Contains(got.Content, "Bug:") {
+		t.Fatal("wrong help routing")
+	}
+	in.ChannelID = "201"
+	handle(t, b, in)
+	if len(tm.queue) != 0 {
+		t.Fatal("private support thread entered public triage")
+	}
+}
