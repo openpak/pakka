@@ -730,6 +730,7 @@ func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, tb *dis
 		return nil
 	}
 	b.SetTriage(tm)
+	go b.RunHelpStatuses(ctx)
 	if tb != nil {
 		tb.SetTriage(tm)
 	}

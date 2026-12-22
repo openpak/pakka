@@ -107,6 +107,11 @@ In a Help forum, start a post with a question and choose a language and
 platform. Pakka uses the title and body, reads the language tag and replies
 inside the public thread. Follow up by replying to Pakka or mentioning it.
 Private threads and unrelated forums stay outside public triage.
+Pakka labels new questions Open and delivered answers Awaiting reply. Only
+the author's clear confirmation (for example “solved”, “ya funciona” or
+“funcionou”) automatically marks a post Solved. “Reopen” resumes a solved
+post. Failed suggestions and “needs staff” flag a post for review. Unanswered
+questions become Inactive after seven days without messages.
 In text channels, ask directly, mention Pakka or reply to its answer. Clear matches in Help
 get a link to the matching multilingual Discord video thread. Bugs still go through verification
 before Pakka adds a related video and flags confirmed problems for staff.

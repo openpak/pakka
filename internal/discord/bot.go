@@ -32,6 +32,7 @@ type Sender interface {
 
 // Incoming is the handler input, decoupled from the gateway event.
 type Incoming struct {
+	helpOwner        bool
 	helpLanguage     string
 	supportParent    string // verified public Help or Bugs forum, never used as the reply destination
 	SentAt           time.Time
@@ -52,6 +53,7 @@ type Incoming struct {
 
 // Bot serves Pakka commands on Discord.
 type Bot struct {
+	statuses         *helpStatuses
 	ideas            *bugForum
 	bugs             *bugForum
 	staffFeed        *StaffFeed
@@ -468,6 +470,19 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 		}
 	}
 	b.submitModeration(in)
+	if b.statuses != nil && thread != nil && !b.bugs.matches(thread) && thread.OwnerID != "" && thread.OwnerID == in.AuthorID {
+		in.helpOwner = true
+		if in.ChannelID == in.MessageID {
+			b.changeHelp(ctx, in, "start")
+		} else if event := ownerSignal(in.Content); event != "" {
+			b.changeHelp(ctx, in, event)
+			if event != helpOpen {
+				return
+			}
+		} else if thread.ThreadMetadata != nil {
+			b.changeHelp(ctx, in, "activity")
+		}
+	}
 	if thread != nil && in.ChannelID == in.MessageID {
 		if b.bugs.matches(thread) {
 			b.startBug(ctx, thread, in)

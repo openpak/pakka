@@ -633,7 +633,7 @@ func (r sessionTriageReplier) FetchChannelAttachments(channelID string, limit in
 
 // TriageOutcome is the structured verdict returned by the Neon triage agent.
 type TriageOutcome struct {
-	// Action is one of: ignore, valid_help, valid_bug, needs_info, wrong_channel, invalid.
+	// Action is one of: ignore, valid_help, needs_staff, valid_bug, needs_info, wrong_channel, invalid.
 	Action string `json:"action"`
 	// Valid reports whether the message is a valid help request or bug report for OpenPak.
 	Valid bool `json:"valid"`
@@ -687,6 +687,7 @@ type TriageOptions struct {
 // alerts, diagnostics), replies inline, and lets staff launch T3 Code
 // investigation threads for verified bugs.
 type TriageMonitor struct {
+	status                 func(context.Context, Incoming, string)
 	ticketFast, ticketHigh investigate.Model
 
 	model         investigate.Model
@@ -899,7 +900,10 @@ func (t *TriageMonitor) Run(ctx context.Context) {
 				case <-ctx.Done():
 					return
 				case in := <-t.queue:
-					t.Process(workCtx, in)
+					out, sent := t.Process(workCtx, in)
+					if sent && t.replier != nil && t.status != nil && in.helpOwner {
+						t.status(workCtx, in, out.Action)
+					}
 				case tk := <-t.ticketQueue:
 					t.ProcessTicket(workCtx, tk)
 				}
@@ -1023,12 +1027,13 @@ Rules:
   - "ignore": casual chatter, replies to other users, messages addressed to a specific human, "thanks", greetings, another member helping, or messages that do not need Pakka to reply. Set reply to "".
   - "wrong_channel": a clear bug report posted in #help, or a general setup/help question posted in #bug-reports. Politely point them to the right channel tag and optionally include a brief tip.
   - "needs_info": a genuine standalone help question or bug report that lacks key details needed to verify or reproduce (e.g. missing platform, version, error code, or repro steps). Ask concisely for ONLY the specific missing details.
+  - "needs_staff": a Help question that cannot be resolved after troubleshooting and requires staff review. Never promise a response time.
   - "valid_help": a genuine standalone help/troubleshooting question in #help with enough context. Give a concise, verified pointer citing the matching Discord video thread (or docs / live service status), and note they can reply or open a ticket at https://openpak.org/help if still stuck.
   - "valid_bug": a valid, actionable bug report (real repro details or confirmed service issue). Acknowledge it, share what you checked (e.g. service status/docs/workaround if any, pointing to the Community Help Forum entry if applicable), and provide a one-line staff_summary for maintainers.
   - "invalid": an invalid or out-of-scope report (e.g. retired/unsupported emulators like Ryujinx/Citron/Cemu/Dolphin instead of Harbor/Quay/Marina, piracy requests, or expected behavior already explained in docs). Explain politely why and point them to the supported option, Video Guides, or docs.
 
 When you are done checking tools, respond with ONLY valid JSON (no markdown code fences, no extra prose):
-{"action":"ignore|valid_help|valid_bug|needs_info|wrong_channel|invalid","valid":true|false,"reply":"...","staff_summary":"...","reason":"short internal reason","forum_entry":null}`
+{"action":"ignore|valid_help|needs_staff|valid_bug|needs_info|wrong_channel|invalid","valid":true|false,"reply":"...","staff_summary":"...","reason":"short internal reason","forum_entry":null}`
 
 const ticketTriageSystemPrompt = `You are Pakka, OpenPak's technical triage assistant verifying newly opened support tickets for staff in the private #tickets forum.
 
@@ -1676,6 +1681,10 @@ func clipTriage(s string, maxLen int) string {
 
 // SetTriage attaches the Neon #help / #bug-reports triage monitor to the bot.
 func (b *Bot) SetTriage(tm *TriageMonitor) {
+	if tm != nil && b.session != nil && b.publicSupport && b.staffGuild != "" {
+		b.statuses = &helpStatuses{session: b.session, guild: b.staffGuild}
+		tm.status = b.changeHelp
+	}
 	b.triage = tm
 }
 

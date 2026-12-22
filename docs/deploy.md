@@ -255,6 +255,14 @@ language tags (English, Español, Português, Deutsch, Français, Italiano,
 日本語, 한국어, Polski, Nederlands, Русский). Platform and Solved tags
 do not select a language. Require a tag and ask members to choose both a
 language and platform. Keep help-videos separate from the monitored forum.
+Grant Pakka Manage Threads and configure moderated tags named Open, Awaiting
+reply, Solved, Needs staff and Inactive. Leave a free slot on each post.
+Only public Help posts are eligible. Owner replies control confirmations and
+reopening. A delivered answer or request for information sets Awaiting reply.
+An unsuccessful suggestion, verified bug, unresolved assessment or owner
+request sets Needs staff. Filter by this tag to review cases. The hourly
+scan includes archived posts and skips locked, solved and staff cases.
+Status changes preserve other tags and never send a reminder.
 
 For a public Discord Bugs forum set `PAKKA_DISCORD_BUG_CHANNEL` to its parent ID.
 Keep the private ticket forum separate. Enable Manage Threads and Send Messages
