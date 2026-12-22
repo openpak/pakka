@@ -110,6 +110,7 @@ func run() error {
 			}
 			defer b.Stop()
 			log.Info("discord connected")
+			go b.RunStickyGuides(ctx, cfg.DiscordStickyChannels, cfg.StateDir)
 		} else {
 			log.Info("discord gateway disabled: REST-only alerts mode")
 		}

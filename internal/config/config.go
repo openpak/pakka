@@ -83,7 +83,8 @@ type Config struct {
 	// DiscordPrefix is the command prefix.
 	DiscordPrefix string
 	// DiscordGateway opens the gateway connection (false = REST-only alerts).
-	DiscordGateway bool
+	DiscordGateway        bool
+	DiscordStickyChannels []string
 	// DiscordChannels gates command responses to these channel IDs (empty = all).
 	DiscordChannels []string
 	// DiscordOpsChannels gates reserved commands (empty = no restriction).
@@ -350,6 +351,7 @@ func Load() Config {
 		DiscordGuilds:             splitCSV(os.Getenv("PAKKA_DISCORD_GUILDS")),
 		DiscordPrefix:             getenv("PAKKA_DISCORD_PREFIX", "!pakka"),
 		DiscordGateway:            getenvBool("PAKKA_DISCORD_GATEWAY", true),
+		DiscordStickyChannels:     splitCSV(os.Getenv("PAKKA_DISCORD_STICKY_CHANNELS")),
 		DiscordChannels:           splitCSV(os.Getenv("PAKKA_DISCORD_CHANNELS")),
 		DiscordOpsChannels:        splitCSV(os.Getenv("PAKKA_DISCORD_OPS_CHANNELS")),
 		DiscordStaffGuild:         strings.TrimSpace(os.Getenv("PAKKA_MOD_GUILD")),

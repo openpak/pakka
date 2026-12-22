@@ -46,7 +46,7 @@ Multi-model tiers are supported through configuration:
 
 - Replies use a system prompt, up to 20 recent messages and filtered tool
   summaries such as console names, friend counts and service status.
-- Discord pins are static. Private Discord redirects use a fixed message. They do not download images or send
+- Sticky guides count player messages in Discord history and check timestamps. Only the guide message ID is persisted per channel. Private Discord redirects use a fixed message. They do not download images or send
   player content to a support model. The cooldown stores only channel and user
   identifiers and expiry times in memory, bounded to 4,096 entries per limiter.
   Existing ticket review can inspect up to four PNG, JPEG, WebP, GIF or HEIC/HEIF images
