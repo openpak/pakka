@@ -284,3 +284,59 @@ func TestBotHelpForumStaffCommands(t *testing.T) {
 		t.Fatalf("unexpected add output: %s", addOut)
 	}
 }
+
+func TestPublicSupportRoutesAndLinks(t *testing.T) {
+	b := testBot()
+	b.staffGuild = "g1"
+	b.ownID = "999"
+	b.publicSupport = true
+	hf, err := helpforum.New(helpforum.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := &fakeTriageReplier{}
+	model := &fakeTriageModel{replies: []agy.Message{{Role: agy.RoleAssistant, Content: `{"action":"valid_bug","valid":true,"reply":"We are reviewing this crash.","staff_summary":"Crash with steps"}`}}}
+	tm := NewTriageMonitor(TriageOptions{Model: model, HelpChannel: "help", HelpChannels: []string{"ayuda=es", "ajuda=pt"}, BugChannel: "bugs", Replier: rep, HelpForum: hf, AlertsChannel: "alerts"})
+	b.SetTriage(tm)
+	for _, tc := range []struct{ channel, question, lang string }{
+		{"help", "<@999> How do I fix error 2123-0011?", "en"},
+		{"ayuda", "Me sale el error 2123-0011 en la consola", "es"},
+		{"ajuda", "!pakka help Estou com erro 2123-0011 no Switch", "pt"},
+		{"bugs", "The app crashes every time with error 2123-0011", "en"},
+	} {
+		in := incoming(tc.question)
+		in.ChannelID = tc.channel
+		in.MessageID = "msg-" + tc.channel
+		handle(t, b, in)
+		if len(tm.queue) != 1 {
+			t.Fatalf("expected queued %s", tc.channel)
+		}
+		out, sent := tm.Process(context.Background(), <-tm.queue)
+		if !sent || !strings.Contains(Redact(out.Reply), "/videos/"+tc.lang+"/04-fix-2123-0011.mp4") {
+			t.Fatalf("%s: %+v", tc.channel, out)
+		}
+	}
+	if model.calls != 1 || len(rep.staff) != 1 || len(rep.replies) != 4 {
+		t.Fatalf("calls=%d alerts=%d replies=%d", model.calls, len(rep.staff), len(rep.replies))
+	}
+	for _, in := range []Incoming{
+		{GuildID: "other", ChannelID: "help", Content: "error 2123-0011"},
+		{GuildID: "g1", ChannelID: "chat", Content: "<@999> error 2123-0011"},
+		{GuildID: "g1", ChannelID: "help", Content: "!pakka mod list"},
+		{GuildID: "g1", ChannelID: "help", Content: "error 2123-0011", AuthorBot: true},
+		{GuildID: "g1", ChannelID: "help", Content: "error 2123-0011", ReplyToMessageID: "peer", ReplyToAuthorID: "other"},
+	} {
+		handle(t, b, in)
+	}
+	if len(tm.queue) != 0 {
+		t.Fatal("unrelated traffic entered support")
+	}
+	in := incoming("I tried the steps already")
+	in.ChannelID = "help"
+	in.ReplyToAuthorID = b.ownID
+	in.ReplyToMessageID = "prev"
+	handle(t, b, in)
+	if len(tm.queue) != 1 || !(<-tm.queue).ReplyToBot {
+		t.Fatal("lost direct follow-up")
+	}
+}

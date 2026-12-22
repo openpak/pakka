@@ -577,3 +577,38 @@ func TestBotSpamMetadataAndReverseTimeoutButton(t *testing.T) {
 		t.Fatalf("unexpected reverse timeout button: %+v", btn)
 	}
 }
+
+func TestAllChannelModeration(t *testing.T) {
+	b := testBot()
+	b.modAllChannels = true
+	b.staffGuild = "g1"
+	b.staff = map[string]string{"logs": "logs"}
+	b.tickets = &TicketBridge{forumChannel: "tickets", knownThreads: map[string]int64{"case": 42}}
+	ch := make(chan moderation.Message, 12)
+	svc := moderation.New(moderation.Options{Screener: captureScreener{ch: ch}, Log: b.log})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go svc.Run(ctx)
+	b.SetModeration(svc, "review", nil)
+	for _, tc := range []struct {
+		room       string
+		restricted bool
+	}{{"game", false}, {"new-thread", false}, {"review", true}, {"logs", true}, {"tickets", true}, {"case", true}} {
+		in := incoming("synthetic message here")
+		in.ChannelID = tc.room
+		in.SentAt = time.Now()
+		handle(t, b, in)
+		in.Content = "edited synthetic message"
+		b.HandleEdit(in)
+		for range 2 {
+			select {
+			case got := <-ch:
+				if got.RoomID != tc.room || got.ReviewOnly != tc.restricted {
+					t.Fatalf("wrong scope %+v", got)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("not screened", tc.room)
+			}
+		}
+	}
+}

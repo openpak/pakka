@@ -403,7 +403,9 @@ func (s *Service) Process(ctx context.Context, msg Message) *Case {
 
 	if live {
 		c.SentAt = msg.Timestamp
-		if msg.AuthorStaff {
+		if msg.ReviewOnly {
+			c.PolicyNote = "Restricted channel: review only."
+		} else if msg.AuthorStaff {
 			if shouldAutoDelete(c) || autoWarn(c) || isBotSpam(c) {
 				c.PolicyNote = "Staff author: automatic action skipped."
 			}

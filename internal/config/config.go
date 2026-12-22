@@ -61,7 +61,9 @@ type Config struct {
 	AgyMaxConcurrent int
 	// ModMonitorEnabled enables chat conversation monitoring and moderation
 	// flagging across Discord, player chat, and /v1/moderation/messages.
-	ModMonitorEnabled bool
+	ModMonitorEnabled    bool
+	ModAllChannels       bool
+	DiscordPublicSupport bool
 	// ModReviewChannel receives flagged chat cases with moderator action buttons
 	// (defaults to LogModChannel).
 	ModReviewChannel string
@@ -340,6 +342,8 @@ func Load() Config {
 		AgyWorkDir:                strings.TrimSpace(os.Getenv("PAKKA_AGY_WORKDIR")),
 		AgyMaxConcurrent:          getenvInt("PAKKA_AGY_MAX_CONCURRENT", 8),
 		AgyTimeout:                getenvDuration("PAKKA_AGY_TIMEOUT", 120*time.Second),
+		ModAllChannels:            getenvBool("PAKKA_MOD_ALL_CHANNELS", false),
+		DiscordPublicSupport:      getenvBool("PAKKA_DISCORD_PUBLIC_SUPPORT", false),
 		ModMonitorEnabled:         getenvBool("PAKKA_MOD_MONITOR", modMonitorDefault),
 		ModReviewChannel:          modReviewChannel,
 		ModChannels:               splitCSV(os.Getenv("PAKKA_MOD_CHANNELS")),

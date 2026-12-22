@@ -49,14 +49,17 @@ Multi-model tiers are supported through configuration:
 - Sticky guides count player messages in Discord history and check timestamps. Only the guide message ID is persisted per channel. Private Discord redirects use a fixed message. They do not download images or send
   player content to a support model. The cooldown stores only channel and user
   identifiers and expiry times in memory, bounded to 4,096 entries per limiter.
-  Existing ticket review can inspect up to four PNG, JPEG, WebP, GIF or HEIC/HEIF images
+  With public support enabled, messages and recent context in configured help
+  and bug channels can be sent to the support model. Known Help questions can
+  be answered directly from the catalogue. Both public support and ticket review
+  can inspect up to four PNG, JPEG, WebP, GIF or HEIC/HEIF images
   (10 MiB each, 20 MiB total). Discord CDN downloads share a 10-second deadline,
   eight attempts and a 20 MiB response body budget. Pakka only retrieves images
   from that CDN or player-visible ticket attachments, excludes staff notes and sends
   them to Google Antigravity for visual inspection (e.g. reading error codes or
   console screens). Keep passwords, login codes, tokens, and personal details
   out of screenshots.
-- When moderation is enabled, screening and optional confirmation use filtered
+- When all-channel screening is enabled, human messages in staff feeds and known ticket threads are also eligible for human review. Bot posts and private DMs are excluded. When moderation is enabled, screening and optional confirmation use filtered
   message text, attachment filenames (not image contents), and temporary speaker labels across any
   language. For flagged Discord messages, second-pass confirmation may also
   fetch surrounding messages in that channel (before, replied-to, and after the

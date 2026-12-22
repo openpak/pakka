@@ -101,7 +101,13 @@ Staff commands (prefix `!pakka`, configurable via `PAKKA_DISCORD_PREFIX`):
 - `!pakka events [status] [kind]` — Live events status across Splatoon 3 (Big Run, Eggstra Work, Challenges), Mario Kart 8 / 8 Deluxe cups, ARMS Party Crash, Pokémon SV Tera Raids, and Tetris 99 Maximus Cups (staff: `dry-run`, `propose`, `reward`, `approve`, `reject`, `poll`, `cancel <kind> <id>`)
 - `!pakka mod list|show|warn|reverse|dismiss|silence|kick|ban` — review and act on flagged chat moderation cases (staff only)
 
-Discord now points players to the Community app for Help, Video guides and private tickets. Pakka maintains one localized guide in each configured Discord help channel. After ten player messages, a minute of quiet and at least fifteen minutes since the last guide, it silently replaces its own guide. Mentions and player commands never trigger a help reply. Ordinary DMs retain private guidance. The gateway skips support classification, image inspection and free-text answers. Moderation still screens eligible guild messages. Existing ticket follow-ups are described in [ticket intake](docs/deploy.md#ticket-intake).
+With `PAKKA_DISCORD_PUBLIC_SUPPORT=true`, Pakka answers player questions in
+the configured Help, localized help and Bugs channels of `PAKKA_MOD_GUILD`.
+Ask directly, mention Pakka or reply to its answer. Clear matches in Help
+get a localized video or Help Forum link. Bugs still go through verification
+before Pakka adds a related video and flags confirmed problems for staff.
+Existing private ticket follow-ups and quiet guides remain available.
+See [ticket intake](docs/deploy.md#ticket-intake) for settings and rollback.
 
 Commands require a configured moderator role or the current guild owner in an allowed channel. Set `PAKKA_MOD_GUILD` to restrict staff tools to one guild.
 
@@ -150,8 +156,9 @@ only through loopback on the core host.
 Chat moderation monitor: with `agy` enabled and `PAKKA_DISCORD_MOD_REVIEW_CHANNEL`
 (defaults to `PAKKA_DISCORD_MODLOG_CHANNEL`) set, Pakka monitors conversations
 (including message edits and attachment filenames, in any language, with
-OpenPak/Switch Patcher/homebrew domain context) across Discord (all non-staff
-channels, or `PAKKA_MOD_CHANNELS`), website/app player chat, and external chat
+OpenPak/Switch Patcher/homebrew domain context) across Discord (ordinary channels by default,
+an optional `PAKKA_MOD_CHANNELS` allowlist, or `PAKKA_MOD_ALL_CHANNELS=true`
+to include staff feeds and ticket threads for review), website/app player chat, and external chat
 services posting to `POST /v1/moderation/messages` (authenticated with
 `PAKKA_MOD_INGEST_KEY` when set). A lightweight monitor model
 (`PAKKA_AGY_MONITOR_MODEL`) screens messages in conversation context; when a

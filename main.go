@@ -609,6 +609,7 @@ func startModeration(ctx context.Context, cfg config.Config, b *discord.Bot, cha
 	}
 	go svc.Run(ctx)
 	log.Info("chat moderation monitor started",
+		"all_channels", cfg.ModAllChannels && cfg.DiscordStaffGuild != "" && len(cfg.ModChannels) == 0,
 		"models", svc.String(),
 		"review_channel", cfg.ModReviewChannel,
 		"min_severity", cfg.ModMinSeverity)
@@ -735,6 +736,7 @@ func startTriage(ctx context.Context, cfg config.Config, b *discord.Bot, tb *dis
 		tm.Run(ctx)
 	}()
 	log.Info("support triage monitor started",
+		"public_support", cfg.DiscordPublicSupport && cfg.DiscordStaffGuild != "",
 		"model", triageClient.ModelName(),
 		"help_channels", tm.HelpChannelIDs(),
 		"bug_channel", cfg.SupportBugChannel,

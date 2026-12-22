@@ -180,6 +180,16 @@ identifies the message language, Pakka prefers that language for the private DM.
 Restart and check the effective time in the startup log. Remove the start and
 restart to pause automatic actions. Preserve the original start when resuming.
 
+For server-wide message screening, enable `PAKKA_MOD_MONITOR=true` and
+`PAKKA_MOD_ALL_CHANNELS=true`, set `PAKKA_MOD_GUILD` and leave `PAKKA_MOD_CHANNELS`
+empty. Keep review destinations staff-only. Check `all_channels=true` in the
+moderation startup event. Human messages and edits in visible guild channels,
+forum posts and threads are screened, including newly created ones. Staff log,
+alert, review and known ticket channels added by this switch are review-only.
+Explicit channel allowlists take precedence. Bot messages, DMs and voice audio
+are excluded. Turn the all-channel flag off and restart to restore the usual
+exclusions without stopping ordinary screening.
+
 Original gateway messages and message edits (`MessageUpdate` checked by
 original creation timestamp) at or after the start qualify; attachment
 filenames are screened alongside message text. Guild owners and configured
@@ -230,7 +240,21 @@ Check the service logs before retrying interrupted writes.
 
 ## Ticket intake
 
-New support requests start in the Community app or website. Pakka maintains one localized guide in each configured Discord help channel. After ten player messages, a minute of quiet and at least fifteen minutes since the last guide, it silently replaces its own guide. Mentions and player commands never trigger a help reply. Ordinary DMs retain private guidance. DM guidance is limited to once every ten minutes per user. Existing ticket buttons and forms respond privately with the new instructions. The staff panel command posts a link. Automatic welcomes and matchmaking expiry are retired.
+Private tickets start in the Community app or website. For public support, set
+`PAKKA_DISCORD_PUBLIC_SUPPORT=true` on the single gateway, with `PAKKA_MOD_GUILD`,
+`PAKKA_AGY_ENABLED=true`, `PAKKA_DISCORD_TRIAGE=true`, Message Content Intent and
+permissions to view, read and send messages. Configure `PAKKA_DISCORD_SETUP_CHANNEL`
+for Help, `PAKKA_DISCORD_HELP_CHANNELS` for additional comma-separated IDs such as
+`id=es,id=pt`, and `PAKKA_DISCORD_BUG_CHANNEL` for Bugs. Channel names are cosmetic.
+Check for `public_support=true` in the support monitor startup event.
+
+Pakka accepts standalone questions, direct mentions, replies to Pakka and
+`!pakka help <question>`. Help chatter between players skips replies.
+Clear matches use the guide catalogue. Bug reports still get evaluated
+for staff escalation. The per-user/channel cooldown defaults to two minutes.
+Set the public support flag to false and restart to pause replies independently
+of quiet guides, ticket handling and moderation. Staff commands retain their
+own role and channel checks.
 
 Set `PAKKA_DISCORD_STICKY_CHANNELS` to comma-separated channel IDs on the single core gateway only. Leave it empty to disable. Use a persistent writable `PAKKA_STATE_DIR`. The bot needs channel access, message history, send and unpin permissions. Only allowlisted text channels named `help`, `ayuda` and `ajuda` are supported. Seed each with a pinned message authored by Pakka matching the corresponding text in `internal/discord/sticky.go` exactly. Pakka saves the message ID before unpinning it. If the checkpoint is lost, re-pin the existing guide. Missing or edited guides halt updates instead of creating another copy.
 

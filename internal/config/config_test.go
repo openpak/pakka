@@ -8,6 +8,7 @@ import (
 func clearEnv(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
+		"PAKKA_MOD_ALL_CHANNELS", "PAKKA_DISCORD_PUBLIC_SUPPORT",
 		"PAKKA_ADDR", "PAKKA_DNS_HOST", "PAKKA_TCP_ADDR", "PAKKA_HEALTH_URL",
 		"PAKKA_CHECK_TIMEOUT", "PAKKA_MAX_RUNS",
 		"PAKKA_AGY_ENABLED", "PAKKA_AGY_BIN", "PAKKA_AGY_MODEL", "PAKKA_AGY_EFFORT",
@@ -364,5 +365,20 @@ func TestEventsConfig(t *testing.T) {
 	cfg = Load()
 	if cfg.EventsEnabled || cfg.BCATURL != "http://custom-bcat:20044" || cfg.BCATAdminKey != "custombcat" {
 		t.Fatalf("explicit bcat & disable: %+v", cfg)
+	}
+}
+
+func TestDiscordSupportAndModerationFlags(t *testing.T) {
+	clearEnv(t)
+	if c := Load(); c.DiscordPublicSupport || c.ModAllChannels {
+		t.Fatal("unexpected public or restricted-channel processing")
+	}
+	t.Setenv("PAKKA_MOD_ALL_CHANNELS", "true")
+	if c := Load(); c.DiscordPublicSupport || !c.ModAllChannels {
+		t.Fatal("moderation must not enable support")
+	}
+	t.Setenv("PAKKA_DISCORD_PUBLIC_SUPPORT", "true")
+	if c := Load(); !c.DiscordPublicSupport || !c.ModAllChannels {
+		t.Fatal("flags unavailable")
 	}
 }

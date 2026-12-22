@@ -569,3 +569,13 @@ func TestBotSpamStaffExemptAndDeciderClearDropsCase(t *testing.T) {
 		t.Fatalf("staff author should be exempt: %+v until=%v", cs, d.until)
 	}
 }
+
+func TestReviewOnlyNeverEnforces(t *testing.T) {
+	p, d, now := setupPolicy(t)
+	flag := Assessment{Flag: true, Severity: SeverityHigh, Category: "piracy", SuggestedAction: SuggestBan}
+	svc := New(Options{Policy: p, Store: p.Store, Screener: &fakeScreener{verdict: flag}, Decider: &fakeDecider{verdict: flag}, Log: quiet()})
+	c := svc.Process(context.Background(), Message{Gateway: true, ReviewOnly: true, Source: "discord", GuildID: "1", RoomID: "3", AuthorID: "2", MessageID: "st1", Content: "synthetic policy sample", Timestamp: *now})
+	if c == nil || c.Status != StatusOpen || c.Deleted || c.Strike || len(d.deleted)+len(d.banned) != 0 {
+		t.Fatalf("restricted message enforced: %+v", c)
+	}
+}

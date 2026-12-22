@@ -63,6 +63,8 @@ type Bot struct {
 	modRoles         map[string]bool // empty = owner only
 	ownerLookup      func(guildID string) (string, error)
 	staffGuild       string
+	modAllChannels   bool
+	publicSupport    bool
 	roleLookup       func(guildID string) ([]string, error)
 	ownRoles         map[string]map[string]bool // guild ID -> bot's role IDs
 	roleMu           sync.Mutex
@@ -106,11 +108,13 @@ func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investi
 		session: s, runner: runner, investigator: inv, model: model,
 		prefix: cfg.DiscordPrefix, guilds: toSet(cfg.DiscordGuilds),
 		channels: toSet(cfg.DiscordChannels), ops: toSet(cfg.DiscordOpsChannels),
-		modRoles:    toSet(cfg.DiscordModRoles),
-		router:      NewRouterFromConfig(cfg, nil),
-		redactExtra: RedactExtras(cfg),
-		log:         log,
-		staffGuild:  cfg.DiscordStaffGuild,
+		modRoles:       toSet(cfg.DiscordModRoles),
+		router:         NewRouterFromConfig(cfg, nil),
+		redactExtra:    RedactExtras(cfg),
+		log:            log,
+		staffGuild:     cfg.DiscordStaffGuild,
+		modAllChannels: cfg.ModAllChannels,
+		publicSupport:  cfg.DiscordPublicSupport,
 		staff: map[string]string{
 			"modlog": cfg.LogModChannel,
 			"ops":    cfg.LogOpsChannel,
@@ -305,7 +309,13 @@ func (b *Bot) submitModeration(in Incoming) {
 	if len(b.guilds) > 0 && !b.guilds[in.GuildID] {
 		return
 	}
-	if !b.shouldMonitorChannel(in.ChannelID) {
+	if b.mod == nil || in.ChannelID == "" {
+		return
+	}
+	// Newly included ticket and staff traffic is review-only. Keep an
+	// operator's explicit channel allowlist and guild boundary authoritative.
+	restricted := !b.shouldMonitorChannel(in.ChannelID)
+	if restricted && !(b.modAllChannels && in.GuildID == b.staffGuild && len(b.modChannels) == 0) {
 		return
 	}
 	content := strings.TrimSpace(in.Content)
@@ -315,6 +325,7 @@ func (b *Bot) submitModeration(in Incoming) {
 	}
 	b.mod.Submit(moderation.Message{
 		Gateway:          !in.SentAt.IsZero(),
+		ReviewOnly:       restricted,
 		Timestamp:        in.SentAt,
 		Source:           "discord",
 		GuildID:          in.GuildID,
@@ -420,15 +431,14 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 	if len(b.guilds) > 0 && !b.guilds[in.GuildID] {
 		return
 	}
+	b.submitModeration(in)
 	if b.staffFeed.handles(in.ChannelID) {
-		b.submitModeration(in)
 		return
 	}
 	if b.tickets != nil && b.tickets.handleThreadCommand(ctx, b, sender, in) {
 		return
 	}
 	content := strings.TrimSpace(in.Content)
-	b.submitModeration(in)
 	rest, role, mention := b.stripMention(content)
 	if role != "" && !b.hasOwnRole(in.GuildID, role) {
 		mention = false
@@ -444,6 +454,24 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 			return
 		}
 	}
+	if !b.publicSupport || in.GuildID != b.staffGuild || !b.triage.Watches(in.ChannelID) || role != "" {
+		return
+	}
+	if prefixed {
+		command := strings.TrimSpace(strings.TrimPrefix(content, b.prefix))
+		verb, question, ok := strings.Cut(command, " ")
+		if !ok || !strings.EqualFold(verb, "help") {
+			return
+		}
+		in.Content = strings.TrimSpace(question)
+		in.DirectMention = true
+	}
+	in.ReplyToBot = b.ownID != "" && in.ReplyToAuthorID == b.ownID
+	if mention {
+		in.Content = rest
+		in.DirectMention = true
+	}
+	b.triage.Submit(in)
 }
 
 // stripMention removes a leading @pakka mention; ok=false when absent.

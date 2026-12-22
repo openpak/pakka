@@ -72,6 +72,8 @@ type Message struct {
 	Content string `json:"content"`
 	// Attachments lists sanitized filenames attached to the message.
 	Attachments []string `json:"attachments,omitempty"`
+	// ReviewOnly excludes restricted Discord conversations from automated penalties.
+	ReviewOnly bool `json:"-"`
 	// AuthorStaff marks Discord staff authors exempt from automated penalties.
 	AuthorStaff bool `json:"-"`
 	// AuthorBot marks bot-authored messages fetched in surrounding context

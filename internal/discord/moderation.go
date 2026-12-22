@@ -246,9 +246,8 @@ func compareModMessageOrder(aID string, aTS time.Time, bID string, bTS time.Time
 	return strings.Compare(aID, bID)
 }
 
-// shouldMonitorChannel reports whether messages in channelID should be
-// submitted to the conversation monitor. Staff/alert/review channels are always
-// excluded to prevent feedback loops.
+// shouldMonitorChannel controls the normal moderation path. The opt-in
+// all-channel mode separately screens excluded rooms for human review.
 func (b *Bot) shouldMonitorChannel(channelID string) bool {
 	if b.mod == nil || channelID == "" {
 		return false

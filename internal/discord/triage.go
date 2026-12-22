@@ -533,18 +533,11 @@ func (r sessionTriageReplier) Reply(channelID, guildID, replyToMessageID, conten
 		return r.PostStaff(channelID, content, nil)
 	}
 	text := truncate(RedactWith(content, r.redact))
+	send := &discordgo.MessageSend{Content: text, AllowedMentions: &discordgo.MessageAllowedMentions{}}
 	if replyToMessageID != "" {
-		msg, err := r.s.ChannelMessageSendReply(channelID, text, &discordgo.MessageReference{
-			MessageID: replyToMessageID,
-			ChannelID: channelID,
-			GuildID:   guildID,
-		})
-		if err != nil {
-			return "", err
-		}
-		return msg.ID, nil
+		send.Reference = &discordgo.MessageReference{MessageID: replyToMessageID, ChannelID: channelID, GuildID: guildID}
 	}
-	msg, err := r.s.ChannelMessageSend(channelID, text)
+	msg, err := r.s.ChannelMessageSendComplex(channelID, send)
 	if err != nil {
 		return "", err
 	}
@@ -555,7 +548,8 @@ func (r sessionTriageReplier) EditReply(channelID, messageID, content string) er
 	if r.feed.handles(channelID) {
 		return r.UpdateStaff(channelID, messageID, content, nil)
 	}
-	_, err := r.s.ChannelMessageEdit(channelID, messageID, truncate(RedactWith(content, r.redact)))
+	text := truncate(RedactWith(content, r.redact))
+	_, err := r.s.ChannelMessageEditComplex(&discordgo.MessageEdit{Channel: channelID, ID: messageID, Content: &text, AllowedMentions: &discordgo.MessageAllowedMentions{}})
 	return err
 }
 
@@ -1233,6 +1227,14 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 		t.mu.Lock()
 		t.recordIgnoredLocked(key, time.Now())
 		t.mu.Unlock()
+	}
+
+	// A guide must never short-circuit bug verification or its staff alert.
+	if t.helpForum != nil && in.ReplyToMessageID == "" && !in.ReplyToBot &&
+		(outcome.Action == "valid_help" || outcome.Action == "valid_bug" || outcome.Action == "needs_info") {
+		if match, ok := t.helpForum.Match(in.Content, t.helpChannels[in.ChannelID]); ok && match.VideoURL != "" && !strings.Contains(outcome.Reply, match.VideoURL) {
+			outcome.Reply += "\n🎬 " + match.Title + " · " + match.VideoURL
+		}
 	}
 
 	// When Neon identifies a newly reported/solved reusable problem, publish it
