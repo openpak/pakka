@@ -46,7 +46,7 @@ var answers = []answerRule{
 	rule(how+`report (?:a )?bug`, "14-report-bug-get-help", "This guide shows what to include in a bug report."),
 	rule(`can i play (?:with|against) (?:people|friends|players|my friends) (?:on|using) (?:the )?(?:official (?:network|servers)|nintendo switch online)|does openpak work with nintendo switch online`, "", "No. OpenPak is a separate network. You can play with people who are also using OpenPak.\nhttps://docs.openpak.org/players/faq/"),
 	rule(`(?:will|do) my (?:nintendo |official )?friends (?:carry over|transfer)(?: to openpak)?`, "", "No. Add your friends again using their OpenPak friend codes.\nhttps://docs.openpak.org/players/faq/"),
-	rule(`(?:my |the )?game (?:is |says )?requestable|what does requestable mean`, "", "A game marked Requestable has no OpenPak server yet. Request it in the Community app or on the titles page.\nhttps://openpak.org/titles"),
+	rule(`(?:my |the )?game (?:is |says )?requestable|what does requestable mean`, "", "A game marked Requestable has no OpenPak server yet. Request it on the titles page.\nhttps://openpak.org/titles"),
 }
 
 var greeting = regexp.MustCompile(`^(?:hi|hello|hey)(?: pakka)?[,! ]+`)

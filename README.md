@@ -64,7 +64,7 @@ Live investigations need `agy` CLI enabled; fixture mode works without it.
 
 Never commit credentials, player logs, account data or private research. Use synthetic diagnostic fixtures in public examples.
 
-## Website and Community app support
+## Website and Companion support
 
 Both surfaces read and write the same website ticket. On a new request, Pakka
 checks for a single clear question covered by a video, a game update prompt
@@ -104,7 +104,7 @@ Staff commands (prefix `!pakka`, configurable via `PAKKA_DISCORD_PREFIX`):
 With `PAKKA_DISCORD_PUBLIC_SUPPORT=true`, Pakka answers player questions in
 the configured Help, localized help and Bugs channels of `PAKKA_MOD_GUILD`.
 Ask directly, mention Pakka or reply to its answer. Clear matches in Help
-get a localized video or Help Forum link. Bugs still go through verification
+get a link to the matching multilingual Discord video thread. Bugs still go through verification
 before Pakka adds a related video and flags confirmed problems for staff.
 When Bugs is a Discord forum, Pakka acknowledges each public starter, suggests
 earlier active posts with matching titles and submits a link to the Staff
@@ -412,7 +412,7 @@ PAKKA_COMMUNITY_FEED_DIR enables a read-only mirror of Pakka’s own public Disc
 
 ### Discord Help Channels, Video Guides & Community Help Forum
 
-The sticky guide links to Community in English, Spanish or Portuguese. Discord messages no longer seed new Help forum topics or look up individual error codes. Staff can still add topics and sync the multilingual catalog.
+Direct messages, ticket panels and rotating English, Spanish and Portuguese guides point to Discord’s help-videos forum and private web support. Keep the slug-to-thread mapping in `internal/helpforum/discord.go` current when adding guides. Verify each Discord starter post against its video filenames. Unknown topics fall back to the searchable forum. Internal forum links stay out of public answers.
 
 - **Multi-language Community Help Forum sync:** Reusing `PAKKA_COMMUNITY_URL` and `PAKKA_COMMUNITY_PUBLISH_KEY` (`PAKKA_HELP_FORUM_SYNC`, default `true` when configured; interval `PAKKA_HELP_FORUM_SYNC_INTERVAL`, default `15m`), Pakka idempotently seeds and maintains all 19 curated problem guides (all 15 Video Guides plus core recurring troubleshooting topics) across every active public Help forum language channel on `openpak-chat` (`help`, `ayuda`, `ajuda`, `aide`, `hilfe`, `aiuto`, `ヘルプ`, `도움말`, `pomoc`, `hulp`, `помощь`).
 - **Staff commands:** `!pakka help-forum status`, `!pakka help-forum sync`, and `!pakka help-forum add <tag> <slug> | <title> | <body>`.

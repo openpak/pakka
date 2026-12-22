@@ -117,11 +117,8 @@ func TestTriageHelpForumZeroTokenFastPath(t *testing.T) {
 		t.Fatalf("expected 1 Discord reply, got %d", len(rep.replies))
 	}
 	got := rep.replies[0].content
-	if !strings.Contains(got, "https://openpak.org/media/guides/videos/pt/04-fix-2123-0011.mp4") ||
-		!strings.Contains(got, "openpak://guides/04-fix-2123-0011") ||
-		!strings.Contains(got, "openpak://post/ajuda/") ||
-		!strings.Contains(got, "https://openpak.org/downloads") {
-		t.Fatalf("Portuguese fast-path reply missing video guide or forum post link:\n%s", got)
+	if !strings.Contains(got, "https://discord.com/channels/1563490410607677582/1584874520487919660") || strings.Contains(got, "openpak://") {
+		t.Fatalf("Portuguese reply missing Discord guide: %s", got)
 	}
 
 	// 2. Direct reply to Pakka bypasses fast path so Neon handles the follow-up.
@@ -221,8 +218,8 @@ func TestTriagePublishesNewReportedProblemAndReusesFastPath(t *testing.T) {
 	if !replied || out.Action != "valid_help" {
 		t.Fatalf("expected triage reply, got %+v", out)
 	}
-	if !strings.Contains(rep.replies[0].content, "openpak://post/help/") {
-		t.Fatalf("expected appended Community Help forum post link, got:\n%s", rep.replies[0].content)
+	if !strings.Contains(rep.replies[0].content, helpforum.DiscordVideos) {
+		t.Fatalf("expected Discord video forum, got:\n%s", rep.replies[0].content)
 	}
 	if fastTranslator.calls != 1 {
 		t.Fatalf("expected 1 batched translation call on fast model, got %d", fastTranslator.calls)
@@ -243,8 +240,8 @@ func TestTriagePublishesNewReportedProblemAndReusesFastPath(t *testing.T) {
 	if triageModel.calls != callsBefore {
 		t.Fatalf("expected 0 new triage LLM calls for already-reported problem, got %d", triageModel.calls-callsBefore)
 	}
-	if !strings.Contains(rep.replies[1].content, "openpak://post/ayuda/") {
-		t.Fatalf("expected Spanish #ayuda post link on reuse, got:\n%s", rep.replies[1].content)
+	if !strings.Contains(rep.replies[1].content, helpforum.DiscordVideos) {
+		t.Fatalf("expected Spanish Discord video forum link on reuse, got:\n%s", rep.replies[1].content)
 	}
 }
 
@@ -312,7 +309,7 @@ func TestPublicSupportRoutesAndLinks(t *testing.T) {
 			t.Fatalf("expected queued %s", tc.channel)
 		}
 		out, sent := tm.Process(context.Background(), <-tm.queue)
-		if !sent || !strings.Contains(Redact(out.Reply), "/videos/"+tc.lang+"/04-fix-2123-0011.mp4") {
+		if !sent || !strings.Contains(Redact(out.Reply), helpforum.DiscordVideo("04-fix-2123-0011")) {
 			t.Fatalf("%s: %+v", tc.channel, out)
 		}
 	}
@@ -338,5 +335,12 @@ func TestPublicSupportRoutesAndLinks(t *testing.T) {
 	handle(t, b, in)
 	if len(tm.queue) != 1 || !(<-tm.queue).ReplyToBot {
 		t.Fatal("lost direct follow-up")
+	}
+}
+
+func TestRetiredDirectionsInHistory(t *testing.T) {
+	got := discordGuideReply("We are checking this.\nOpen the Community app at https://openpak.org/downloads\nopenpak://channel/help", "04-fix-2123-0011")
+	if got != "We are checking this.\n🎬 "+helpforum.DiscordVideo("04-fix-2123-0011") {
+		t.Fatal(got)
 	}
 }

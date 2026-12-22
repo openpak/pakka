@@ -166,11 +166,35 @@ func TestSyncIdempotentAcrossAll11Languages(t *testing.T) {
 		t.Fatalf("expected deep post link after sync, got postID=%d link=%q", m.PostID, m.AppForum)
 	}
 	reply := m.FormatDiscordReply()
-	if !strings.Contains(reply, "https://openpak.org/media/guides/videos/en/04-fix-2123-0011.mp4") ||
-		!strings.Contains(reply, "openpak://guides/04-fix-2123-0011") ||
-		!strings.Contains(reply, m.AppForum) ||
-		!strings.Contains(reply, "https://openpak.org/downloads") {
-		t.Fatalf("discord reply missing guide/forum/downloads links:\n%s", reply)
+	if !strings.Contains(reply, DiscordVideo(m.GuideSlug)) || strings.Contains(reply, "openpak://") {
+		t.Fatalf("unexpected Discord reply: %s", reply)
+	}
+}
+
+func TestDiscordGuideCoverage(t *testing.T) {
+	svc, err := New(Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, e := range svc.catalog {
+		if e.GuideSlug == "" {
+			continue
+		}
+		url := DiscordVideo(e.GuideSlug)
+		if url == DiscordVideos || seen[url] {
+			t.Errorf("missing or duplicate video thread for %s", e.GuideSlug)
+		}
+		seen[url] = true
+		for _, l := range Languages {
+			reply := svc.buildCatalogMatch(&e, l.Code).FormatDiscordReply()
+			if !strings.Contains(reply, url) || strings.Contains(reply, "openpak://") || strings.Contains(reply, "/downloads") {
+				t.Fatalf("bad Discord link %s", reply)
+			}
+		}
+	}
+	if DiscordVideo("unknown") != DiscordVideos || len(seen) != len(videoThreads) {
+		t.Fatal("check help-videos thread mapping")
 	}
 }
 

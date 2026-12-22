@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"pakka/internal/helpforum"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -14,6 +15,13 @@ import (
 )
 
 var guides = map[string]string{
+	"help":  communityHelp,
+	"ayuda": "Busca el tema o código de error en **🎬・help-videos** y elige tu idioma: " + helpforum.DiscordVideos + "\nPara recibir ayuda en privado, visita <https://openpak.org/help>.",
+	"ajuda": "Procure o tema ou código de erro em **🎬・help-videos** e escolha o seu idioma: " + helpforum.DiscordVideos + "\nPara obter ajuda em privado, aceda a <https://openpak.org/help>.",
+}
+
+// Recognize only our own exact previous text when rotating a saved guide.
+var previousGuides = map[string]string{
 	"help": `**Need help with OpenPak?**
 Open the **OpenPak Community** app. Under **Troubleshooting**, choose **Video guides** or **Help forum**. For a private ticket, go to **Help → New request**.
 
@@ -41,7 +49,18 @@ type stickyGuide struct {
 }
 
 func (g stickyGuide) owns(m *d.Message) bool {
-	return m.Author != nil && m.Author.ID == g.owner && m.Content == g.text
+	if m.Author == nil || m.Author.ID != g.owner {
+		return false
+	}
+	if m.Content == g.text {
+		return true
+	}
+	for name, current := range guides {
+		if g.text == current && m.Content == previousGuides[name] {
+			return true
+		}
+	}
+	return false
 }
 
 // Save before unpinning. Recovery can always resume from this message ID.

@@ -651,25 +651,10 @@ func (s *Service) postIDFor(key, channel string) int64 {
 	return 0
 }
 
-// FormatDiscordReply builds a concise, localized Discord reply pointing the
-// player to the Community app Video Guide and Help Forum entry.
+// FormatDiscordReply keeps players in Discord, including on mobile.
 func (m MatchResult) FormatDiscordReply() string {
 	l := LookupLang(m.Lang)
-	var sb strings.Builder
-	if m.GuideSlug != "" {
-		fmt.Fprintf(&sb, "%s **%s**\n", l.GuideIntro, m.Title)
-		if l.VideoNoteForRU != "" {
-			fmt.Fprintf(&sb, "🎬 **%s** %s: %s (`%s`)\n", l.VideoLabel, l.VideoNoteForRU, m.VideoURL, m.AppGuide)
-		} else {
-			fmt.Fprintf(&sb, "🎬 **%s**: %s (`%s`)\n", l.VideoLabel, m.VideoURL, m.AppGuide)
-		}
-	} else {
-		fmt.Fprintf(&sb, "%s **%s**\n", l.ForumOnlyIntro, m.Title)
-	}
-	fmt.Fprintf(&sb, "💬 **%s** (`#%s`): `%s`\n", l.ForumLabel, m.Channel, m.AppForum)
-	fmt.Fprintf(&sb, "📱 %s\n", l.AppHint)
-	sb.WriteString(l.StillStuck)
-	return sb.String()
+	return fmt.Sprintf("**%s**\n🎬 **%s** %s%s\n%s", m.Title, l.VideoLabel, DiscordVideo(m.GuideSlug), l.VideoNoteForRU, l.StillStuck)
 }
 
 // Search searches both built-in Video Guides and live Help Forum entries and
@@ -709,15 +694,11 @@ func (s *Service) Search(query, lang string) string {
 		hits = append(hits, hit{
 			score: sc,
 			item: map[string]any{
-				"key":            m.Key,
-				"title":          m.Title,
-				"tag":            m.Tag,
-				"guide_slug":     m.GuideSlug,
-				"video_url":      m.VideoURL,
-				"app_guide_link": m.AppGuide,
-				"forum_channel":  m.Channel,
-				"app_forum_link": m.AppForum,
-				"post_id":        m.PostID,
+				"key":               m.Key,
+				"title":             m.Title,
+				"tag":               m.Tag,
+				"guide_slug":        m.GuideSlug,
+				"discord_video_url": DiscordVideo(m.GuideSlug),
 			},
 		})
 	}
@@ -742,12 +723,10 @@ func (s *Service) Search(query, lang string) string {
 		hits = append(hits, hit{
 			score: sc,
 			item: map[string]any{
-				"key":            m.Key,
-				"title":          m.Title,
-				"tag":            m.Tag,
-				"forum_channel":  m.Channel,
-				"app_forum_link": m.AppForum,
-				"post_id":        m.PostID,
+				"key":               m.Key,
+				"title":             m.Title,
+				"tag":               m.Tag,
+				"discord_video_url": DiscordVideo(m.GuideSlug),
 			},
 		})
 	}
@@ -762,8 +741,8 @@ func (s *Service) Search(query, lang string) string {
 		items = append(items, h.item)
 	}
 	raw, _ := json.Marshal(map[string]any{
-		"downloads_url": DefaultDownloadsURL,
-		"results":       items,
+		"discord_videos": DiscordVideos,
+		"results":        items,
 	})
 	return string(raw)
 }
@@ -780,7 +759,7 @@ func (s *Service) PromptGuideSummary() string {
 		if e.GuideSlug == "" {
 			continue
 		}
-		fmt.Fprintf(&sb, "- %s: %s (openpak://guides/%s)\n", e.GuideSlug, e.Locales["en"].Title, e.GuideSlug)
+		fmt.Fprintf(&sb, "- %s: %s (%s)\n", e.GuideSlug, e.Locales["en"].Title, DiscordVideo(e.GuideSlug))
 	}
 	return strings.TrimSpace(sb.String())
 }

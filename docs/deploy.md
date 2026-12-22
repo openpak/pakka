@@ -240,7 +240,7 @@ Check the service logs before retrying interrupted writes.
 
 ## Ticket intake
 
-Private tickets start in the Community app or website. For public support, set
+Private tickets start in Companion or on the website. For public support, set
 `PAKKA_DISCORD_PUBLIC_SUPPORT=true` on the single gateway, with `PAKKA_MOD_GUILD`,
 `PAKKA_AGY_ENABLED=true`, `PAKKA_DISCORD_TRIAGE=true`, Message Content Intent and
 permissions to view, read and send messages. Configure `PAKKA_DISCORD_SETUP_CHANNEL`

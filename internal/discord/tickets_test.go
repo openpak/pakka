@@ -615,7 +615,7 @@ func TestTicketsSetupTagsAndPanelCommand(t *testing.T) {
 		Roles:      []string{"modrole"},
 		Content:    "!pakka tickets panel",
 	})
-	if len(dc.messages["chan-support"]) != 1 || !strings.Contains(dc.messages["chan-support"][0], "Help → New request") {
+	if len(dc.messages["chan-support"]) != 1 || dc.messages["chan-support"][0] != communityHelp {
 		t.Fatalf("panel not posted to default panel channel: %+v", dc.messages)
 	}
 }

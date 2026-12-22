@@ -3,6 +3,7 @@ package discord
 import (
 	"fmt"
 	"log/slog"
+	"pakka/internal/helpforum"
 	"strings"
 	"sync"
 	"time"
@@ -54,20 +55,20 @@ func NewFAQ(matchmakingChannel string, cooldown time.Duration, log *slog.Logger)
 			Name:    "patcher-install",
 			Phrases: []string{"patcher", "sd card", "sdcard", "install", "set up", "setup", "getting started", "first time", "cfw", "atmosphere"},
 			MinHits: 2,
-			Answer: fmt.Sprintf("check our short step-by-step **Video guides** (`openpak://guides`) and **Help forum** (`openpak://channel/help`) in the OpenPak Community app (https://openpak.org/downloads), or grab your console's patcher from its releases page (Switch: %s · Wii U: %s · 3DS: %s).",
-				switchPatcherURL, wiiuPatcherURL, dsPatcherURL),
+			Answer: fmt.Sprintf("watch the Switch setup guide on Discord: %s, or grab your console's patcher from its releases page (Switch: %s · Wii U: %s · 3DS: %s).",
+				helpforum.DiscordVideo("01-install-switch-patcher"), switchPatcherURL, wiiuPatcherURL, dsPatcherURL),
 		},
 		{
 			Name:    "update-homebrew",
 			Phrases: []string{"update", "new version", "out of date", "outdated", "eshop"},
 			MinHits: 2,
-			Answer:  "homebrew updates arrive through the OpenPak eShop on your console — watch the short walkthrough in the OpenPak Community app (**Troubleshooting → Video guides**, `openpak://guides/15-updating-games-eshop`, https://openpak.org/downloads).",
+			Answer:  "homebrew updates arrive through the OpenPak eShop on your console — watch the walkthrough here: " + helpforum.DiscordVideo("15-updating-games-eshop"),
 		},
 		{
 			Name:    "error-code-online",
 			Phrases: []string{"error code", "2124", "2110", "2618", "2811", "can't connect", "cant connect", "failed to connect", "connection failed"},
 			MinHits: 1,
-			Answer:  "search your error code in the OpenPak Community app (**Troubleshooting → Video guides** `openpak://guides` or **Help forum** `openpak://channel/help`, download at https://openpak.org/downloads). If you're still stuck after checking, post the exact error code and platform here.",
+			Answer:  "search **🎬・help-videos** by error code: " + helpforum.DiscordVideos + ". If you're still stuck after checking, post the exact error code and platform here.",
 		},
 		{
 			Name:    "find-players",

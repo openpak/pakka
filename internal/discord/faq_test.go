@@ -19,7 +19,7 @@ func TestFAQAnswers(t *testing.T) {
 	for text, want := range map[string]string{
 		"how do I install the patcher on my sd card":       "switch-patcher/releases",
 		"where do homebrew updates come from on the eshop": "OpenPak eShop",
-		"error code 2124-8007 cant connect":                "openpak://guides",
+		"error code 2124-8007 cant connect":                "discord.com/channels/",
 		"anyone playing mario kart, join me":               "find players",
 		"when is ps5 supported":                            "fully live",
 	} {
