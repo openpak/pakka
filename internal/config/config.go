@@ -114,6 +114,7 @@ type Config struct {
 	SupportConnectionChannel string
 	// SupportBugChannel scopes bug reports.
 	SupportBugChannel string
+	BugBridgeKey      string
 	// DiscordTriageEnabled enables Neon-powered validity checking and inline
 	// replies in SupportSetupChannel (#help) and SupportBugChannel (#bug-reports).
 	// Defaults to true when AgyEnabled and at least one support channel is set.
@@ -369,6 +370,7 @@ func Load() Config {
 		SupportHelpChannels:       supportHelpChannels,
 		SupportConnectionChannel:  os.Getenv("PAKKA_DISCORD_CONNECTION_CHANNEL"),
 		SupportBugChannel:         supportBugChannel,
+		BugBridgeKey:              os.Getenv("PAKKA_BUG_BRIDGE_KEY"),
 		DiscordTriageEnabled:      getenvBool("PAKKA_DISCORD_TRIAGE", discordTriageDefault),
 		TriageCooldown:            getenvDuration("PAKKA_TRIAGE_COOLDOWN", 2*time.Minute),
 		CommunityURL:              communityURL,

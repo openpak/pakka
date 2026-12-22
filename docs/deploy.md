@@ -248,6 +248,24 @@ for Help, `PAKKA_DISCORD_HELP_CHANNELS` for additional comma-separated IDs such 
 `id=es,id=pt`, and `PAKKA_DISCORD_BUG_CHANNEL` for Bugs. Channel names are cosmetic.
 Check for `public_support=true` in the support monitor startup event.
 
+For a public Discord forum set `PAKKA_DISCORD_BUG_CHANNEL` to its parent ID.
+Keep the private ticket forum separate. Enable Manage Threads and Send Messages
+in Threads for Pakka, and Manage Threads for trusted moderators in Bugs.
+Configure moderated New, Investigating, Confirmed, Fixed and Duplicate tags.
+Pakka adds New when there is a free slot and no staff tag. Replace the previous
+status with Fixed while the post is active to mention the author. A gateway
+update must include the previous state to trigger a notification. Switching the
+ID back to a text channel restores ordinary channel triage.
+
+For Staff intake set `PAKKA_BUG_BRIDGE_KEY` to the website's Discord bridge
+secret and `PAKKA_TICKETS_WEBSITE_URL` to the trusted internal website origin.
+The website's Staff pilot and Discord guild must match. A starter submits
+`POST /internal/discord/reports` with key `bug:<thread ID>` and no moderation
+subject. Failures retry twice and log the thread ID. Staff queue assignment and
+closure are independent of Discord tags. Removing the bridge key disables
+submission. Duplicate hints compare normalized titles of at least three words
+and twelve characters among older active posts in the same forum.
+
 Pakka accepts standalone questions, direct mentions, replies to Pakka and
 `!pakka help <question>`. Help chatter between players skips replies.
 Clear matches use the guide catalogue. Bug reports still get evaluated

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Support public Discord bug forums with thread-local triage, duplicate hints, Staff intake and fix notifications.
+
 - Detect support-channel Pakka flood spam (`bot_spam`) with tiered auto-escalation (`openpak/prds#637`):
   - Pass anonymized support-channel context (`BotChannelKind`), direct bot-targeting hints (`TargetsBot`), UTC timestamps, and Pakka bot message markers into moderation screening and second-pass confirmation so the two-tier pipeline distinguishes deliberate repeated flooding of `#help`/`#bug-reports` or `@Pakka` mentions from legitimate multi-message support questions.
   - Enforce a 90-day burst-grouped escalation ladder for confirmed `bot_spam` under the Discord warning policy (staff exempt, best-effort localized DMs in 13 languages, automatic message deletion): 1-day timeout on first offence, 7-day timeout on repeat, and automatic Discord server ban on a third offence, all reversible via `!pakka mod reverse` / review card buttons (`Reverse timeout` / `Unban / reverse`).

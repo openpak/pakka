@@ -68,6 +68,7 @@ func RedactExtras(cfg config.Config) []string {
 	}
 	add(cfg.T3WebhookURL)
 	add(cfg.T3WebhookSecret)
+	add(cfg.BugBridgeKey)
 	for _, rawURL := range []string{
 		cfg.SplatfestS1URL, cfg.SplatfestS1JuddURL, cfg.SplatfestS1PublishURL,
 		cfg.SplatfestS2URL, cfg.SplatfestS2PublishURL, cfg.SplatfestS3URL,

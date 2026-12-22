@@ -106,6 +106,10 @@ the configured Help, localized help and Bugs channels of `PAKKA_MOD_GUILD`.
 Ask directly, mention Pakka or reply to its answer. Clear matches in Help
 get a localized video or Help Forum link. Bugs still go through verification
 before Pakka adds a related video and flags confirmed problems for staff.
+When Bugs is a Discord forum, Pakka acknowledges each public starter, suggests
+earlier active posts with matching titles and submits a link to the Staff
+Discord reports queue when configured. Follow-ups stay in their own thread.
+A staff member applies the moderated Fixed tag to notify the original author.
 Existing private ticket follow-ups and quiet guides remain available.
 See [ticket intake](docs/deploy.md#ticket-intake) for settings and rollback.
 

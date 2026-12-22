@@ -946,7 +946,7 @@ func shouldTriageContent(in Incoming) bool {
 // channel is not watched, message is a reply in #help, message is too short,
 // or queue is full.
 func (t *TriageMonitor) Submit(in Incoming) bool {
-	if t == nil || !t.Watches(in.ChannelID) {
+	if t == nil || !t.Watches(in.scopeID()) {
 		return false
 	}
 	in.Content = strings.TrimSpace(in.Content)
@@ -957,7 +957,7 @@ func (t *TriageMonitor) Submit(in Incoming) bool {
 	// conversation — record them in rolling history for context but never
 	// interrupt them. Replies directly to Pakka (ReplyToBot) and explicit
 	// @Pakka mentions still go through triage.
-	if t.ChannelKind(in.ChannelID) == "help" && in.ReplyToMessageID != "" && !in.DirectMention && !in.ReplyToBot {
+	if t.ChannelKind(in.scopeID()) == "help" && in.ReplyToMessageID != "" && !in.DirectMention && !in.ReplyToBot {
 		t.mu.Lock()
 		t.appendHistoryLocked(in.ChannelID, in, time.Now())
 		t.mu.Unlock()
@@ -1090,7 +1090,7 @@ func (t *TriageMonitor) tools() []agy.Tool {
 // Process synchronously evaluates one message (used by workers and tests).
 // Returns the parsed TriageOutcome and whether a public reply was sent.
 func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome, bool) {
-	if t == nil || !t.Watches(in.ChannelID) {
+	if t == nil || !t.Watches(in.scopeID()) {
 		return TriageOutcome{}, false
 	}
 	in.Content = strings.TrimSpace(in.Content)
@@ -1110,13 +1110,13 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 	recentIgnores := t.pruneIgnoredLocked(key, now)
 	t.mu.Unlock()
 
-	if t.ChannelKind(in.ChannelID) == "help" && in.ReplyToMessageID != "" && !in.DirectMention && !in.ReplyToBot {
+	if t.ChannelKind(in.scopeID()) == "help" && in.ReplyToMessageID != "" && !in.DirectMention && !in.ReplyToBot {
 		return TriageOutcome{Action: "ignore"}, false
 	}
 
 	if recentIgnores >= 2 {
 		t.log.Info("triage flood guard suppressed repeat mention/invalid burst",
-			"channel", t.ChannelKind(in.ChannelID), "author", in.AuthorID, "recent_ignores", recentIgnores)
+			"channel", t.ChannelKind(in.scopeID()), "author", in.AuthorID, "recent_ignores", recentIgnores)
 		return TriageOutcome{Action: "ignore"}, false
 	}
 
@@ -1129,7 +1129,7 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 	// user is not replying to Pakka, did not attach an image to inspect, and
 	// did not say they already tried the fix), respond immediately in the
 	// channel/user's language without spending LLM tokens.
-	if t.ChannelKind(in.ChannelID) == "help" && !in.ReplyToBot && !hasImageAttachment(in.Attachments) && t.helpForum != nil {
+	if t.ChannelKind(in.scopeID()) == "help" && !in.ReplyToBot && !hasImageAttachment(in.Attachments) && t.helpForum != nil {
 		if match, ok := t.helpForum.Match(in.Content, t.helpChannels[in.ChannelID]); ok {
 			reply := match.FormatDiscordReply()
 			outcome := TriageOutcome{
@@ -1139,7 +1139,7 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 				Reason: "help_forum_fast_path:" + match.Key,
 			}
 			t.log.Info("triage fast-path redirect (0 tokens)",
-				"channel", t.ChannelKind(in.ChannelID), "author", in.AuthorID,
+				"channel", t.ChannelKind(in.scopeID()), "author", in.AuthorID,
 				"key", match.Key, "guide", match.GuideSlug, "forum_channel", match.Channel, "post_id", match.PostID)
 
 			until := time.Now().Add(t.cooldown)
@@ -1176,7 +1176,7 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 		if placeholderID != "" || t.replier == nil {
 			return
 		}
-		msgID, err := t.replier.Reply(in.ChannelID, in.GuildID, in.MessageID, t.researchingText(in.ChannelID))
+		msgID, err := t.replier.Reply(in.ChannelID, in.GuildID, in.MessageID, t.researchingText(in.scopeID()))
 		if err != nil {
 			t.log.Warn("triage researching placeholder failed", "channel", in.ChannelID, "err", err)
 			return
@@ -1210,7 +1210,7 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 	outcome.Reason = strings.TrimSpace(outcome.Reason)
 
 	t.log.Info("triage decision",
-		"channel", t.ChannelKind(in.ChannelID), "author", in.AuthorID,
+		"channel", t.ChannelKind(in.scopeID()), "author", in.AuthorID,
 		"action", outcome.Action, "valid", outcome.Valid, "reason", outcome.Reason,
 		"direct_mention", in.DirectMention, "images", len(images), "model", t.modelLabel)
 
@@ -1498,7 +1498,7 @@ func (t *TriageMonitor) execTool(ctx context.Context, tc agy.ToolCall) string {
 
 func (t *TriageMonitor) formatPrompt(in Incoming, recent []triageHistoryItem, images []agy.Image, now time.Time) string {
 	var sb strings.Builder
-	kind := t.ChannelKind(in.ChannelID)
+	kind := t.ChannelKind(in.scopeID())
 	lang := t.helpChannels[in.ChannelID]
 	if lang != "" {
 		fmt.Fprintf(&sb, "Channel: #%s (id=%s, language=%s)\n", kind, in.ChannelID, lang)

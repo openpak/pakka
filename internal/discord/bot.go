@@ -32,6 +32,7 @@ type Sender interface {
 
 // Incoming is the handler input, decoupled from the gateway event.
 type Incoming struct {
+	bugParent        string // verified public Bugs forum, never used as the reply destination
 	SentAt           time.Time
 	AuthorID         string
 	AuthorName       string
@@ -50,6 +51,7 @@ type Incoming struct {
 
 // Bot serves Pakka commands on Discord.
 type Bot struct {
+	bugs             *bugForum
 	staffFeed        *StaffFeed
 	redirects        redirectLimiter
 	session          *discordgo.Session
@@ -103,7 +105,7 @@ func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investi
 	s.AddHandler(func(_ *discordgo.Session, _ *discordgo.Disconnect) {
 		log.Warn("discord gateway disconnected, reconnecting")
 	})
-	s.Identify.Intents = discordgo.IntentsGuildMessages | discordgo.IntentsDirectMessages | discordgo.IntentsMessageContent | discordgo.IntentsGuildMembers
+	s.Identify.Intents = discordgo.IntentsGuilds | discordgo.IntentsGuildMessages | discordgo.IntentsDirectMessages | discordgo.IntentsMessageContent | discordgo.IntentsGuildMembers
 	b := &Bot{
 		session: s, runner: runner, investigator: inv, model: model,
 		prefix: cfg.DiscordPrefix, guilds: toSet(cfg.DiscordGuilds),
@@ -139,6 +141,11 @@ func New(cfg config.Config, runner *diagnostics.Runner, inv *investigate.Investi
 			return nil, err
 		}
 		return m.Roles, nil
+	}
+	if b.publicSupport && b.staffGuild != "" && cfg.SupportBugChannel != "" && (len(b.guilds) == 0 || b.guilds[b.staffGuild]) {
+		b.bugs = &bugForum{guild: b.staffGuild, parent: cfg.SupportBugChannel, root: cfg.TicketsWebsiteURL, key: cfg.BugBridgeKey}
+		s.AddHandler(b.onBugUpdate)
+		log.Info("Discord bug routing configured", "staff_intake", cfg.BugBridgeKey != "")
 	}
 	s.AddHandler(b.onMessage)
 	s.AddHandler(b.onMessageUpdate)
@@ -335,7 +342,7 @@ func (b *Bot) submitModeration(in Incoming) {
 		AuthorID:         in.AuthorID,
 		AuthorName:       in.AuthorName,
 		AuthorStaff:      hasAnyRole(b.modRoles, in.Roles),
-		BotChannelKind:   b.botChannelKind(in.ChannelID),
+		BotChannelKind:   b.botChannelKind(in.scopeID()),
 		TargetsBot:       b.targetsBot(content, in.ReplyToAuthorID),
 		Content:          content,
 		Attachments:      attNames,
@@ -431,7 +438,15 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 	if len(b.guilds) > 0 && !b.guilds[in.GuildID] {
 		return
 	}
+	thread := b.bugThread(in)
+	if thread != nil {
+		in.bugParent = thread.ParentID
+	}
 	b.submitModeration(in)
+	if thread != nil && in.ChannelID == in.MessageID {
+		b.startBug(ctx, thread, in)
+		in.Content = "Bug: " + thread.Name + "\n" + in.Content
+	}
 	if b.staffFeed.handles(in.ChannelID) {
 		return
 	}
@@ -454,7 +469,7 @@ func (b *Bot) Handle(ctx context.Context, sender Sender, in Incoming) {
 			return
 		}
 	}
-	if !b.publicSupport || in.GuildID != b.staffGuild || !b.triage.Watches(in.ChannelID) || role != "" {
+	if !b.publicSupport || in.GuildID != b.staffGuild || !b.triage.Watches(in.scopeID()) || role != "" {
 		return
 	}
 	if prefixed {
