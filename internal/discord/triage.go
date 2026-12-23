@@ -946,6 +946,15 @@ func shouldTriageContent(in Incoming) bool {
 	return len(in.Attachments) > 0 && len(in.Content) > 0
 }
 
+// A plain comment in a forum thread has no Discord reply reference.
+// Only the starter shares its message ID with the thread.
+func (t *TriageMonitor) helpDiscussion(in Incoming) bool {
+	if in.DirectMention || in.ReplyToBot || t.ChannelKind(in.scopeID()) != "help" {
+		return false
+	}
+	return in.ReplyToMessageID != "" || (in.supportParent != "" && in.MessageID != in.ChannelID)
+}
+
 // Submit enqueues a Discord message for async Neon triage. Returns false if
 // channel is not watched, message is a reply in #help, message is too short,
 // or queue is full.
@@ -961,7 +970,7 @@ func (t *TriageMonitor) Submit(in Incoming) bool {
 	// conversation — record them in rolling history for context but never
 	// interrupt them. Replies directly to Pakka (ReplyToBot) and explicit
 	// @Pakka mentions still go through triage.
-	if t.ChannelKind(in.scopeID()) == "help" && in.ReplyToMessageID != "" && !in.DirectMention && !in.ReplyToBot {
+	if t.helpDiscussion(in) {
 		t.mu.Lock()
 		t.appendHistoryLocked(in.ChannelID, in, time.Now())
 		t.mu.Unlock()
@@ -1115,7 +1124,7 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 	recentIgnores := t.pruneIgnoredLocked(key, now)
 	t.mu.Unlock()
 
-	if t.ChannelKind(in.scopeID()) == "help" && in.ReplyToMessageID != "" && !in.DirectMention && !in.ReplyToBot {
+	if t.helpDiscussion(in) {
 		return TriageOutcome{Action: "ignore"}, false
 	}
 
@@ -1134,7 +1143,8 @@ func (t *TriageMonitor) Process(ctx context.Context, in Incoming) (TriageOutcome
 	// user is not replying to Pakka, did not attach an image to inspect, and
 	// did not say they already tried the fix), respond immediately in the
 	// channel/user's language without spending LLM tokens.
-	if t.ChannelKind(in.scopeID()) == "help" && !in.ReplyToBot && !hasImageAttachment(in.Attachments) && t.helpForum != nil {
+	followUp := in.supportParent != "" && in.ChannelID != in.MessageID
+	if t.ChannelKind(in.scopeID()) == "help" && !followUp && !in.ReplyToBot && !hasImageAttachment(in.Attachments) && t.helpForum != nil {
 		if match, ok := t.helpForum.Match(in.Content, t.replyLanguage(in)); ok {
 			reply := match.FormatDiscordReply()
 			outcome := TriageOutcome{

@@ -134,6 +134,27 @@ func TestHelpForumThread(t *testing.T) {
 	if got.ChannelID != "200" || got.scopeID() != "help" || !strings.Contains(got.Content, thread.Name) || tm.replyLanguage(got) != "Spanish" || strings.Contains(got.Content, "Bug:") {
 		t.Fatal("wrong help routing")
 	}
+	b.ownID = "999"
+	in.MessageID = "301"
+	in.Content = "Try checking your firmware and error code."
+	handle(t, b, in)
+	if len(tm.queue) != 0 {
+		t.Fatal("ordinary Help comment triggered triage")
+	}
+	in.MessageID = "302"
+	in.Content = "<@999> can you check my error code?"
+	handle(t, b, in)
+	if len(tm.queue) != 1 || !(<-tm.queue).DirectMention {
+		t.Fatal("explicit Help mention was lost")
+	}
+	in.MessageID = "303"
+	in.Content = "Here are the requested details"
+	in.ReplyToMessageID = "250"
+	in.ReplyToAuthorID = "999"
+	handle(t, b, in)
+	if len(tm.queue) != 1 || !(<-tm.queue).ReplyToBot {
+		t.Fatal("direct reply to Pakka was lost")
+	}
 	in.ChannelID = "201"
 	handle(t, b, in)
 	if len(tm.queue) != 0 {

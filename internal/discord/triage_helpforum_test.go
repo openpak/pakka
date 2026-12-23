@@ -344,3 +344,25 @@ func TestRetiredDirectionsInHistory(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestHelpThreadCommentCannotTriggerGuide(t *testing.T) {
+	hf, err := helpforum.New(helpforum.Options{Backend: newMemHelpForumBackend()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := &fakeTriageModel{replies: []agy.Message{{Content: `{"action":"needs_info","reply":"Which version?"}`}}}
+	rep := &fakeTriageReplier{}
+	tm := NewTriageMonitor(TriageOptions{Model: model, HelpChannel: "help", HelpForum: hf, Replier: rep})
+	in := Incoming{ChannelID: "thread", MessageID: "comment", supportParent: "help", AuthorID: "user", Content: "I saw error 2123-0011 when linking my account on Switch"}
+	if _, ok := hf.Match(in.Content, "English"); !ok {
+		t.Fatal("expected a matching guide")
+	}
+	if _, sent := tm.Process(context.Background(), in); sent || len(rep.replies) != 0 || model.calls != 0 {
+		t.Fatal("interrupted discussion")
+	}
+	in.DirectMention = true
+	in.MessageID = "question"
+	if _, sent := tm.Process(context.Background(), in); !sent || model.calls != 1 {
+		t.Fatal("mention should receive contextual support")
+	}
+}

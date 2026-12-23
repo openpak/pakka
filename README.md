@@ -106,6 +106,8 @@ the configured Help and localized help channels of `PAKKA_MOD_GUILD`.
 In a Help forum, start a post with a question and choose a language and
 platform. Pakka uses the title and body, reads the language tag and replies
 inside the public thread. Follow up by replying to Pakka or mentioning it.
+Ordinary thread comments stay silent, including staff advice. Moderation and
+owner status updates still run. Explicit follow-ups skip automatic guide replies.
 If research fails on a new Help post, Pakka leaves a short reply and
 marks the post Needs staff when the status tag is available.
 Private threads and unrelated forums stay outside public triage.
