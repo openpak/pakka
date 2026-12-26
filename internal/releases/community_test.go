@@ -1,0 +1,227 @@
+package releases
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"pakka/internal/store"
+)
+
+type fakeCommunityFetcher struct {
+	rels map[string]CommunityRelease
+	has  map[string]bool
+	err  map[string]error
+}
+
+func (f *fakeCommunityFetcher) LatestCommunity(_ context.Context, app CommunityApp) (CommunityRelease, bool, error) {
+	k := app.Key()
+	if err := f.err[k]; err != nil {
+		return CommunityRelease{}, false, err
+	}
+	return f.rels[k], f.has[k], nil
+}
+
+type failingAnnouncer struct {
+	fail  bool
+	posts []string
+}
+
+func (f *failingAnnouncer) Announce(_ string, content string) error {
+	if f.fail {
+		return errors.New("discord down")
+	}
+	f.posts = append(f.posts, content)
+	return nil
+}
+
+func TestParseCommunityApps(t *testing.T) {
+	defs := ParseCommunityApps("")
+	if len(defs) != 3 {
+		t.Fatalf("defaults = %d, want 3", len(defs))
+	}
+	if defs[0].Key() != "codeberg:ltchipotle/lemonx.binaries" || defs[1].Key() != "github:kkiiya/ryujinx-openpak" || defs[2].Key() != "github:tiderunner/openpak-home" {
+		t.Fatalf("unexpected default keys: %+v", defs)
+	}
+	for _, off := range []string{"off", "none", "false", "disabled", " OFF "} {
+		if got := ParseCommunityApps(off); len(got) != 0 {
+			t.Fatalf("ParseCommunityApps(%q) = %+v, want empty", off, got)
+		}
+	}
+	custom := ParseCommunityApps("https://codeberg.org/ltchipotle/LemoNX.Binaries/releases, https://github.com/KKiiya/Ryujinx-OpenPak, github:someone/tool|My Tool|Handy utility")
+	if len(custom) != 3 {
+		t.Fatalf("custom = %+v", custom)
+	}
+	if custom[0].Name != "LemoNX" || custom[0].Author != "ltchipotle" {
+		t.Fatalf("expected default metadata inheritance for LemoNX: %+v", custom[0])
+	}
+	if custom[1].Name != "Ryujinx-OpenPak" || custom[1].Forge != "github" {
+		t.Fatalf("expected default metadata inheritance for Ryujinx-OpenPak: %+v", custom[1])
+	}
+	if custom[2].Name != "My Tool" || custom[2].Summary != "Handy utility" || custom[2].Author != "someone" {
+		t.Fatalf("custom metadata = %+v", custom[2])
+	}
+}
+
+func TestCommunityWatchBaselineAndAnnounce(t *testing.T) {
+	apps := DefaultCommunityApps()
+	lemonKey := apps[0].Key()
+	ryuKey := apps[1].Key()
+	homeKey := apps[2].Key()
+
+	fetcher := &fakeCommunityFetcher{
+		rels: map[string]CommunityRelease{
+			lemonKey: {Tag: "2026.12.06-284", Name: "LemoNX 2026.12.8 (316)", HTMLURL: "https://codeberg.org/ltchipotle/LemoNX.Binaries/releases/tag/2026.12.06-284", Body: "# LemoNX\n\nBuild 316 improves interpreter speed."},
+			ryuKey:   {Tag: "v1.1.6", Name: "OpenPak v1.1.6", HTMLURL: "https://github.com/KKiiya/Ryujinx-OpenPak/releases/tag/v1.1.6"},
+			homeKey:  {Tag: "v1.10.0", Name: "OpenPak HOME 1.10.0", HTMLURL: "https://github.com/tiderunner/OpenPak-Home/releases/tag/v1.10.0"},
+		},
+		has: map[string]bool{lemonKey: true, ryuKey: true, homeKey: true},
+	}
+	pub := &failingAnnouncer{}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	dir := t.TempDir()
+	w := NewCommunityWatcher(fetcher, apps, pub, "updates1", store.MustFiles(dir), log)
+	ctx := context.Background()
+
+	// Baseline silently.
+	w.Check(ctx)
+	if len(pub.posts) != 0 {
+		t.Fatalf("baseline announced: %v", pub.posts)
+	}
+
+	// Steady state stays silent.
+	w.Check(ctx)
+	if len(pub.posts) != 0 {
+		t.Fatalf("steady state announced: %v", pub.posts)
+	}
+
+	// LemoNX updates in-place (same tag, newer build name) + Ryujinx-OpenPak publishes new tag.
+	fetcher.rels[lemonKey] = CommunityRelease{
+		Tag:     "2026.12.06-284",
+		Name:    "LemoNX 2026.12.10 (330)",
+		HTMLURL: "https://codeberg.org/ltchipotle/LemoNX.Binaries/releases/tag/2026.12.06-284",
+		Body:    "# LemoNX 2026.12.10 (330)\n\n- Faster shader loading and better controller layouts.",
+	}
+	fetcher.rels[ryuKey] = CommunityRelease{
+		Tag:     "v1.1.7",
+		Name:    "OpenPak v1.1.7",
+		HTMLURL: "https://github.com/KKiiya/Ryujinx-OpenPak/releases/tag/v1.1.7",
+		Body:    "### Changes\n- Improved stability when joining lobbies.",
+	}
+
+	// Transient announce failure does not advance persisted state.
+	pub.fail = true
+	w.Check(ctx)
+	if len(pub.posts) != 0 {
+		t.Fatalf("expected no posts on failure: %v", pub.posts)
+	}
+	pub.fail = false
+	w.Check(ctx)
+	if len(pub.posts) != 2 {
+		t.Fatalf("posts = %d, want 2: %v", len(pub.posts), pub.posts)
+	}
+	if !strings.Contains(pub.posts[0], "LemoNX (2026.12.10 (330))") ||
+		!strings.Contains(pub.posts[0], "Faster shader loading") ||
+		!strings.Contains(pub.posts[0], "https://codeberg.org/ltchipotle/LemoNX.Binaries/releases/tag/2026.12.06-284") {
+		t.Errorf("unexpected LemoNX post: %s", pub.posts[0])
+	}
+	if !strings.Contains(pub.posts[1], "Ryujinx-OpenPak (v1.1.7)") ||
+		!strings.Contains(pub.posts[1], "Improved stability when joining lobbies.") ||
+		!strings.Contains(pub.posts[1], "https://github.com/KKiiya/Ryujinx-OpenPak/releases/tag/v1.1.7") {
+		t.Errorf("unexpected Ryujinx-OpenPak post: %s", pub.posts[1])
+	}
+	for _, post := range pub.posts {
+		if strings.Contains(post, "<@") || strings.Contains(post, "<#") {
+			t.Errorf("post should not contain Discord mentions/channels: %s", post)
+		}
+		if !strings.Contains(post, communityDownloadsURL) {
+			t.Errorf("post missing downloads link: %s", post)
+		}
+	}
+
+	// Restarting from durable store must not re-announce.
+	w2 := NewCommunityWatcher(fetcher, apps, pub, "updates1", store.MustFiles(dir), log)
+	w2.Check(ctx)
+	if len(pub.posts) != 2 {
+		t.Fatalf("re-announced after restart: %v", pub.posts)
+	}
+}
+
+func TestForgeClientGitHubAndCodeberg(t *testing.T) {
+	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/repos/KKiiya/Ryujinx-OpenPak/releases/latest" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer secret-tok" {
+			t.Errorf("missing bearer auth: %q", r.Header.Get("Authorization"))
+		}
+		_ = json.NewEncoder(w).Encode(forgeReleaseJSON{
+			TagName:     "v1.1.6",
+			Name:        "OpenPak v1.1.6",
+			PublishedAt: "2026-12-25T23:42:30Z",
+			HTMLURL:     "https://github.com/KKiiya/Ryujinx-OpenPak/releases/tag/v1.1.6",
+			Body:        "Stability fixes.",
+		})
+	}))
+	defer ghSrv.Close()
+
+	cbSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/repos/ltchipotle/LemoNX.Binaries/releases/latest" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Header.Get("Authorization") != "" {
+			t.Errorf("github token leaked to codeberg: %q", r.Header.Get("Authorization"))
+		}
+		_ = json.NewEncoder(w).Encode(forgeReleaseJSON{
+			TagName:     "2026.12.06-284",
+			Name:        "LemoNX 2026.12.8 (316)",
+			PublishedAt: "2026-12-07T04:20:08+01:00",
+			HTMLURL:     "https://codeberg.org/ltchipotle/LemoNX.Binaries/releases/tag/2026.12.06-284",
+			Body:        "Faster interpreter.",
+		})
+	}))
+	defer cbSrv.Close()
+
+	fc := NewForgeClient("secret-tok", 5*time.Second)
+	fc.githubAPIBase = ghSrv.URL
+	fc.codebergAPIBase = cbSrv.URL
+	fc.backoff = nil
+
+	ctx := context.Background()
+	apps := DefaultCommunityApps()
+	cbRel, ok, err := fc.LatestCommunity(ctx, apps[0])
+	if err != nil || !ok || cbRel.Tag != "2026.12.06-284" || cbRel.Name != "LemoNX 2026.12.8 (316)" {
+		t.Fatalf("codeberg = %+v ok=%v err=%v", cbRel, ok, err)
+	}
+	ghRel, ok, err := fc.LatestCommunity(ctx, apps[1])
+	if err != nil || !ok || ghRel.Tag != "v1.1.6" {
+		t.Fatalf("github = %+v ok=%v err=%v", ghRel, ok, err)
+	}
+	_, ok, err = fc.LatestCommunity(ctx, apps[2])
+	if err != nil || ok {
+		t.Fatalf("404 should return ok=false, err=nil: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestCommunityExcerptSanitizesJargonAndMentions(t *testing.T) {
+	body := strings.Join([]string{
+		"# Release v1.2.0",
+		"---",
+		"Updated NEX and 01006f8002326000 handling",
+		"- Added <@12345> improved controller profiles and [setup guide](https://example.com/setup).",
+		"**Full Changelog**: https://github.com/a/b/compare/v1.1...v1.2",
+	}, "\n")
+	got := communityExcerpt(body)
+	if got != "Added improved controller profiles and setup guide." {
+		t.Fatalf("excerpt = %q", got)
+	}
+}

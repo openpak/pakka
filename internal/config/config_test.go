@@ -38,6 +38,7 @@ func clearEnv(t *testing.T) {
 		"PAKKA_STATUS_DOWN_AFTER", "PAKKA_STATUS_DEPENDS",
 		"PAKKA_NEWS_ADMIN_BASE", "PAKKA_NEWS_ADMIN_KEY",
 		"PAKKA_RELEASE_WATCH", "PAKKA_RELEASE_STALE_AFTER",
+		"PAKKA_COMMUNITY_RELEASES", "PAKKA_COMMUNITY_RELEASES_INTERVAL",
 		"PAKKA_SPLATFEST_ENABLED", "PAKKA_SPLATFEST_INTERVAL",
 		"PAKKA_SPLATFEST_S1_URL", "PAKKA_SPLATFEST_S1_JUDD_URL",
 		"PAKKA_SPLATFEST_S1_PUBLISH_URL", "PAKKA_SPLATFEST_S1_PUBLISH_KEY",
@@ -270,16 +271,24 @@ func TestNewsReleases(t *testing.T) {
 	if cfg.ReleaseWatch != "" || cfg.ReleaseStaleAfter != 72*time.Hour {
 		t.Errorf("release watch = %q/%s", cfg.ReleaseWatch, cfg.ReleaseStaleAfter)
 	}
+	if cfg.CommunityReleases != "" || cfg.CommunityReleasesInterval != time.Hour {
+		t.Errorf("community releases = %q/%s", cfg.CommunityReleases, cfg.CommunityReleasesInterval)
+	}
 	t.Setenv("PAKKA_NEWS_ADMIN_BASE", "http://news:1")
 	t.Setenv("PAKKA_NEWS_ADMIN_KEY", "k")
 	t.Setenv("PAKKA_RELEASE_WATCH", "pakka,news")
 	t.Setenv("PAKKA_RELEASE_STALE_AFTER", "24h")
+	t.Setenv("PAKKA_COMMUNITY_RELEASES", "off")
+	t.Setenv("PAKKA_COMMUNITY_RELEASES_INTERVAL", "30m")
 	cfg = Load()
 	if cfg.NewsAdminBase != "http://news:1" || cfg.NewsAdminKey != "k" {
 		t.Errorf("news admin not applied: %+v", cfg)
 	}
 	if cfg.ReleaseWatch != "pakka,news" || cfg.ReleaseStaleAfter != 24*time.Hour {
 		t.Errorf("release watch not applied: %+v", cfg)
+	}
+	if cfg.CommunityReleases != "off" || cfg.CommunityReleasesInterval != 30*time.Minute {
+		t.Errorf("community releases not applied: %+v", cfg)
 	}
 }
 

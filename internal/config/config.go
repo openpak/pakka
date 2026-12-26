@@ -203,6 +203,12 @@ type Config struct {
 	// ReleaseStaleAfter is how old a release may get before staff is
 	// nudged to confirm its rollout.
 	ReleaseStaleAfter time.Duration
+	// CommunityReleases lists community-built emulators/apps watched for new
+	// releases to announce publicly. Empty uses the built-in defaults;
+	// "off"/"none" disables the watcher.
+	CommunityReleases string
+	// CommunityReleasesInterval paces community release polls.
+	CommunityReleasesInterval time.Duration
 	// EshopDigestInterval paces the staff digest of titles behind upstream.
 	EshopDigestInterval time.Duration
 	// EshopBrokenAfter is how long a package may stay in the sync's broken
@@ -451,6 +457,8 @@ func Load() Config {
 		NewsAdminKey:              os.Getenv("PAKKA_NEWS_ADMIN_KEY"),
 		ReleaseWatch:              os.Getenv("PAKKA_RELEASE_WATCH"),
 		ReleaseStaleAfter:         getenvDuration("PAKKA_RELEASE_STALE_AFTER", 72*time.Hour),
+		CommunityReleases:         os.Getenv("PAKKA_COMMUNITY_RELEASES"),
+		CommunityReleasesInterval: getenvDuration("PAKKA_COMMUNITY_RELEASES_INTERVAL", time.Hour),
 	}
 }
 

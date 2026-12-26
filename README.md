@@ -289,6 +289,17 @@ repos) set, Pakka nudges staff once a repo's latest release ages past
 first sight of a tag baselines silently, so pre-existing old releases
 never nag; state persists in Postgres (`PAKKA_DATABASE_URL`).
 
+Community release watch: when `PAKKA_DISCORD_ANNOUNCE_CHANNEL` is set,
+Pakka polls watched community-built emulators and apps on GitHub and
+Codeberg every `PAKKA_COMMUNITY_RELEASES_INTERVAL` (default 1h) and
+posts new releases to the public announcements channel (auto-crossposted
+and mirrored to the Community Updates feed). When `PAKKA_COMMUNITY_RELEASES`
+is empty, Pakka watches the built-in community apps (`LemoNX`,
+`Ryujinx-OpenPak`, and `OpenPak HOME`); set `PAKKA_COMMUNITY_RELEASES=off`
+to disable or pass a comma-separated list of `[forge:]owner/repo[|Name|Summary]`
+entries (or full GitHub/Codeberg URLs). First sight baselines silently
+and state persists in Postgres (`community-releases`).
+
 Splatfest orchestration: with `PAKKA_SPLATFEST_S1_URL` / `_JUDD_URL` / `_JUDD_KEY` /
 `_PUBLISH_URL` (Rotationator internal API), `PAKKA_SPLATFEST_S2_URL` / `_PUBLISH_URL` /
 `_INTERNAL_KEY` (`switch-nex` + `bcatserve`), `PAKKA_SPLATFEST_S3_URL` (`npln`),
@@ -338,7 +349,7 @@ AGPL-3.0-only. See [LICENSE](LICENSE).
 
 ## State
 
-All durable state (eShop broken first-seen, release watch, publisher queue, mirror and audit, chat
+All durable state (eShop broken first-seen, release watch, community releases, publisher queue, mirror and audit, chat
 conversations and consents) lives in Postgres, so one database backup covers it. Set
 `PAKKA_DATABASE_URL`; tables are created at start with a pool of at most 3 connections. Any feature
 that keeps state refuses to start without it (an instance running none of them, like the

@@ -124,6 +124,7 @@ func run() error {
 		startShopAdmin(cfg, b, shops, eshopWatcher, log)
 		lander = startLanding(cfg, b, log)
 		startReleases(ctx, cfg, b, st, log)
+		startCommunityReleases(ctx, cfg, b, st, log)
 	} else {
 		log.Info("discord disabled: no bot token configured")
 	}
@@ -787,6 +788,25 @@ func startLanding(cfg config.Config, b *discord.Bot, log *slog.Logger) *news.Lan
 	return lander
 }
 
+// startCommunityReleases launches the public release announcer for
+// community-built emulators and apps (GitHub + Codeberg). Run on one host
+// only so announcements are not duplicated.
+func startCommunityReleases(ctx context.Context, cfg config.Config, b *discord.Bot, st *store.Store, log *slog.Logger) {
+	apps := releases.ParseCommunityApps(cfg.CommunityReleases)
+	if len(apps) == 0 || cfg.EshopAnnounceChannel == "" {
+		log.Info("community release watch disabled: needs watched apps and an announce channel")
+		return
+	}
+	timeout := max(cfg.CheckTimeout, 30*time.Second)
+	w := releases.NewCommunityWatcher(
+		releases.NewForgeClient(cfg.GitHubToken, timeout),
+		apps,
+		discord.SenderAnnouncer{Sender: b.NewsRedactingSender(cfg.EshopAnnounceChannel)},
+		cfg.EshopAnnounceChannel, st, log)
+	go w.Run(ctx, cfg.CommunityReleasesInterval)
+	log.Info("community release watch started", "apps", len(apps), "interval", cfg.CommunityReleasesInterval.String())
+}
+
 // startReleases launches the stale-release nudge when watched repos are
 // set. Run on one host only: every instance would post the same nudges.
 func startReleases(ctx context.Context, cfg config.Config, b *discord.Bot, st *store.Store, log *slog.Logger) {
@@ -854,6 +874,9 @@ func statefulFeatures(cfg config.Config) []string {
 	}
 	if discordOn && len(releases.ParseRepos(cfg.ReleaseWatch)) > 0 && cfg.AlertsChannel != "" {
 		f = append(f, "release watch")
+	}
+	if discordOn && cfg.EshopAnnounceChannel != "" && len(releases.ParseCommunityApps(cfg.CommunityReleases)) > 0 {
+		f = append(f, "community releases")
 	}
 	if publisher.LoadConfig(os.Getenv).Enabled() {
 		f = append(f, "publisher")
