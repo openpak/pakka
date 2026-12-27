@@ -547,7 +547,7 @@ PGSERVICE=community_reader scripts/refresh-fluxer-reports.sh /srv/reports/curren
 
 Mount only the directory read-only at /run/reports in Pakka and set
 `PAKKA_FLUXER_REPORT_SNAPSHOT=/run/reports/current`. Unset it to disable
-the integration. Check the authenticated staff activity route for the
+the integration. Check the authenticated GET `/v1/staff/reports` route for the
 moderation stream. Missing, invalid or stale data yields an unavailable
 notice. Check the database view directly during outages or overflow.
 Grant no database or container management rights to Pakka.

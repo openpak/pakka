@@ -137,10 +137,27 @@ func (s *Server) Handler() http.Handler {
 	if s.fairPlay != nil {
 		mux.Handle("POST /v1/fair-play", s.fairPlay)
 	}
-	mux.HandleFunc("GET /v1/staff/activity", func(w http.ResponseWriter, r *http.Request) {
+	staffActivity := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		if s.ticketsIngestKey == "" || !keyEqual(r.Header.Get("Authorization"), "Bearer "+s.ticketsIngestKey) {
 			http.Error(w, "unauthorized", 401)
+			return
+		}
+		if r.URL.Path == "/v1/staff/reports" {
+			if s.reportSnapshot == "" {
+				http.Error(w, "unavailable", 503)
+				return
+			}
+			events := fluxerReports(s.reportSnapshot)
+			if len(events) > 0 && events[0].ID == "fluxer-unavailable" {
+				http.Error(w, "unavailable", 503)
+				return
+			}
+			if events == nil {
+				events = []discord.StaffEvent{}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(events)
 			return
 		}
 		if s.staffFeed == nil {
@@ -148,8 +165,10 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(append(s.staffFeed.Events(), fluxerReports(s.reportSnapshot)...))
-	})
+		_ = json.NewEncoder(w).Encode(s.staffFeed.Events())
+	}
+	mux.HandleFunc("GET /v1/staff/activity", staffActivity)
+	mux.HandleFunc("GET /v1/staff/reports", staffActivity)
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /readyz", s.healthz)
 	mux.HandleFunc("POST /v1/runs", s.createRun)

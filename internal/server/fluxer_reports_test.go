@@ -28,7 +28,7 @@ func TestFluxerStaffReports(t *testing.T) {
 	s.reportSnapshot = filepath.Join(t.TempDir(), "reports")
 	h := s.Handler()
 	read := func(key string, code int) string {
-		req := httptest.NewRequest("GET", "/v1/staff/activity", nil)
+		req := httptest.NewRequest("GET", "/v1/staff/reports", nil)
 		req.Header.Set("Authorization", "Bearer "+key)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
@@ -48,10 +48,17 @@ func TestFluxerStaffReports(t *testing.T) {
 	}
 	item := `{"receipt":"987654321123456789","reports":2,"queue":"urgent"}`
 	good := snapshot(now, 1, item)
-	if !strings.Contains(read("bridge", 200), "unavailable") {
+	if !strings.Contains(read("bridge", 503), "unavailable") {
 		t.Fatal("missing snapshot treated as empty")
 	}
 	write(good)
+	req := httptest.NewRequest("GET", "/v1/staff/activity", nil)
+	req.Header.Set("Authorization", "Bearer bridge")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "987654321") {
+		t.Fatal("reports leaked to unrelated staff")
+	}
 	if strings.Contains(read("other", 401), "987654321") {
 		t.Fatal("leaked receipt")
 	}
@@ -75,7 +82,7 @@ func TestFluxerStaffReports(t *testing.T) {
 		strings.Replace(good, "urgent", "private", 1), strings.Replace(good, "987654321", "private", 1),
 		strings.Replace(good, "2,", "0,", 1), strings.Replace(good, "{", `{"body":"private",`, 1)} {
 		write(invalid)
-		body := read("bridge", 200)
+		body := read("bridge", 503)
 		if !strings.Contains(body, "unavailable") || strings.Contains(body, "private") || strings.Contains(body, "987654321") {
 			t.Fatal("unsafe fallback")
 		}
