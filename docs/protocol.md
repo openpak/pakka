@@ -94,3 +94,11 @@ Gateway intents required: Message Content, Server Members (moderator roles). Wit
 ### Channel reply drafts
 
 The trusted Community bridge calls `POST /v1/community/draft` with its bearer key, a selected message (`target`) and up to eight preceding visible messages (`context`). Pakka sanitizes input and output and requests one text reply in the target language. No tools or publishing operations run. The requesting staff member reviews the private result and selects a sender separately.
+
+With PAKKA_FLUXER_REPORT_SNAPSHOT configured, GET /v1/staff/activity
+appends current Community report summaries on the moderation stream.
+Use the ticket ingest bearer key on the internal network. Filter by
+the viewer's staff permissions before display. Replace summaries on
+refresh. Their timestamp is snapshot time and the first pending receipt
+can change after a resolution. The feed includes an overflow notice
+above 50 groups and an unavailable notice for expired snapshots.

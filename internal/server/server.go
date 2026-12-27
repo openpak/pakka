@@ -53,6 +53,7 @@ type Options struct {
 	TicketResolver         *tickets.Client
 	StaffFeed              *discord.StaffFeed
 	TicketsIngestKey       string
+	ReportSnapshot         string
 	Triage                 *discord.TriageMonitor // nil = triage callbacks return 503
 	T3CallbackKey          string
 	Shops                  map[string]*eshop.BrokenTracker // console -> broken tracker
@@ -84,6 +85,7 @@ type Server struct {
 	ticketResolver         *tickets.Client
 	staffFeed              *discord.StaffFeed
 	ticketsIngestKey       string
+	reportSnapshot         string
 	triage                 *discord.TriageMonitor
 	t3CallbackKey          string
 	shops                  map[string]*eshop.BrokenTracker
@@ -118,6 +120,7 @@ func New(opts Options) *Server {
 		ticketResolver:   opts.TicketResolver,
 		staffFeed:        opts.StaffFeed,
 		ticketsIngestKey: opts.TicketsIngestKey,
+		reportSnapshot:   opts.ReportSnapshot,
 		triage:           opts.Triage,
 		t3CallbackKey:    strings.TrimSpace(opts.T3CallbackKey),
 		shops:            opts.Shops,
@@ -145,7 +148,7 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(s.staffFeed.Events())
+		_ = json.NewEncoder(w).Encode(append(s.staffFeed.Events(), fluxerReports(s.reportSnapshot)...))
 	})
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /readyz", s.healthz)

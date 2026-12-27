@@ -525,3 +525,35 @@ queue. Staff owns subsequent status updates. Decisions poll every 30 seconds.
 Delivery updates the moderated tag silently. Only the starter receives a
 greeting. Mentions and direct replies are left for staff.
 Unset the forum ID and restart the gateway to stop replies and sync.
+
+### Optional Fluxer report summaries
+
+Keep this disabled until the staff bridge enforces moderation access.
+Install the website's `scripts/fluxer-native/deploy/report-queue.sql`
+and configure a dedicated PostgreSQL login with schema USAGE and SELECT
+only on `public.openpak_pending_message_reports`. Verify denial on
+`public.fluxer_kv`. Keep the connection local to Fluxer and supply
+credentials to the exporter through a protected PostgreSQL service file.
+
+Run the following once per minute under a single writer. Use a private
+directory with the same mapped UID as Pakka. The script replaces the
+file atomically with mode 0600. A failed query leaves the previous file
+intact. An optional command prefix after the filename runs psql inside
+a container with stdin attached.
+
+```sh
+PGSERVICE=community_reader scripts/refresh-fluxer-reports.sh /srv/reports/current
+```
+
+Mount only the directory read-only at /run/reports in Pakka and set
+`PAKKA_FLUXER_REPORT_SNAPSHOT=/run/reports/current`. Unset it to disable
+the integration. Check the authenticated staff activity route for the
+moderation stream. Missing, invalid or stale data yields an unavailable
+notice. Check the database view directly during outages or overflow.
+Grant no database or container management rights to Pakka.
+
+For verification, use a throwaway cluster with local authentication and
+an empty database named pakka_queue_test. Export PGHOST, PGDATABASE and
+a writable TMPDIR. Run the website's scripts/fluxer-native/check-queue.sh
+then scripts/check-fluxer-reports.sh from this repository. Discard the
+cluster after the test.

@@ -214,6 +214,7 @@ func run() error {
 			TicketResolver:   ticketResolver,
 			StaffFeed:        feed,
 			TicketsIngestKey: cfg.TicketsIngestKey,
+			ReportSnapshot:   cfg.ReportSnapshot,
 			Triage:           bot.Triage(),
 			T3CallbackKey:    cfg.T3WebhookSecret,
 			Shops:            shops,

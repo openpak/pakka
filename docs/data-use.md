@@ -125,3 +125,13 @@ Pakka compares titles of active public posts in the same forum and sends
 the redacted title, guild and post IDs, initial status and thumbs-up total
 to Staff. No voter list or post bodies are sent to the suggestion queue.
 Staff decisions update forum tags silently. Normal moderation still runs.
+
+### Pending Community incident summaries
+
+The optional staff feed snapshot includes a generation time, total
+incident count and up to 50 groups ordered by priority. Each group has
+a receipt, priority and pending count. Treat receipts as confidential.
+Pakka reads these on authenticated staff requests and drops snapshots
+older than two minutes. It never writes these entries to its feed history,
+forwards them to Discord, submits them to a model or takes enforcement
+action. Resolved groups disappear after a successful refresh.

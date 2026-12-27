@@ -150,6 +150,7 @@ type Config struct {
 	TicketsPublicURL string
 	// TicketsIngestKey secures POST /v1/tickets/events (defaults to TicketsWebsiteKey).
 	TicketsIngestKey string
+	ReportSnapshot   string
 	// LogModChannel receives moderation signals (empty = disabled).
 	LogModChannel string
 	// LogOpsChannel receives service errors/warnings (empty = disabled).
@@ -397,6 +398,7 @@ func Load() Config {
 		TicketsAutoResolve:        getenvBool("PAKKA_TICKETS_AUTO_RESOLVE", true),
 		TicketsPublicURL:          getenv("PAKKA_TICKETS_PUBLIC_URL", "https://openpak.org"),
 		TicketsIngestKey:          ticketsIngestKey,
+		ReportSnapshot:            os.Getenv("PAKKA_FLUXER_REPORT_SNAPSHOT"),
 		LogModChannel:             logModChannel,
 		LogOpsChannel:             os.Getenv("PAKKA_DISCORD_OPS_ALERTS_CHANNEL"),
 		LogWatchUnits:             splitCSVDefault(os.Getenv("PAKKA_LOG_WATCH_UNITS"), "openpak-*"),
