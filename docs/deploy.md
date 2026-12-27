@@ -30,7 +30,7 @@ runtime. It runs as uid 65532 with `/app/data` writable and `/app/workdir` empty
 for `agy` subprocess isolation. Every listener is >= 20000, so no capability is needed
 (rootless podman). Release images are built by CI on pushes to `main` (`:latest`) and on `v*.*.*` tags.
 
-The Dockerfile pins agy 1.5.30 by versioned URL and SHA-512 for amd64 and arm64. Update both checksums with the URLs and verify both builds before releasing. The child receives only selected runtime, certificate and Google authentication variables. Use `PAKKA_AGY_GEMINI_API_KEY` for API key mode. A bare `GEMINI_API_KEY` is ignored.
+The Dockerfile copies only the agy 1.5.30 executable from a digest-pinned multi-architecture Pakka image built from 8b6df4b. The original musl archives are no longer available. Preserve the source manifest in GHCR. Verify both architectures and the upstream checksums before changing the CLI version. The child receives only selected runtime, certificate and Google authentication variables. Use `PAKKA_AGY_GEMINI_API_KEY` for API key mode. A bare `GEMINI_API_KEY` is ignored.
 
 Choose one authentication method.
 

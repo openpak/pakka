@@ -8,25 +8,9 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/app .
 
-# Fetch and verify the target-arch musl build of Antigravity CLI (agy).
-FROM --platform=$BUILDPLATFORM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS agy
-ARG TARGETARCH
-RUN apk add --no-cache ca-certificates curl tar
-RUN set -eu; \
-    case "$TARGETARCH" in \
-      amd64) url="https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.30-6546581994995712/linux-x64-musl/cli_linux_x64_musl.tar.gz"; \
-        sha512="a0e4dca2cfb9b745bc8ece3724529438ab9ec970b316c97d4765e0bee8d018425d466892d5e31e415615849143858a9cd0935ebfdfb4a295ccc9e8bd1562ba6c" ;; \
-      arm64) url="https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.30-6546581994995712/linux-arm-musl/cli_linux_arm64_musl.tar.gz"; \
-        sha512="5bd84a425bcf2a6c7491c741ba26cf2446f121912ee5bbb484cb45413a72d66da0461defe6f26798460ea9e02aae43fec8ed34e507a719eb594d5d95d3398c7b" ;; \
-      *) exit 1 ;; \
-    esac; \
-    mkdir -p /out /staging; \
-    curl -fsSL -o /staging/agy.tar.gz "$url"; \
-    actual=$(sha512sum /staging/agy.tar.gz | cut -d' ' -f1); \
-    test "$actual" = "$sha512"; \
-    tar -xzf /staging/agy.tar.gz -C /staging antigravity; \
-    mv /staging/antigravity /out/agy; \
-    chmod 0755 /out/agy
+# Retain the verified 1.5.30 binary from the last successful multi-arch build.
+# The upstream versioned archives have been removed.
+FROM ghcr.io/openpak/pakka@sha256:4a5ccf5e0a028c87105632224d12f838a0c74d2ae45f993ccf40e5c06e2f5b22 AS agy
 
 FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 LABEL org.opencontainers.image.source=https://github.com/openpak/pakka
@@ -34,7 +18,7 @@ RUN apk add --no-cache ca-certificates tzdata libgcc libstdc++ \
  && adduser -D -u 65532 -h /app app
 WORKDIR /app
 COPY --from=build /out/app /app/app
-COPY --from=agy /out/agy /usr/local/bin/agy
+COPY --from=agy /usr/local/bin/agy /usr/local/bin/agy
 
 # /app/data holds state/credentials (mount ~/.gemini at /app/.gemini if using OAuth);
 # /app/workdir is an empty read-only directory used as cmd.Dir for agy subprocesses.
