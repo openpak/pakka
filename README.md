@@ -290,7 +290,7 @@ first sight of a tag baselines silently, so pre-existing old releases
 never nag; state persists in Postgres (`PAKKA_DATABASE_URL`).
 
 Community release watch: when `PAKKA_DISCORD_ANNOUNCE_CHANNEL` is set,
-Pakka polls watched community-built emulators and apps on GitHub and
+Pakka polls OpenPak SD Tool and watched community-built emulators and apps on GitHub and
 Codeberg every `PAKKA_COMMUNITY_RELEASES_INTERVAL` (default 1h) and
 posts new releases to the public announcements channel (auto-crossposted
 and mirrored to the Community Updates feed). When `PAKKA_COMMUNITY_RELEASES`
@@ -298,7 +298,10 @@ is empty, Pakka watches the built-in community apps (`LemoNX`,
 `Ryujinx-OpenPak`, and `OpenPak HOME`); set `PAKKA_COMMUNITY_RELEASES=off`
 to disable or pass a comma-separated list of `[forge:]owner/repo[|Name|Summary]`
 entries (or full GitHub/Codeberg URLs). First sight baselines silently
-and state persists in Postgres (`community-releases`).
+and state persists in Postgres (`community-releases`). The built-in list also includes
+`openpak/sd-tool`. Only new stable SD Tool tags with both architectures for
+Windows, Linux and macOS and a nonempty SHA256SUMS.txt are announced.
+Renames, older publication dates, drafts and prereleases do not trigger a post.
 
 Splatfest orchestration: with `PAKKA_SPLATFEST_S1_URL` / `_JUDD_URL` / `_JUDD_KEY` /
 `_PUBLISH_URL` (Rotationator internal API), `PAKKA_SPLATFEST_S2_URL` / `_PUBLISH_URL` /

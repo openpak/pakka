@@ -16,6 +16,8 @@ import (
 	"pakka/internal/store"
 )
 
+const sdToolKey = "github:openpak/sd-tool"
+
 const communityDownloadsURL = "https://openpak.org/downloads#fam-community"
 
 // CommunityRelease is the latest published release from a community project's forge.
@@ -73,6 +75,7 @@ var defaultCommunityApps = []CommunityApp{
 		Author:      "tiderunner",
 		ReleasesURL: "https://github.com/tiderunner/OpenPak-Home/releases/latest",
 	},
+	{Forge: "github", Repo: "openpak/sd-tool", Name: "OpenPak SD Tool", ReleasesURL: "https://github.com/openpak/sd-tool/releases"},
 }
 
 // DefaultCommunityApps returns a copy of the built-in watched community apps.
@@ -215,14 +218,21 @@ func NewForgeClient(githubToken string, timeout time.Duration) *ForgeClient {
 	}
 }
 
+type forgeAsset struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+	Size  int64  `json:"size"`
+}
+
 type forgeReleaseJSON struct {
-	TagName     string `json:"tag_name"`
-	Name        string `json:"name"`
-	PublishedAt string `json:"published_at"`
-	HTMLURL     string `json:"html_url"`
-	Body        string `json:"body"`
-	Draft       bool   `json:"draft"`
-	Prerelease  bool   `json:"prerelease"`
+	Assets      []forgeAsset `json:"assets"`
+	TagName     string       `json:"tag_name"`
+	Name        string       `json:"name"`
+	PublishedAt string       `json:"published_at"`
+	HTMLURL     string       `json:"html_url"`
+	Body        string       `json:"body"`
+	Draft       bool         `json:"draft"`
+	Prerelease  bool         `json:"prerelease"`
 }
 
 // LatestCommunity fetches the latest published release from GitHub or Codeberg.
@@ -240,7 +250,7 @@ func (c *ForgeClient) LatestCommunity(ctx context.Context, app CommunityApp) (Co
 	}
 	var lastErr error
 	for attempt := 0; ; attempt++ {
-		rel, ok, retry, err := c.fetch(ctx, endpoint, isGitHub)
+		rel, ok, retry, err := c.fetch(ctx, endpoint, isGitHub, app.Key() == sdToolKey)
 		if err == nil {
 			return rel, ok, nil
 		}
@@ -258,7 +268,7 @@ func (c *ForgeClient) LatestCommunity(ctx context.Context, app CommunityApp) (Co
 	}
 }
 
-func (c *ForgeClient) fetch(ctx context.Context, endpoint string, isGitHub bool) (rel CommunityRelease, ok bool, retry bool, err error) {
+func (c *ForgeClient) fetch(ctx context.Context, endpoint string, isGitHub, sdTool bool) (rel CommunityRelease, ok bool, retry bool, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return CommunityRelease{}, false, false, err
@@ -294,7 +304,7 @@ func (c *ForgeClient) fetch(ctx context.Context, endpoint string, isGitHub bool)
 	if err := json.Unmarshal(b, &doc); err != nil {
 		return CommunityRelease{}, false, false, err
 	}
-	if doc.Draft || doc.Prerelease || (strings.TrimSpace(doc.TagName) == "" && strings.TrimSpace(doc.Name) == "") {
+	if doc.Draft || doc.Prerelease || (strings.TrimSpace(doc.TagName) == "" && strings.TrimSpace(doc.Name) == "") || (sdTool && !sdToolReady(doc)) {
 		return CommunityRelease{}, false, false, nil
 	}
 	return CommunityRelease{
@@ -306,9 +316,39 @@ func (c *ForgeClient) fetch(ctx context.Context, endpoint string, isGitHub bool)
 	}, true, false, nil
 }
 
+var sdToolTag = regexp.MustCompile(`^v[0-9]+[.][0-9]+[.][0-9]+$`)
+
+func sdToolReady(doc forgeReleaseJSON) bool {
+	if !sdToolTag.MatchString(doc.TagName) {
+		return false
+	}
+	if _, err := time.Parse(time.RFC3339, doc.PublishedAt); err != nil {
+		return false
+	}
+	assets := map[string]bool{}
+	for _, a := range doc.Assets {
+		if a.State == "uploaded" && a.Size > 0 {
+			assets[a.Name] = true
+		}
+	}
+	for _, platform := range []string{"linux", "windows", "macos"} {
+		ext := ".zip"
+		if platform == "linux" {
+			ext = ".tar.gz"
+		}
+		for _, arch := range []string{"arm64", "x86_64"} {
+			if !assets["openpak-sd-tool-"+doc.TagName+"-"+platform+"-"+arch+ext] {
+				return false
+			}
+		}
+	}
+	return assets["SHA256SUMS.txt"]
+}
+
 type communitySeen struct {
-	Tag  string `json:"tag"`
-	Name string `json:"name,omitempty"`
+	PublishedAt string `json:"published_at,omitempty"`
+	Tag         string `json:"tag"`
+	Name        string `json:"name,omitempty"`
 }
 
 // CommunityWatcher polls community-built emulators and apps for new releases
@@ -385,6 +425,9 @@ func (w *CommunityWatcher) Check(ctx context.Context) {
 		}
 		key := app.Key()
 		next := communitySeen{Tag: rel.Tag, Name: rel.Name}
+		if key == sdToolKey {
+			next.PublishedAt = rel.PublishedAt
+		}
 
 		w.mu.Lock()
 		prev, known := w.state[key]
@@ -394,7 +437,7 @@ func (w *CommunityWatcher) Check(ctx context.Context) {
 			w.mu.Unlock()
 			continue
 		}
-		if prev.Tag == next.Tag && prev.Name == next.Name {
+		if (prev.Tag == next.Tag && prev.Name == next.Name) || (key == sdToolKey && (prev.Tag == next.Tag || prev.PublishedAt >= next.PublishedAt)) {
 			w.mu.Unlock()
 			continue
 		}
@@ -454,6 +497,9 @@ func communityVersion(app CommunityApp, rel CommunityRelease) string {
 }
 
 func formatCommunityAnnouncement(app CommunityApp, rel CommunityRelease) string {
+	if app.Key() == sdToolKey {
+		return fmt.Sprintf("## OpenPak SD Tool %s is available\n\nCheck your console’s SD card, update files or make a backup on Windows, macOS and Linux. Keep your original card until the new one works.\n\nDownload: https://openpak.org/downloads#fam-openpak\nRelease notes: https://github.com/openpak/sd-tool/releases/tag/%s", rel.Tag, rel.Tag)
+	}
 	version := sanitizeAnnouncementText(communityVersion(app, rel))
 	name := sanitizeAnnouncementText(app.Name)
 	summary := sanitizeAnnouncementText(app.Summary)

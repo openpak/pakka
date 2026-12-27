@@ -44,10 +44,10 @@ func (f *failingAnnouncer) Announce(_ string, content string) error {
 
 func TestParseCommunityApps(t *testing.T) {
 	defs := ParseCommunityApps("")
-	if len(defs) != 3 {
-		t.Fatalf("defaults = %d, want 3", len(defs))
+	if len(defs) != 4 {
+		t.Fatalf("defaults = %d, want 4", len(defs))
 	}
-	if defs[0].Key() != "codeberg:ltchipotle/lemonx.binaries" || defs[1].Key() != "github:kkiiya/ryujinx-openpak" || defs[2].Key() != "github:tiderunner/openpak-home" {
+	if defs[3].Key() != sdToolKey || defs[0].Key() != "codeberg:ltchipotle/lemonx.binaries" || defs[1].Key() != "github:kkiiya/ryujinx-openpak" || defs[2].Key() != "github:tiderunner/openpak-home" {
 		t.Fatalf("unexpected default keys: %+v", defs)
 	}
 	for _, off := range []string{"off", "none", "false", "disabled", " OFF "} {
@@ -223,5 +223,54 @@ func TestCommunityExcerptSanitizesJargonAndMentions(t *testing.T) {
 	got := communityExcerpt(body)
 	if got != "Added improved controller profiles and setup guide." {
 		t.Fatalf("excerpt = %q", got)
+	}
+}
+
+func TestSDToolReleaseWatch(t *testing.T) {
+	var doc forgeReleaseJSON
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/repos/openpak/sd-tool/releases/latest" {
+			t.Errorf("path %s", r.URL.Path)
+		}
+		json.NewEncoder(w).Encode(doc)
+	}))
+	defer srv.Close()
+	client := NewForgeClient("", time.Second)
+	client.githubAPIBase = srv.URL
+	pub := &failingAnnouncer{}
+	st := store.MustFiles(t.TempDir())
+	watcher := func() *CommunityWatcher {
+		return NewCommunityWatcher(client, ParseCommunityApps("openpak/sd-tool"), pub, "updates", st, slog.Default())
+	}
+	set := func(tag, date string) {
+		doc = forgeReleaseJSON{TagName: tag, PublishedAt: date}
+		for _, suffix := range []string{"linux-arm64.tar.gz", "linux-x86_64.tar.gz", "macos-arm64.zip", "macos-x86_64.zip", "windows-arm64.zip", "windows-x86_64.zip"} {
+			doc.Assets = append(doc.Assets, forgeAsset{"openpak-sd-tool-" + tag + "-" + suffix, "uploaded", 1})
+		}
+		doc.Assets = append(doc.Assets, forgeAsset{"SHA256SUMS.txt", "uploaded", 1})
+	}
+	check := func() { watcher().Check(context.Background()) }
+	set("v1.0.0", "2026-12-27T12:00:00Z")
+	check()
+	set("v1.0.1", "2026-12-28T12:00:00Z")
+	doc.Draft = true
+	check()
+	doc.Draft = false
+	doc.Prerelease = true
+	check()
+	doc.Prerelease = false
+	doc.Assets[0].Size = 0
+	check()
+	if len(pub.posts) != 0 {
+		t.Fatal(pub.posts)
+	}
+	doc.Assets[0].Size = 100
+	check()
+	doc.Name = "edited"
+	check()
+	set("v1.0.0", "2026-12-27T12:00:00Z")
+	check()
+	if len(pub.posts) != 1 || !strings.Contains(pub.posts[0], "downloads#fam-openpak") || !strings.Contains(pub.posts[0], "v1.0.1") {
+		t.Fatal(pub.posts)
 	}
 }
