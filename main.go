@@ -165,7 +165,6 @@ func run() error {
 	if cfg.T3WebhookSecret != "" && cfg.T3WebhookURL != "" {
 		fluxTrigger = discord.NewWebhookT3Trigger(cfg.T3WebhookURL, cfg.T3WebhookSecret)
 	}
-	discord.StartFluxerCalendar(ctx, st, pub, log)
 	discord.StartFluxerGames(ctx, st, pub, log)
 	discord.StartFluxerBoards(ctx, tickets.NewClient(cfg.TicketsWebsiteURL, cfg.TicketsWebsiteKey), log)
 	discord.StartFluxerTickets(ctx, st, fluxTrigger, log, tickets.NewClient(cfg.TicketsWebsiteURL, cfg.TicketsWebsiteKey), ticketBridge)
@@ -190,39 +189,41 @@ func run() error {
 		exceptional = investigate.ClientModel{Client: decisionClient.WithModel("gemini-4-carbon-high", "high").For("Staff investigation", true)}
 		log.Info("adaptive profiles enabled")
 	}
+	api := server.New(server.Options{
+		FairPlay:         fpHandler,
+		Metrics:          health,
+		Important:        important,
+		ChannelModel:     channelModel,
+		Exceptional:      exceptional,
+		Runner:           runner,
+		Investigator:     investigator,
+		Model:            model,
+		LogWatcher:       watcher,
+		Publisher:        pub,
+		Splatfest:        sf,
+		LiveEvents:       le,
+		OfficialEvents:   oe,
+		Writer:           writer,
+		Chat:             chatSvc,
+		Moderation:       modSvc,
+		ModIngestKey:     cfg.ModIngestKey,
+		Tickets:          ticketBridge,
+		TicketResolver:   ticketResolver,
+		StaffFeed:        feed,
+		TicketsIngestKey: cfg.TicketsIngestKey,
+		ReportSnapshot:   cfg.ReportSnapshot,
+		Triage:           bot.Triage(),
+		T3CallbackKey:    cfg.T3WebhookSecret,
+		Shops:            shops,
+		Lander:           lander,
+		Relay:            relay,
+		MaxRuns:          cfg.MaxRuns,
+		Log:              log,
+	})
+	discord.StartFluxerCalendar(ctx, st, pub, log, api.FluxerCalendar)
 	srv := &http.Server{
-		Addr: cfg.Addr,
-		Handler: server.New(server.Options{
-			FairPlay:         fpHandler,
-			Metrics:          health,
-			Important:        important,
-			ChannelModel:     channelModel,
-			Exceptional:      exceptional,
-			Runner:           runner,
-			Investigator:     investigator,
-			Model:            model,
-			LogWatcher:       watcher,
-			Publisher:        pub,
-			Splatfest:        sf,
-			LiveEvents:       le,
-			OfficialEvents:   oe,
-			Writer:           writer,
-			Chat:             chatSvc,
-			Moderation:       modSvc,
-			ModIngestKey:     cfg.ModIngestKey,
-			Tickets:          ticketBridge,
-			TicketResolver:   ticketResolver,
-			StaffFeed:        feed,
-			TicketsIngestKey: cfg.TicketsIngestKey,
-			ReportSnapshot:   cfg.ReportSnapshot,
-			Triage:           bot.Triage(),
-			T3CallbackKey:    cfg.T3WebhookSecret,
-			Shops:            shops,
-			Lander:           lander,
-			Relay:            relay,
-			MaxRuns:          cfg.MaxRuns,
-			Log:              log,
-		}).Handler(),
+		Addr:              cfg.Addr,
+		Handler:           api.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      3 * time.Minute,

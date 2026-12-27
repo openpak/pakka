@@ -21,13 +21,13 @@ import (
 	"pakka/internal/store"
 )
 
-type fluxEvent struct {
+type FluxEvent struct {
 	ID, Game, Title, Detail, Code string
 	Start, End                    time.Time
 }
-type fluxCalendarFeed struct {
+type FluxCalendarFeed struct {
 	Checked   time.Time
-	Events    []fluxEvent
+	Events    []FluxEvent
 	Cancelled []string
 }
 type calendarPost struct {
@@ -36,6 +36,7 @@ type calendarPost struct {
 	Start, End                              time.Time
 }
 type fluxCalendar struct {
+	direct      func(context.Context) FluxCalendarFeed
 	covers      *forumCovers
 	eventGroups bool
 	reminders   bool
@@ -57,7 +58,7 @@ var calendarArt = map[string]string{
 }
 var cupCode = regexp.MustCompile("^[0-9]{12}$")
 
-func (e fluxEvent) category() string {
+func (e FluxEvent) category() string {
 	if calendarArt[e.Game] == "" || e.ID == "" || len(e.ID) > 100 || boardLabel(e.Title) == "" || e.Start.IsZero() || !e.End.After(e.Start) {
 		return ""
 	}
@@ -72,11 +73,11 @@ func (e fluxEvent) category() string {
 	return ""
 }
 
-func (e fluxEvent) marker() string {
+func (e FluxEvent) marker() string {
 	return fmt.Sprintf("Event %x", sha256.Sum256([]byte(e.ID)))[:18]
 }
 
-func (e fluxEvent) card(phase string) (string, map[string]any) {
+func (e FluxEvent) card(phase string) (string, map[string]any) {
 	name := truncateRunes(e.Start.UTC().Format("02 Jan 15:04")+" UTC · "+e.Game+" · "+boardLabel(e.Title), 95)
 	lines := []string{e.Game + " · " + boardLabel(e.Title), fmt.Sprintf("%s  ·  <t:%d:F> – <t:%d:F>", phase, e.Start.Unix(), e.End.Unix())}
 	if phase == "Live" || phase == "Upcoming" {
@@ -102,8 +103,11 @@ func (e fluxEvent) card(phase string) (string, map[string]any) {
 	return name, msg
 }
 
-func (c *fluxCalendar) fetch(ctx context.Context) (fluxCalendarFeed, error) {
-	var f fluxCalendarFeed
+func (c *fluxCalendar) fetch(ctx context.Context) (FluxCalendarFeed, error) {
+	if c.direct != nil {
+		return c.direct(ctx), ctx.Err()
+	}
+	var f FluxCalendarFeed
 	req, err := http.NewRequestWithContext(ctx, "GET", c.cfg.ChatURL+"/internal/community/calendar", nil)
 	if err != nil {
 		return f, errors.New("invalid calendar origin")
@@ -175,7 +179,7 @@ func (c *fluxCalendar) tick(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	events := map[string]fluxEvent{}
+	events := map[string]FluxEvent{}
 	cancelled := map[string]bool{}
 	for _, id := range f.Cancelled {
 		cancelled[id] = true
@@ -201,7 +205,7 @@ func (c *fluxCalendar) tick(ctx context.Context, now time.Time) error {
 			continue
 		}
 		if _, ok := events[id]; !ok && (cancelled[id] || !p.End.After(now)) {
-			events[id] = fluxEvent{ID: id, Start: p.Start, End: p.End}
+			events[id] = FluxEvent{ID: id, Start: p.Start, End: p.End}
 		}
 	}
 	if dirty {
@@ -276,7 +280,7 @@ func (c *fluxCalendar) tick(ctx context.Context, now time.Time) error {
 	return first
 }
 
-func (c *fluxCalendar) apply(ctx context.Context, e fluxEvent, phase, tag string, old calendarPost) (calendarPost, error) {
+func (c *fluxCalendar) apply(ctx context.Context, e FluxEvent, phase, tag string, old calendarPost) (calendarPost, error) {
 	d := c.desk
 	name, msg := e.card(phase)
 	findPlayers := ""
@@ -331,17 +335,34 @@ func (c *fluxCalendar) apply(ctx context.Context, e fluxEvent, phase, tag string
 	return next, nil
 }
 
-func StartFluxerCalendar(ctx context.Context, st *store.Store, pub *publisher.Service, log *slog.Logger) {
+func StartFluxerCalendar(ctx context.Context, st *store.Store, pub *publisher.Service, log *slog.Logger, local func(context.Context) FluxCalendarFeed) {
 	env := os.Getenv
 	if env("PAKKA_FLUXER_CALENDAR") == "" {
 		return
 	}
 	d := &fluxDesk{origin: env("PAKKA_FLUXER_ORIGIN"), token: env("PAKKA_FLUXER_BOT_TOKEN"), guild: env("PAKKA_FLUXER_GUILD"), botID: env("PAKKA_FLUXER_BOT_ID"), forum: env("PAKKA_FLUXER_CALENDAR"), http: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
-	if st == nil || pub == nil || pub.Config().ChatURL == "" || pub.Config().ChatKey == "" || d.origin != "https://community.openpak.org" || d.token == "" || !snowID(d.guild) || !snowID(d.botID) || !snowID(d.forum) {
+	source := env("PAKKA_FLUXER_CALENDAR_SOURCE")
+	if source != "" && source != "chat" && source != "pakka" {
+		log.Error("unknown Fluxer calendar source")
+		return
+	}
+	direct := source == "pakka"
+	if st == nil || pub == nil || (direct && local == nil) || (!direct && (pub.Config().ChatURL == "" || pub.Config().ChatKey == "")) || d.origin != "https://community.openpak.org" || d.token == "" || !snowID(d.guild) || !snowID(d.botID) || !snowID(d.forum) {
 		log.Error("invalid Fluxer calendar configuration")
 		return
 	}
 	cal := fluxCalendar{covers: newForumCovers(env("PAKKA_FLUXER_COVERS")), eventGroups: env("PAKKA_FLUXER_EVENT_GROUPS") == "1", reminders: env("PAKKA_FLUXER_REMINDERS") == "1", desk: d, cfg: pub.Config(), killed: pub.Killed, doc: st.Doc("fluxer-calendar-" + d.guild + "-" + d.forum)}
+	if direct {
+		// One worker owns the snapshot. Keep game polling at most once
+		// per minute while draining pending thread edits every 20 seconds.
+		var snapshot FluxCalendarFeed
+		cal.direct = func(ctx context.Context) FluxCalendarFeed {
+			if time.Since(snapshot.Checked) >= time.Minute || snapshot.Checked.After(time.Now()) {
+				snapshot = local(ctx)
+			}
+			return snapshot
+		}
+	}
 	go func() {
 		ticker := time.NewTicker(20 * time.Second)
 		defer ticker.Stop()

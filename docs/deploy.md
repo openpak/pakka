@@ -420,8 +420,25 @@ history and reply in threads. Give Pakka these permissions plus Embed Links
 and Manage Threads. Enable the instance search service for forum search.
 
 Use the same bot settings as the ticket forum, including `PAKKA_FLUXER_BOT_ID`.
-Enable the publisher and configure `PAKKA_COMMUNITY_URL` and
-`PAKKA_COMMUNITY_PUBLISH_KEY` for the private Chat calendar endpoint.
+Enable the publisher with its OpenVerse credentials. Choose one calendar
+source with `PAKKA_FLUXER_CALENDAR_SOURCE`.
+
+- `chat` (default) reads the private Chat calendar via `PAKKA_COMMUNITY_URL`
+  and `PAKKA_COMMUNITY_PUBLISH_KEY`.
+- `pakka` uses Pakka's public event projection directly. This mode needs
+  neither the Chat calendar nor Discord. Enable the relevant event watchers.
+  Optional trusted HTTP(S) origins `PAKKA_FLUXER_MK8_ORIGIN` (Wii U) and
+  `PAKKA_FLUXER_MK8D_ORIGIN` (Switch) supply official cups via
+  `/api/v1/tournaments?official=true&limit=20`. Set `PAKKA_FLUXER_S3_ORIGIN`
+  for six hours of rotations via `/api/v1/schedule.json`. Use origins without
+  credentials, paths or query strings. The worker sends no credentials to
+  these endpoints, refuses redirects and refreshes the snapshot at most once
+  per minute. A missing feed leaves other feeds active. No fallback to Chat
+  occurs. Keep the same guild, forum and stored state when switching sources.
+
+Unknown sources disable the worker. Source selection does not enable reminder
+or group commands. Leave both disabled until their delivery paths are verified.
+
 Choose the relevant categories in `PAKKA_PUBLISH_CATEGORIES` from
 `splatfest`, `live_event` and `tournament`. Run one worker with persistent
 storage. It checks every 20 seconds and syncs one event at a time up to
