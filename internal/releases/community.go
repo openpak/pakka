@@ -69,6 +69,14 @@ var defaultCommunityApps = []CommunityApp{
 	},
 	{
 		Forge:       "github",
+		Repo:        "shulinbao/eden-harbor",
+		Name:        "Eden Harbor",
+		Summary:     "Nintendo Switch emulator for Android with OpenPak online play and dual-screen companion support",
+		Author:      "shulinbao",
+		ReleasesURL: "https://github.com/shulinbao/eden-harbor/releases/latest",
+	},
+	{
+		Forge:       "github",
 		Repo:        "tiderunner/OpenPak-Home",
 		Name:        "OpenPak HOME",
 		Summary:     "Switch 2 style HOME menu homebrew app for Nintendo Switch",

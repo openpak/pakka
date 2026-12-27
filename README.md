@@ -295,7 +295,7 @@ Codeberg every `PAKKA_COMMUNITY_RELEASES_INTERVAL` (default 1h) and
 posts new releases to the public announcements channel (auto-crossposted
 and mirrored to the Community Updates feed). When `PAKKA_COMMUNITY_RELEASES`
 is empty, Pakka watches the built-in community apps (`LemoNX`,
-`Ryujinx-OpenPak`, and `OpenPak HOME`); set `PAKKA_COMMUNITY_RELEASES=off`
+`Ryujinx-OpenPak`, `Eden Harbor`, and `OpenPak HOME`); set `PAKKA_COMMUNITY_RELEASES=off`
 to disable or pass a comma-separated list of `[forge:]owner/repo[|Name|Summary]`
 entries (or full GitHub/Codeberg URLs). First sight baselines silently
 and state persists in Postgres (`community-releases`). The built-in list also includes

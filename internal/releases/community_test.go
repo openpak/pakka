@@ -44,10 +44,10 @@ func (f *failingAnnouncer) Announce(_ string, content string) error {
 
 func TestParseCommunityApps(t *testing.T) {
 	defs := ParseCommunityApps("")
-	if len(defs) != 4 {
-		t.Fatalf("defaults = %d, want 4", len(defs))
+	if len(defs) != 5 {
+		t.Fatalf("defaults = %d, want 5", len(defs))
 	}
-	if defs[3].Key() != sdToolKey || defs[0].Key() != "codeberg:ltchipotle/lemonx.binaries" || defs[1].Key() != "github:kkiiya/ryujinx-openpak" || defs[2].Key() != "github:tiderunner/openpak-home" {
+	if defs[4].Key() != sdToolKey || defs[0].Key() != "codeberg:ltchipotle/lemonx.binaries" || defs[1].Key() != "github:kkiiya/ryujinx-openpak" || defs[2].Key() != "github:shulinbao/eden-harbor" || defs[3].Key() != "github:tiderunner/openpak-home" {
 		t.Fatalf("unexpected default keys: %+v", defs)
 	}
 	for _, off := range []string{"off", "none", "false", "disabled", " OFF "} {
@@ -55,8 +55,8 @@ func TestParseCommunityApps(t *testing.T) {
 			t.Fatalf("ParseCommunityApps(%q) = %+v, want empty", off, got)
 		}
 	}
-	custom := ParseCommunityApps("https://codeberg.org/ltchipotle/LemoNX.Binaries/releases, https://github.com/KKiiya/Ryujinx-OpenPak, github:someone/tool|My Tool|Handy utility")
-	if len(custom) != 3 {
+	custom := ParseCommunityApps("https://codeberg.org/ltchipotle/LemoNX.Binaries/releases, https://github.com/KKiiya/Ryujinx-OpenPak, https://github.com/shulinbao/eden-harbor, github:someone/tool|My Tool|Handy utility")
+	if len(custom) != 4 {
 		t.Fatalf("custom = %+v", custom)
 	}
 	if custom[0].Name != "LemoNX" || custom[0].Author != "ltchipotle" {
@@ -65,8 +65,11 @@ func TestParseCommunityApps(t *testing.T) {
 	if custom[1].Name != "Ryujinx-OpenPak" || custom[1].Forge != "github" {
 		t.Fatalf("expected default metadata inheritance for Ryujinx-OpenPak: %+v", custom[1])
 	}
-	if custom[2].Name != "My Tool" || custom[2].Summary != "Handy utility" || custom[2].Author != "someone" {
-		t.Fatalf("custom metadata = %+v", custom[2])
+	if custom[2].Name != "Eden Harbor" || custom[2].Author != "shulinbao" || custom[2].Forge != "github" {
+		t.Fatalf("expected default metadata inheritance for Eden Harbor: %+v", custom[2])
+	}
+	if custom[3].Name != "My Tool" || custom[3].Summary != "Handy utility" || custom[3].Author != "someone" {
+		t.Fatalf("custom metadata = %+v", custom[3])
 	}
 }
 
@@ -74,15 +77,17 @@ func TestCommunityWatchBaselineAndAnnounce(t *testing.T) {
 	apps := DefaultCommunityApps()
 	lemonKey := apps[0].Key()
 	ryuKey := apps[1].Key()
-	homeKey := apps[2].Key()
+	edenKey := apps[2].Key()
+	homeKey := apps[3].Key()
 
 	fetcher := &fakeCommunityFetcher{
 		rels: map[string]CommunityRelease{
 			lemonKey: {Tag: "2026.12.06-284", Name: "LemoNX 2026.12.8 (316)", HTMLURL: "https://codeberg.org/ltchipotle/LemoNX.Binaries/releases/tag/2026.12.06-284", Body: "# LemoNX\n\nBuild 316 improves interpreter speed."},
 			ryuKey:   {Tag: "v1.1.6", Name: "OpenPak v1.1.6", HTMLURL: "https://github.com/KKiiya/Ryujinx-OpenPak/releases/tag/v1.1.6"},
+			edenKey:  {Tag: "v0.3-alpha", Name: "Eden Harbor 0.3 alpha", HTMLURL: "https://github.com/shulinbao/eden-harbor/releases/tag/v0.3-alpha"},
 			homeKey:  {Tag: "v1.10.0", Name: "OpenPak HOME 1.10.0", HTMLURL: "https://github.com/tiderunner/OpenPak-Home/releases/tag/v1.10.0"},
 		},
-		has: map[string]bool{lemonKey: true, ryuKey: true, homeKey: true},
+		has: map[string]bool{lemonKey: true, ryuKey: true, edenKey: true, homeKey: true},
 	}
 	pub := &failingAnnouncer{}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
