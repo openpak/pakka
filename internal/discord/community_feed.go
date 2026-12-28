@@ -116,7 +116,7 @@ func publicAnnouncements(channel, self string, messages []*discordgo.Message) []
 			continue
 		}
 		if id, err := strconv.ParseUint(m.ID, 10, 64); err == nil && id > 0 {
-			item := publisher.PublicAnnouncement{ID: id, Text: text}
+			item := publisher.PublicAnnouncement{ID: id, Text: text, Edited: m.EditedTimestamp != nil}
 			for _, a := range m.Attachments {
 				if art := announcementArt(channel, a, nil); art != nil {
 					item.Art = art

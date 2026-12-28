@@ -125,3 +125,23 @@ func (l layout) availableRoles(names []string, channels []*d.Channel, all []*d.R
 	}
 	return accepted
 }
+
+// AnnouncementRoles uses the same reviewed game names as the channel policy.
+// Ambiguous titles need an explicit platform before they can be routed.
+func AnnouncementRoles(title string) []string {
+	var match []string
+	for console, group := range policy {
+		if console == title {
+			return []string{console}
+		}
+		for _, game := range group.Games {
+			if game == title {
+				if match != nil {
+					return nil
+				}
+				match = []string{console, game}
+			}
+		}
+	}
+	return match
+}

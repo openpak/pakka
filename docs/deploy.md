@@ -444,6 +444,7 @@ No subscriptions are assigned and no announcements are sent. To opt in to eShop 
 on the Updates mirror, set `PAKKA_FLUXER_ESHOP_ROLE` to the verified
 numeric eShop role ID and `PAKKA_FLUXER_GUILD` to the matching guild.
 Set `PAKKA_FLUXER_UPDATES_SCOPE=eshop` to mirror only app updates.
+Use `interests` instead to include reviewed game, console and project headings.
 See [Fluxer Updates](publisher.md#fluxer-updates) for the polling rules.
 
 ### Fluxer Calendar

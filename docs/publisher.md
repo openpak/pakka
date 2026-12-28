@@ -154,9 +154,34 @@ update or Homebrew Updates digest can mention that one ID. Corrections,
 new listings and other announcements never ping it. No role IDs come from
 the source message. A failed role check stops delivery until corrected.
 Use `PAKKA_FLUXER_UPDATES_SCOPE=eshop` to mirror only these updates.
-The restricted scope has its own cursor. Check for
-`Community Updates baseline saved` on first activation. Remove the scope
-and role variables when disabling this integration.
+For game and project alerts alongside eShop updates, set
+`PAKKA_FLUXER_UPDATES_SCOPE=interests` with the same guild and eShop
+role settings. Put one exact tag at the start of the approved announcement
+title. The public source message must start with a heading such as
+`## [ACNH] Island update`. The usual announcement tool inserts the
+`## ` prefix. This does not change approval or publication on Discord.
+
+| Example tag | Community audience |
+| --- | --- |
+| `[ACNH]` or `[Animal Crossing: New Horizons]` | Switch and Animal Crossing: New Horizons |
+| `[Mario Kart 8]` | Wii U and Mario Kart 8 |
+| `[Switch]` | Switch only |
+| `[Harbor]` | Community Emulators and Harbor |
+| `[OpenVerse]` | OpenVerse only |
+
+Use exact names from `internal/memberroles/role_channels.json` for games
+and consoles. Individual emulator tags also include Community Emulators.
+The project tags Community Emulators, OpenPak Community, OpenPak Companion
+and OpenVerse select just that project. The eShop templates remain separate.
+Unknown tags and body text cannot select an audience. The resolver checks
+every destination name against the guild and unrestricted opt-in sections,
+rejecting ambiguous, privileged, managed, hoisted or publicly mentionable
+roles. An edited source never pings members, even on first observation.
+
+Each restricted scope has its own cursor and edit receipts. Changing scope
+starts a silent baseline on first use. Check for `Community Updates baseline saved`.
+Posts from the previous scope stay in place and their edits do not transfer.
+Remove the scope and role variables when disabling this integration.
 
 Every minute Pakka checks the latest 100 source messages. It sends eligible
 new announcements in order with mentions disabled by default. Pakka can include one

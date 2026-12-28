@@ -362,3 +362,101 @@ func TestFluxerShopSubscriptions(t *testing.T) {
 		}
 	}
 }
+
+func TestAnnouncementInterests(t *testing.T) {
+	for tag, want := range map[string]string{
+		"ACNH": "Switch|Animal Crossing: New Horizons", "Animal Crossing: New Horizons": "Switch|Animal Crossing: New Horizons",
+		"Mario Kart 8": "Wii U|Mario Kart 8", "Mario Kart 8 Deluxe": "Switch|Mario Kart 8 Deluxe",
+		"Wii": "Wii", "Harbor": "Community Emulators|Harbor", "Marina": "Community Emulators|Marina",
+		"OpenVerse": "OpenVerse", "eShop": "", "Moderator": "", "everyone": "", "<@&8>": "", "ACNH] [Switch": "",
+	} {
+		if got := strings.Join(announcementInterests("## ["+tag+"] News\nMore"), "|"); got != want {
+			t.Errorf("%s: %q", tag, got)
+		}
+	}
+	for _, raw := range []string{"## [ACNH]  ", "## Title\n## [ACNH] News", "## [Switch] [Staff] News", "## [Switch](url)", "[Switch] News"} {
+		if announcementInterests(raw) != nil {
+			t.Errorf("accepted %q", raw)
+		}
+	}
+}
+
+func TestFluxerInterestScope(t *testing.T) {
+	type message struct {
+		Content  string
+		Mentions struct{ Parse, Roles, Users []string } `json:"allowed_mentions"`
+	}
+	sent := make(chan message, 8)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/channels/42":
+			fmt.Fprint(w, `{"id":"42","guild_id":"7","type":5,"permission_overwrites":[{"type":0,"id":"7","allow":"0","deny":"2048"}]}`)
+		case "GET /api/v1/guilds/7":
+			fmt.Fprint(w, `{"id":"7","roles":[{"id":"8","name":"eShop","permissions":"0"},{"id":"11","name":"Switch","permissions":"0"},{"id":"12","name":"Animal Crossing: New Horizons","permissions":"0"},{"id":"13","name":"DS","permissions":"0"},{"id":"14","name":"Wii U","permissions":"8"},{"id":"15","name":"3DS","permissions":"0","mentionable":true}],"self_assignable_role_sections":[{"roles":[{"id":"11"},{"id":"12"},{"id":"14"},{"id":"15"},{"id":"8"}]}]}`)
+		case "POST /api/v1/channels/42/messages", "PATCH /api/v1/channels/42/messages/100":
+			var msg message
+			if err := json.NewDecoder(r.Body).Decode(&msg); err != nil {
+				t.Error(err)
+			}
+			sent <- msg
+			fmt.Fprint(w, `{"channel_id":"42","id":"100"}`)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer server.Close()
+	f, err := fluxService(t, t.TempDir()).NewFluxer(func(k string) string {
+		switch k {
+		case "PAKKA_FLUXER_ESHOP_ROLE":
+			return "8"
+		case "PAKKA_FLUXER_GUILD":
+			return "7"
+		case "PAKKA_FLUXER_UPDATES_SCOPE":
+			return "interests"
+		}
+		return fluxConfig(server.URL)(k)
+	}, "13")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.client.Transport = server.Client().Transport
+	syncFeed := func(post PublicAnnouncement) {
+		t.Helper()
+		if err := f.Sync(context.Background(), []PublicAnnouncement{post}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	post := PublicAnnouncement{ID: 1, Text: "## [ACNH] Island news"}
+	syncFeed(post)
+	syncFeed(PublicAnnouncement{ID: 2, Text: "Unrelated news"})
+	post.ID = 3
+	syncFeed(post)
+	syncFeed(post)
+	if len(sent) != 1 {
+		t.Fatal("expected one announcement")
+	}
+	m := <-sent
+	if m.Content != post.Text+"\n\n<@&11> <@&12>" || strings.Join(m.Mentions.Roles, ",") != "11,12" || len(m.Mentions.Parse)+len(m.Mentions.Users) != 0 {
+		t.Fatal("unexpected audience")
+	}
+	post.Text += "\nCorrection"
+	syncFeed(post)
+	post.Edited = true
+	post.ID = 4
+	syncFeed(post)
+	if len(sent) != 2 {
+		t.Fatal("missing updates")
+	}
+	for len(sent) > 0 {
+		m = <-sent
+		if len(m.Mentions.Roles) > 0 || strings.Contains(m.Content, "<@") {
+			t.Fatal("edit notified subscribers")
+		}
+	}
+	for _, name := range []string{"DS", "Wii U", "3DS", "Harbor"} {
+		if err := f.Sync(context.Background(), []PublicAnnouncement{{ID: 5, Text: "## [" + name + "] News"}}); err == nil || len(sent) != 0 {
+			t.Errorf("accepted unsafe or incomplete group %s", name)
+		}
+	}
+}

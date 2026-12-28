@@ -25,9 +25,10 @@ import (
 // PublicAnnouncement is an already published Pakka post from a checked public
 // source. This sink is deliberately absent from the model and draft tools.
 type PublicAnnouncement struct {
-	ID   uint64
-	Text string
-	Art  *AnnouncementArt
+	Edited bool
+	ID     uint64
+	Text   string
+	Art    *AnnouncementArt
 }
 
 // Read is lazy so polling an unchanged feed never fetches a signed URL.
@@ -50,7 +51,7 @@ type Fluxer struct {
 	endpoint, channel, token        string
 	cursor, receipts                store.Doc
 	guild, eshopRole, guildEndpoint string
-	eshopOnly                       bool
+	scope                           string
 }
 
 func (s *Service) NewFluxer(getenv func(string) string, source string) (*Fluxer, error) {
@@ -60,7 +61,7 @@ func (s *Service) NewFluxer(getenv func(string) string, source string) (*Fluxer,
 	role := strings.TrimSpace(getenv("PAKKA_FLUXER_ESHOP_ROLE"))
 	guild := strings.TrimSpace(getenv("PAKKA_FLUXER_GUILD"))
 	scope := strings.TrimSpace(getenv("PAKKA_FLUXER_UPDATES_SCOPE"))
-	if scope != "" && scope != "eshop" || scope == "eshop" && role == "" || role != "" && (!validSnowflake(guild) || !validSnowflake(role) || role == guild) {
+	if (scope != "" && scope != "eshop" && scope != "interests") || scope != "" && role == "" || role != "" && (!validSnowflake(guild) || !validSnowflake(role) || role == guild) {
 		return nil, errors.New("invalid Fluxer eShop subscription configuration")
 	}
 	if origin == "" && channel == "" && token == "" && role == "" {
@@ -78,7 +79,7 @@ func (s *Service) NewFluxer(getenv func(string) string, source string) (*Fluxer,
 	key := sha256.Sum256([]byte(keyInput))
 	return &Fluxer{
 		service: s, channel: channel, token: token,
-		guild: guild, eshopRole: role, guildEndpoint: origin + "/api/v1/guilds/" + guild, eshopOnly: scope == "eshop",
+		guild: guild, eshopRole: role, guildEndpoint: origin + "/api/v1/guilds/" + guild, scope: scope,
 		endpoint: origin + "/api/v1/channels/" + channel,
 		client:   http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		receipts: s.cfg.Store.Doc(fmt.Sprintf("fluxer-receipts-%x", key[:12])),
@@ -111,7 +112,7 @@ func (f *Fluxer) Sync(ctx context.Context, posts []PublicAnnouncement) error {
 			if err := f.checkDestination(ctx); err != nil {
 				return err
 			}
-			if err := f.checkEshopRole(ctx); err != nil {
+			if _, err := f.subscriptionIDs(ctx, []string{"eShop"}); err != nil {
 				return err
 			}
 		}
@@ -119,7 +120,7 @@ func (f *Fluxer) Sync(ctx context.Context, posts []PublicAnnouncement) error {
 			return err
 		}
 		if f.service.log != nil {
-			f.service.log.Info("Community Updates baseline saved", "eshop_only", f.eshopOnly, "eshop_subscription", f.eshopRole != "")
+			f.service.log.Info("Community Updates baseline saved", "scope", f.scope, "eshop_subscription", f.eshopRole != "")
 		}
 		return nil
 	}
@@ -137,7 +138,7 @@ func (f *Fluxer) Sync(ctx context.Context, posts []PublicAnnouncement) error {
 	for _, edit := range []bool{false, true} {
 		var previous uint64
 		for _, p := range posts {
-			if f.eshopOnly && !isEshopUpdate(p.Text) {
+			if f.scope != "" && !isEshopUpdate(p.Text) && (f.scope != "interests" || len(announcementInterests(p.Text)) == 0) {
 				continue
 			}
 			if p.ID == previous || (p.ID <= prior) != edit {
@@ -229,15 +230,22 @@ func (f *Fluxer) send(ctx context.Context, p PublicAnnouncement, old updateRecei
 	method, path := http.MethodPost, "/messages"
 	allowed := map[string]any{"parse": []string{}, "replied_user": false}
 	content := p.Text
-	if !edit && f.eshopRole != "" && isEshopUpdate(content) {
-		if err := f.checkEshopRole(ctx); err != nil {
+	var names []string
+	if !edit && !p.Edited && f.eshopRole != "" && isEshopUpdate(content) {
+		names = []string{"eShop"}
+	} else if !edit && !p.Edited && f.scope == "interests" {
+		names = announcementInterests(content)
+	}
+	if len(names) > 0 {
+		ids, err := f.subscriptionIDs(ctx, names)
+		if err != nil {
 			return old, err
 		}
-		content += "\n\n<@&" + f.eshopRole + ">"
+		content += "\n\n<@&" + strings.Join(ids, "> <@&") + ">"
 		if utf8.RuneCountInString(content) > 4000 {
-			return old, errors.New("Fluxer announcement exceeds limit with eShop mention")
+			return old, errors.New("Fluxer announcement exceeds limit with role mentions")
 		}
-		allowed["roles"] = []string{f.eshopRole}
+		allowed["roles"] = ids
 	}
 	payload := map[string]any{"content": content, "allowed_mentions": allowed}
 	if edit {
@@ -402,34 +410,4 @@ func isEshopUpdate(text string) bool {
 	return strings.HasPrefix(title, "## ⬆️ eShop Update: ") && !strings.Contains(title, "\n") &&
 		strings.HasPrefix(body, "**") && strings.Contains(first, "** has been updated to **") &&
 		strings.Contains(first, "** on the OpenPak eShop.")
-}
-
-// Fail closed if the configured role has been repurposed or removed from the picker.
-func (f *Fluxer) checkEshopRole(ctx context.Context) error {
-	var guild struct {
-		ID    string
-		Roles []struct {
-			ID, Name, Permissions       string
-			Managed, Hoist, Mentionable bool
-		}
-		Sections []struct{ Roles []struct{ ID string } } `json:"self_assignable_role_sections"`
-	}
-	if err := f.requestURL(ctx, http.MethodGet, f.guildEndpoint, "", nil, &guild); err != nil {
-		return err
-	}
-	if guild.ID == f.guild {
-		for _, r := range guild.Roles {
-			if r.ID != f.eshopRole || r.Name != "eShop" || r.Permissions != "0" || r.Managed || r.Hoist || r.Mentionable {
-				continue
-			}
-			for _, section := range guild.Sections {
-				for _, choice := range section.Roles {
-					if choice.ID == r.ID {
-						return nil
-					}
-				}
-			}
-		}
-	}
-	return errors.New("expected an optional eShop role without permissions")
 }
