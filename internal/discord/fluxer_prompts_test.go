@@ -33,7 +33,8 @@ func TestFluxerTicketLanguages(t *testing.T) {
 				m.Author.Bot = true
 				history = append(history, m, deskMessage(fmt.Sprint(11+2*i), "20", "answer"))
 			}
-			done := deskMessage("20", "88", prompts.receipt)
+			history = append(history, deskMessage("20", "20", "!help"))
+			done := deskMessage("21", "88", prompts.receipt)
 			done.Author.Bot = true
 			history = append(history, done)
 			if refs, ok := prompts.recoverAnswers(history, "88", "20"); !ok || refs[4] != "19" {
@@ -64,7 +65,7 @@ func TestFluxerTicketLanguageRetry(t *testing.T) {
 	ctx := context.Background()
 	var sent []string
 	var messages []fluxMessage
-	var invites int
+	var invites, notices int
 	failed := false
 	edited := "edited"
 	ignored := deskMessage("101", "20", "!ticket pt")
@@ -100,6 +101,7 @@ func TestFluxerTicketLanguageRetry(t *testing.T) {
 			sent = append(sent, body.Content)
 			fmt.Fprint(w, `{"id":"222","channel_id":"10"}`)
 		case "POST /api/v1/channels/50/messages":
+			notices++
 			fmt.Fprint(w, `{"id":"333","channel_id":"50"}`)
 		default:
 			t.Errorf("unexpected %s", r.URL.Path)
@@ -130,33 +132,51 @@ func TestFluxerTicketLanguageRetry(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	must(guide("106", "21", "!help"))
+	must(guide("107", "20", "  !HELP "))
+	must(guide("107", "20", "!help"))
+	if len(sent) != 2 || sent[1] != es.help || d.state.Tickets["10"].Step != 0 {
+		t.Fatal(sent)
+	}
+	sent = sent[:1]
 	must(guide("108", "20", "!restart xx"))
 	if len(sent) != 2 || !strings.Contains(sent[1], "!restart es") || d.state.Tickets["10"].Step != 0 {
 		t.Fatal(sent)
 	}
 	sent = sent[:1]
 	must(guide("110", "21", "!restart pt"))
-	must(guide("111", "20", "Switch"))
-	if len(sent) != 2 || sent[1] != es.questions[1] {
+	messages = []fluxMessage{deskMessage("112", "20", "!help"), deskMessage("111", "20", "Switch")}
+	must(d.guide(ctx, fluxThread{ID: "10", Type: 12, Owner: "88", Parent: "40", Guild: "30", Last: "112"}))
+	if len(sent) != 3 || sent[2] != es.help || d.state.Tickets["10"].Answers[0] != "111" {
 		t.Fatal(sent)
 	}
-	if guide("112", "20", "!restart pt") == nil || d.state.Tickets["10"].Language != "es" {
+	sent = sent[:2]
+	if sent[1] != es.questions[1] {
+		t.Fatal(sent)
+	}
+	if guide("122", "20", "!restart pt") == nil || d.state.Tickets["10"].Language != "es" {
 		t.Fatal("failed prompt switched languages")
 	}
-	must(guide("112", "20", "!restart pt"))
-	must(guide("113", "20", "!restart"))
+	must(guide("122", "20", "!restart pt"))
+	must(guide("123", "20", "!restart"))
 	if len(sent) != 4 || sent[2] != pt.questions[0] || sent[3] != pt.questions[0] {
 		t.Fatal(sent)
 	}
 	for i := 0; i < 5; i++ {
-		must(guide(fmt.Sprint(114+i), "20", "answer"))
+		must(guide(fmt.Sprint(124+i), "20", "answer"))
 	}
-	if len(sent) != 9 || sent[8] != pt.receipt || d.state.Tickets["10"].Answers[0] != "114" {
+	if len(sent) != 9 || sent[8] != pt.receipt || d.state.Tickets["10"].Answers[0] != "124" {
 		t.Fatal(sent)
 	}
 	for i := 1; i < 5; i++ {
 		if sent[3+i] != pt.questions[i] {
 			t.Fatal(i)
 		}
+	}
+
+	must(guide("129", "20", "!help"))
+	ticket := d.state.Tickets["10"]
+	if len(sent) != 10 || sent[9] != pt.help || notices != 1 || ticket.Followup != "" || ticket.Answers[4] != "128" {
+		t.Fatal("help affected submitted report", notices, sent)
 	}
 }

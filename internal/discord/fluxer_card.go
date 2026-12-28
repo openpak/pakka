@@ -194,7 +194,7 @@ func (p ticketPrompts) recoverAnswers(history []fluxMessage, bot, reporter strin
 			} else if m.Content == p.questions[step] {
 				step++
 			}
-		} else if step > 0 && human(m) && m.Author.ID == reporter {
+		} else if step > 0 && human(m) && m.Author.ID == reporter && !ticketHelp(m.Content) {
 			refs[step-1] = m.ID
 		}
 	}

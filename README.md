@@ -450,6 +450,7 @@ channel. The bot applies corrections to recent posts. It starts with a silent ba
 
 [Fluxer bug tickets](docs/deploy.md#fluxer-bug-tickets) guide a player through
 five questions in English, Spanish or Portuguese in a private thread.
+Send `!help` there for setup and connection guides without advancing the report.
 Administrators manage replies and approve a signed
 T3 handoff in the restricted tickets channel.
 

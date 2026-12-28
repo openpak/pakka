@@ -367,6 +367,12 @@ selection. Reporters may choose a language inside a private thread. On first sta
 exact unedited commands in the latest page are considered. Gateway presence
 and notifications supplement the ten-second poll.
 
+In an open private Bugs thread, the reporter can send `!help` by itself.
+Pakka replies in the intake language with static setup, service status,
+troubleshooting and staff review guidance. No assistant service is called.
+Check that help leaves answer references intact and does not notify staff
+as a follow-up after submission. Edited help commands are ignored.
+
 Use the tags Open, Waiting, Claimed, Forwarded, Closed, OpenPak and Fluxer.
 Keep this forum private. Pakka adds a post for each active support record
 and completed Fluxer intake, one per poll. The support service currently

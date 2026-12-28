@@ -198,7 +198,7 @@ func (d *fluxDesk) guide(ctx context.Context, th fluxThread) error {
 	}
 	lastAnswer := ""
 	for _, m := range msgs {
-		if human(m) && m.Author.ID == reporter {
+		if human(m) && m.Author.ID == reporter && !ticketHelp(m.Content) {
 			lastAnswer = m.ID
 		}
 	}
@@ -206,7 +206,11 @@ func (d *fluxDesk) guide(ctx context.Context, th fluxThread) error {
 		if !snowID(m.ID) || !newer(m.ID, t.Cursor) {
 			continue
 		}
-		if m.ID == lastAnswer {
+		if human(m) && m.Author.ID == reporter && m.Edited == nil && ticketHelp(m.Content) {
+			if err = d.send(ctx, id, "help-"+m.ID, promptsFor(t.Language).help); err != nil {
+				return err
+			}
+		} else if m.ID == lastAnswer {
 			next := t.Step + 1
 			prompts := promptsFor(t.Language)
 			language, restart := ticketLanguage(m.Content, "!restart", t.Language)
