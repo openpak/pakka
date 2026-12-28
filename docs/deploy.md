@@ -602,3 +602,11 @@ Run `python3 scripts/publish-help-videos.py` with requests installed and
 PAKKA_FLUXER_BOT_TOKEN supplied by the secret manager to preview missing
 guides. Pass `--publish` to post as Pakka. Each guide links all ten languages.
 After a timeout check active and archived threads before retrying.
+
+### Community presence
+
+With PAKKA_FLUXER_ORIGIN set to https://community.openpak.org, a valid
+PAKKA_FLUXER_BOT_ID and PAKKA_FLUXER_BOT_TOKEN, Pakka maintains one gateway
+connection even when ticket intake is disabled. Expect "Fluxer gateway ready"
+after startup. A missed heartbeat triggers reconnection with backoff capped
+at one minute. Presence alone never opens tickets or processes commands.

@@ -490,6 +490,12 @@ func (d *fluxDesk) poll(ctx context.Context) error {
 func StartFluxerTickets(ctx context.Context, st *store.Store, trigger T3Trigger, log *slog.Logger, client *tickets.Client, bridge *TicketBridge) {
 	env := os.Getenv
 	if env("PAKKA_FLUXER_BUGS") == "" {
+		// Keep presence independent of staff intake. The ticket configuration
+		// below already owns a connection when that integration is enabled.
+		if env("PAKKA_FLUXER_ORIGIN") == "https://community.openpak.org" && snowID(env("PAKKA_FLUXER_BOT_ID")) && env("PAKKA_FLUXER_BOT_TOKEN") != "" {
+			d := &fluxDesk{token: env("PAKKA_FLUXER_BOT_TOKEN")}
+			go d.gateway(ctx, nil, log)
+		}
 		return
 	}
 	d := &fluxDesk{origin: env("PAKKA_FLUXER_ORIGIN"), token: env("PAKKA_FLUXER_BOT_TOKEN"), guild: env("PAKKA_FLUXER_GUILD"), parent: env("PAKKA_FLUXER_BUGS"), staff: env("PAKKA_FLUXER_TICKETS"), admin: env("PAKKA_FLUXER_ADMIN_ROLE"), trigger: trigger, http: &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}

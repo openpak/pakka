@@ -23,7 +23,7 @@ func (d *fluxDesk) gateway(ctx context.Context, wake chan<- struct{}, log *slog.
 		if time.Since(started) > time.Minute {
 			delay = time.Second
 		}
-		log.Warn("Fluxer ticket gateway disconnected", "retry", delay)
+		log.Warn("Fluxer gateway disconnected", "retry", delay)
 		select {
 		case <-ctx.Done():
 			return
@@ -59,7 +59,7 @@ func (d *fluxDesk) session(ctx context.Context, wake chan<- struct{}, log *slog.
 		c.SetWriteDeadline(time.Now().Add(8 * time.Second))
 		return c.WriteJSON(map[string]any{"op": op, "d": data})
 	}
-	if write(2, map[string]any{"token": "Bot " + d.token, "properties": map[string]string{"os": "linux", "browser": "Pakka", "device": "Pakka"}}) != nil {
+	if write(2, map[string]any{"token": "Bot " + d.token, "presence": map[string]any{"status": "online", "afk": false}, "properties": map[string]string{"os": "linux", "browser": "Pakka", "device": "Pakka"}}) != nil {
 		return
 	}
 	type event struct {
@@ -118,8 +118,11 @@ func (d *fluxDesk) session(ctx context.Context, wake chan<- struct{}, log *slog.
 			case 0:
 				switch e.T {
 				case "READY":
-					log.Info("Fluxer ticket gateway ready")
+					log.Info("Fluxer gateway ready")
 				case "MESSAGE_CREATE", "THREAD_CREATE":
+					if wake == nil {
+						continue
+					}
 					var meta struct {
 						Channel string `json:"channel_id"`
 						Parent  string `json:"parent_id"`
