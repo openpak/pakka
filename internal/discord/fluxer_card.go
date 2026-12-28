@@ -174,12 +174,12 @@ func (d *fluxDesk) intakeCard(ctx context.Context, id string, item *forumItem) e
 
 // Older intakes lack message references. Only recover a complete sequence
 // bracketed by Pakka's original prompts and completion acknowledgement.
-func recoverAnswers(history []fluxMessage, bot, reporter string) ([5]string, bool) {
+func (p ticketPrompts) recoverAnswers(history []fluxMessage, bot, reporter string) ([5]string, bool) {
 	var refs [5]string
 	step := 0
 	for _, m := range history {
 		if m.Author.ID == bot && m.Author.Bot && m.Webhook == "" {
-			if m.Content == questions[0] {
+			if m.Content == p.questions[0] || (p.questions[0] == ticketLanguages["en"].questions[0] && m.Content == legacyFirst) {
 				refs = [5]string{}
 				step = 1
 				continue
@@ -188,10 +188,10 @@ func recoverAnswers(history []fluxMessage, bot, reporter string) ([5]string, boo
 				continue
 			}
 			if step == len(refs) {
-				if m.Content == "Thanks. Your ticket is with staff. You can add details in this thread." {
+				if m.Content == p.receipt {
 					return refs, true
 				}
-			} else if m.Content == questions[step] {
+			} else if m.Content == p.questions[step] {
 				step++
 			}
 		} else if step > 0 && human(m) && m.Author.ID == reporter {

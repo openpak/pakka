@@ -330,7 +330,13 @@ Use the stock client to open a private thread. Ask reporters to disable
 invitations. Thread owners can invite participants. Pakka polls active threads
 every ten seconds and asks for platform, game, hardware, firmware and a message.
 Consecutive messages between polls count as one answer. A reporter can use
-`!restart` before completion. Answers remain in Fluxer. The queue receives a
+`!restart` before completion to start again in the current language.
+Use `!restart en`, `!restart es` or `!restart pt` to restart in English,
+Spanish or Portuguese. Only the reporter can change the language. This
+resets the recorded answer references and keeps the original messages.
+Pakka stores the language with intake progress. Older tickets default to
+English. Staff replies and player messages are never auto-translated.
+Answers remain in Fluxer. The queue receives a
 thread reference. A ticket ID is the numeric thread ID.
 
 In the staff queue send a new, unedited message. Use `!tickets` to list tickets,
@@ -354,7 +360,10 @@ restricted ticket-commands text channel. Deny everyone View Channel on both.
 Grant Pakka forum view, history, send, manage threads and send in threads.
 On Bugs also grant Pakka private thread creation. Private thread owners remain
 the reporters. For users with parent posting permission, `!ticket` creates a
-non-invitable private thread and adds the requester. On first startup, only
+non-invitable private thread and adds the requester. The default language
+is English. The same command accepts one optional language code, such as
+`!ticket es` or `!ticket pt`. Do not grant public posting just for language
+selection. Reporters may choose a language inside a private thread. On first startup, only
 exact unedited commands in the latest page are considered. Gateway presence
 and notifications supplement the ten-second poll.
 

@@ -48,6 +48,7 @@ type fluxMessage struct {
 }
 type intake struct {
 	Reporter, Request string
+	Language          string
 	DM, DMOffset      string
 	Prompts           map[string]bool
 	Cursor            string
@@ -77,14 +78,6 @@ type fluxDesk struct {
 }
 
 var errDeskMissing = errors.New("ticket resource missing")
-
-var questions = []string{
-	"1/5 · Which console or platform? Reply with Switch, Wii U, 3DS, Wii, DS, PlayStation, Xbox, PC or another platform. Keep private details and keys out of this ticket.",
-	"2/5 · Which game? Include the title and game version, or say “not game-specific”.",
-	"3/5 · Are you playing on hardware or an emulator? For an emulator, include its name, build and operating system.",
-	"4/5 · Which firmware and OpenPak patcher versions are installed? Say “unknown” if unsure.",
-	"5/5 · What happened? Include steps to reproduce, what you expected and any error code. You can attach a redacted screenshot with your message.",
-}
 
 func snowID(id string) bool {
 	n, e := strconv.ParseUint(id, 10, 64)
@@ -171,19 +164,19 @@ func (d *fluxDesk) guide(ctx context.Context, th fluxThread) error {
 	t := d.state.Tickets[id]
 	if t == nil {
 		// The initial description precedes the questions. Never treat it as a console.
-		if err := d.send(ctx, id, "start", questions[0]); err != nil {
+		if err := d.send(ctx, id, "start", ticketLanguages["en"].questions[0]); err != nil {
 			return err
 		}
 		t = &intake{Cursor: th.Last, Reporter: th.Owner}
 		d.state.Tickets[id] = t
 		return d.save()
 	}
-	if !t.Closed && t.Step == len(questions) && t.Answers[4] == "" && t.Reporter != "" {
+	if !t.Closed && t.Step == len(t.Answers) && t.Answers[4] == "" && t.Reporter != "" {
 		history, err := d.messages(ctx, id, "")
 		if err != nil {
 			return err
 		}
-		if answers, ok := recoverAnswers(history, d.botID, t.Reporter); ok {
+		if answers, ok := promptsFor(t.Language).recoverAnswers(history, d.botID, t.Reporter); ok {
 			t.Answers = answers
 			d.nextSync = time.Time{}
 			if err := d.save(); err != nil {
@@ -215,30 +208,45 @@ func (d *fluxDesk) guide(ctx context.Context, th fluxThread) error {
 		}
 		if m.ID == lastAnswer {
 			next := t.Step + 1
-			if strings.EqualFold(strings.TrimSpace(m.Content), "!restart") && t.Step < len(questions) {
+			prompts := promptsFor(t.Language)
+			language, restart := ticketLanguage(m.Content, "!restart", t.Language)
+			// A mistyped language choice must not become a bug report answer.
+			if !restart && t.Step < len(t.Answers) && strings.EqualFold(strings.Fields(m.Content)[0], "!restart") {
+				if err = d.send(ctx, id, m.ID, "`!restart en` · English / `!restart es` · Español / `!restart pt` · Português"); err != nil {
+					return err
+				}
+				t.Cursor = m.ID
+				if err = d.save(); err != nil {
+					return err
+				}
+				continue
+			}
+			if restart && t.Step < len(t.Answers) {
+				prompts = promptsFor(language)
 				next = 0
 			}
 			switch {
-			case next < len(questions):
-				if err = d.send(ctx, id, m.ID, questions[next]); err != nil {
+			case next < len(t.Answers):
+				if err = d.send(ctx, id, m.ID, prompts.questions[next]); err != nil {
 					return err
 				}
-			case next == len(questions):
+			case next == len(t.Answers):
 				d.nextSync = time.Time{}
 				if err = d.send(ctx, d.staff, m.ID, "New bug ticket <#"+id+"> · `"+id+"` · Review the private thread. Use `!tickets` for staff actions."); err != nil {
 					return err
 				}
-				if err = d.send(ctx, id, m.ID, "Thanks. Your ticket is with staff. You can add details in this thread."); err != nil {
+				if err = d.send(ctx, id, m.ID, prompts.receipt); err != nil {
 					return err
 				}
 			default:
 				if err = d.send(ctx, d.staff, m.ID, "New player reply in <#"+id+">."); err != nil {
 					return err
 				}
-				next = len(questions)
+				next = len(t.Answers)
 			}
 			switch {
 			case next == 0:
+				t.Language = language
 				t.Answers = [5]string{}
 				t.Followup = ""
 			case t.Step < len(t.Answers):
@@ -312,7 +320,7 @@ func (d *fluxDesk) execute(ctx context.Context, m fluxMessage, dest, bound strin
 		for _, id := range ids {
 			t := d.state.Tickets[id]
 			status := "collecting details"
-			if t.Step >= len(questions) {
+			if t.Step >= len(t.Answers) {
 				status = "ready"
 			}
 			if t.Assigned != "" {

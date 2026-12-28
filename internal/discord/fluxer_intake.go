@@ -4,7 +4,6 @@ package discord
 import (
 	"context"
 	"errors"
-	"strings"
 )
 
 // Only parse exact commands in the configured parent. Never quote a public
@@ -28,8 +27,8 @@ func (d *fluxDesk) requests(ctx context.Context, active []fluxThread) error {
 		if !snowID(m.ID) || !newer(m.ID, d.state.ParentCursor) {
 			continue
 		}
-		if human(m) && m.Edited == nil && strings.EqualFold(strings.TrimSpace(m.Content), "!ticket") {
-			if err = d.open(ctx, m, active); err != nil {
+		if language, ok := ticketLanguage(m.Content, "!ticket", "en"); ok && human(m) && m.Edited == nil {
+			if err = d.open(ctx, m, active, language); err != nil {
 				return err
 			}
 		}
@@ -40,7 +39,7 @@ func (d *fluxDesk) requests(ctx context.Context, active []fluxThread) error {
 	}
 	return nil
 }
-func (d *fluxDesk) open(ctx context.Context, m fluxMessage, active []fluxThread) error {
+func (d *fluxDesk) open(ctx context.Context, m fluxMessage, active []fluxThread, language string) error {
 	// A deterministic name lets us recover after a lost creation receipt.
 	name := "Bug " + m.ID
 	var th fluxThread
@@ -54,7 +53,7 @@ func (d *fluxDesk) open(ctx context.Context, m fluxMessage, active []fluxThread)
 		}
 	}
 	for id, t := range d.state.Tickets {
-		if t.Reporter == m.Author.ID && !t.Closed && t.Step < len(questions) {
+		if t.Reporter == m.Author.ID && !t.Closed && t.Step < len(t.Answers) {
 			if t.Request != m.ID {
 				return nil
 			}
@@ -76,7 +75,7 @@ func (d *fluxDesk) open(ctx context.Context, m fluxMessage, active []fluxThread)
 	}
 	t := d.state.Tickets[th.ID]
 	if t == nil {
-		t = &intake{Reporter: m.Author.ID, Request: m.ID, Cursor: th.Last}
+		t = &intake{Language: language, Reporter: m.Author.ID, Request: m.ID, Cursor: th.Last}
 		d.state.Tickets[th.ID] = t
 		if err := d.save(); err != nil {
 			return err
@@ -88,5 +87,5 @@ func (d *fluxDesk) open(ctx context.Context, m fluxMessage, active []fluxThread)
 	if err := d.call(ctx, "PUT", "/channels/"+th.ID+"/thread-members/"+t.Reporter, nil, nil); err != nil {
 		return err
 	}
-	return d.send(ctx, th.ID, "start", questions[0])
+	return d.send(ctx, th.ID, "start", promptsFor(t.Language).questions[0])
 }

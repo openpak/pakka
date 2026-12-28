@@ -449,7 +449,8 @@ sends new public Pakka announcements with an optional image to a read-only
 channel. The bot applies corrections to recent posts. It starts with a silent baseline and is disabled by default.
 
 [Fluxer bug tickets](docs/deploy.md#fluxer-bug-tickets) guide a player through
-a private thread and let administrators manage replies and approve a signed
+five questions in English, Spanish or Portuguese in a private thread.
+Administrators manage replies and approve a signed
 T3 handoff in the restricted tickets channel.
 
 The restricted ticket forum also tracks open and waiting support records.

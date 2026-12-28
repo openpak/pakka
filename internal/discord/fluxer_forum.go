@@ -62,7 +62,7 @@ func (d *fluxDesk) supportCommand(ctx context.Context, args []string, m fluxMess
 func (d *fluxDesk) inventory(ctx context.Context) (map[string]forumItem, error) {
 	items := map[string]forumItem{}
 	for id, t := range d.state.Tickets {
-		if t.Step < len(questions) && !t.Closed {
+		if t.Step < len(t.Answers) && !t.Closed {
 			continue
 		}
 		status := "Open"

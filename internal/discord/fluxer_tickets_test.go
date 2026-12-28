@@ -110,7 +110,7 @@ func TestFluxerDesk(t *testing.T) {
 			}
 			poll()
 			poll()
-			if len(sent) != 1 || sent[0] != "10 "+questions[0] || len(d.state.Tickets) != 1 {
+			if len(sent) != 1 || sent[0] != "10 "+ticketLanguages["en"].questions[0] || len(d.state.Tickets) != 1 {
 				t.Fatal("incorrect intake", sent)
 			}
 			for n := 1; n <= 5; n++ {
