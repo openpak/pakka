@@ -137,9 +137,9 @@ func TestCommunityWatchBaselineAndAnnounce(t *testing.T) {
 		!strings.Contains(pub.posts[0], "https://codeberg.org/ltchipotle/LemoNX.Binaries/releases/tag/2026.12.06-284") {
 		t.Errorf("unexpected LemoNX post: %s", pub.posts[0])
 	}
-	if !strings.Contains(pub.posts[1], "Ryujinx-OpenPak (v1.1.7)") ||
+	if !strings.Contains(pub.posts[1], "Switch emulator for Windows, Linux and macOS (v1.1.7)") ||
 		!strings.Contains(pub.posts[1], "Improved stability when joining lobbies.") ||
-		!strings.Contains(pub.posts[1], "https://github.com/KKiiya/Ryujinx-OpenPak/releases/tag/v1.1.7") {
+		legacyProject.MatchString(pub.posts[1]) {
 		t.Errorf("unexpected Ryujinx-OpenPak post: %s", pub.posts[1])
 	}
 	for _, post := range pub.posts {
@@ -277,5 +277,20 @@ func TestSDToolReleaseWatch(t *testing.T) {
 	check()
 	if len(pub.posts) != 1 || !strings.Contains(pub.posts[0], "downloads#fam-openpak") || !strings.Contains(pub.posts[0], "v1.0.1") {
 		t.Fatal(pub.posts)
+	}
+}
+
+func TestCommunityReleaseAudience(t *testing.T) {
+	const prefix = "## [Community Emulators] "
+	release := CommunityRelease{Tag: "1.0", Body: "## [ACNH] Not an audience"}
+	for _, app := range DefaultCommunityApps() {
+		want := app.Key() != sdToolKey && app.Key() != "github:tiderunner/openpak-home"
+		if strings.HasPrefix(formatCommunityAnnouncement(app, release), prefix) != want {
+			t.Errorf("wrong audience for %s", app.Key())
+		}
+	}
+	copycat := CommunityApp{Forge: "github", Repo: "other/LemoNX.Binaries", Name: "[Community Emulators] LemoNX", Summary: "Switch emulator"}
+	if strings.HasPrefix(formatCommunityAnnouncement(copycat, release), prefix) {
+		t.Fatal("unreviewed project selected the emulator audience")
 	}
 }

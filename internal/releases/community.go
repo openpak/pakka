@@ -504,6 +504,20 @@ func communityVersion(app CommunityApp, rel CommunityRelease) string {
 	return "new release"
 }
 
+// Only reviewed repositories select the collection. Use player-facing
+// platform labels for third-party builds with legacy project names.
+func emulatorReleaseTitle(app CommunityApp) string {
+	switch app.Key() {
+	case "github:kkiiya/ryujinx-openpak":
+		return "Switch emulator for Windows, Linux and macOS"
+	case "github:shulinbao/eden-harbor":
+		return "Switch emulator for Android"
+	case "codeberg:ltchipotle/lemonx.binaries":
+		return "LemoNX"
+	}
+	return ""
+}
+
 func formatCommunityAnnouncement(app CommunityApp, rel CommunityRelease) string {
 	if app.Key() == sdToolKey {
 		return fmt.Sprintf("## OpenPak SD Tool %s is available\n\nCheck your console’s SD card, update files or make a backup on Windows, macOS and Linux. Keep your original card until the new one works.\n\nDownload: https://openpak.org/downloads#fam-openpak\nRelease notes: https://github.com/openpak/sd-tool/releases/tag/%s", rel.Tag, rel.Tag)
@@ -513,21 +527,29 @@ func formatCommunityAnnouncement(app CommunityApp, rel CommunityRelease) string 
 	summary := sanitizeAnnouncementText(app.Summary)
 	author := sanitizeAnnouncementText(app.Author)
 
-	var detail string
-	switch {
-	case summary != "" && author != "":
-		detail = fmt.Sprintf(" (community-built %s, by %s)", summary, author)
-	case summary != "":
-		detail = fmt.Sprintf(" (community-built %s)", summary)
-	case author != "":
-		detail = fmt.Sprintf(" (community-built by %s)", author)
-	default:
-		detail = " (community-built)"
-	}
-
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "## ⬆️ Community Release: %s (%s)\n\nA new release of **%s**%s is available.",
-		name, version, name, detail)
+	if title := emulatorReleaseTitle(app); title != "" {
+		fmt.Fprintf(&sb, "## [Community Emulators] %s", title)
+		if version != "" && !legacyProject.MatchString(version) {
+			fmt.Fprintf(&sb, " (%s)", version)
+		}
+		if author != "" && !legacyProject.MatchString(author) {
+			fmt.Fprintf(&sb, "\n\nA new build from **%s** is available.", author)
+		}
+	} else {
+		var detail string
+		switch {
+		case summary != "" && author != "":
+			detail = fmt.Sprintf(" (community-built %s, by %s)", summary, author)
+		case summary != "":
+			detail = fmt.Sprintf(" (community-built %s)", summary)
+		case author != "":
+			detail = fmt.Sprintf(" (community-built by %s)", author)
+		default:
+			detail = " (community-built)"
+		}
+		fmt.Fprintf(&sb, "## ⬆️ Community Release: %s (%s)\n\nA new release of **%s**%s is available.", name, version, name, detail)
+	}
 
 	if excerpt := communityExcerpt(rel.Body); excerpt != "" {
 		fmt.Fprintf(&sb, "\n\n### What's new\n> %s", excerpt)
@@ -537,7 +559,7 @@ func formatCommunityAnnouncement(app CommunityApp, rel CommunityRelease) string 
 	if dlURL == "" {
 		dlURL = app.ReleasesURL
 	}
-	if dlURL != "" {
+	if dlURL != "" && !legacyProject.MatchString(dlURL) {
 		fmt.Fprintf(&sb, "\n\nDownload: %s", dlURL)
 	}
 	fmt.Fprintf(&sb, "\nCommunity downloads: %s", communityDownloadsURL)
@@ -545,6 +567,7 @@ func formatCommunityAnnouncement(app CommunityApp, rel CommunityRelease) string 
 }
 
 var (
+	legacyProject         = regexp.MustCompile(`(?i)\b(ryujinx|citron|cemu|dolphin|eden)\b`)
 	communityHexTitleRe   = regexp.MustCompile(`(?i)\b(?:0100|000500|000400|01fe)[0-9a-f]{10,12}\b`)
 	communityJargonRe     = regexp.MustCompile(`(?i)\b(?:nex|npln|bcat|boss|datastore|playlog|switch-nexd|nx-baas|bcatserve|nn-account|shop-core|4tu)\b`)
 	communityMDLinkRe     = regexp.MustCompile(`\[([^\]]+)\]\((https?://[^)]+)\)`)
@@ -585,7 +608,7 @@ func communityExcerpt(body string) string {
 		if strings.HasPrefix(lower, "**full changelog**") || strings.HasPrefix(lower, "full changelog") {
 			continue
 		}
-		if communityHexTitleRe.MatchString(line) || communityJargonRe.MatchString(line) {
+		if legacyProject.MatchString(line) || communityHexTitleRe.MatchString(line) || communityJargonRe.MatchString(line) {
 			continue
 		}
 		runes := []rune(line)

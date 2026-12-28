@@ -171,6 +171,14 @@ title. The public source message must start with a heading such as
 
 Use exact names from `internal/memberroles/role_channels.json` for games
 and consoles. Individual emulator tags also include Community Emulators.
+The release watcher inserts `[Community Emulators]` for new releases from
+the three repositories reviewed in `emulatorReleaseTitle`. It selects the
+group by forge and repository, never by display name or changelog. This
+tag is visible on the public Discord heading. Only the Community mirror
+adds a role mention. Older untagged releases stay out of the mirror.
+Platform labels and the Community downloads page replace legacy project
+names and links that contain those names.
+
 The project tags Community Emulators, OpenPak Community, OpenPak Companion
 and OpenVerse select just that project. The eShop templates remain separate.
 Unknown tags and body text cannot select an audience. The resolver checks

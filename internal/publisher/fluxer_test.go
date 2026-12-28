@@ -392,7 +392,7 @@ func TestFluxerInterestScope(t *testing.T) {
 		case "GET /api/v1/channels/42":
 			fmt.Fprint(w, `{"id":"42","guild_id":"7","type":5,"permission_overwrites":[{"type":0,"id":"7","allow":"0","deny":"2048"}]}`)
 		case "GET /api/v1/guilds/7":
-			fmt.Fprint(w, `{"id":"7","roles":[{"id":"8","name":"eShop","permissions":"0"},{"id":"11","name":"Switch","permissions":"0"},{"id":"12","name":"Animal Crossing: New Horizons","permissions":"0"},{"id":"13","name":"DS","permissions":"0"},{"id":"14","name":"Wii U","permissions":"8"},{"id":"15","name":"3DS","permissions":"0","mentionable":true}],"self_assignable_role_sections":[{"roles":[{"id":"11"},{"id":"12"},{"id":"14"},{"id":"15"},{"id":"8"}]}]}`)
+			fmt.Fprint(w, `{"id":"7","roles":[{"id":"16","name":"Community Emulators","permissions":"0"},{"id":"8","name":"eShop","permissions":"0"},{"id":"11","name":"Switch","permissions":"0"},{"id":"12","name":"Animal Crossing: New Horizons","permissions":"0"},{"id":"13","name":"DS","permissions":"0"},{"id":"14","name":"Wii U","permissions":"8"},{"id":"15","name":"3DS","permissions":"0","mentionable":true}],"self_assignable_role_sections":[{"roles":[{"id":"16"},{"id":"11"},{"id":"12"},{"id":"14"},{"id":"15"},{"id":"8"}]}]}`)
 		case "POST /api/v1/channels/42/messages", "PATCH /api/v1/channels/42/messages/100":
 			var msg message
 			if err := json.NewDecoder(r.Body).Decode(&msg); err != nil {
@@ -454,8 +454,17 @@ func TestFluxerInterestScope(t *testing.T) {
 			t.Fatal("edit notified subscribers")
 		}
 	}
+	release := PublicAnnouncement{ID: 5, Text: "## [Community Emulators] LemoNX (1.0)\n\n## [ACNH] Not an audience"}
+	syncFeed(release)
+	syncFeed(release)
+	if len(sent) != 1 {
+		t.Fatal("expected one emulator announcement")
+	}
+	if m := <-sent; m.Content != release.Text+"\n\n<@&16>" || strings.Join(m.Mentions.Roles, ",") != "16" || len(m.Mentions.Parse)+len(m.Mentions.Users) != 0 {
+		t.Fatal("wrong emulator audience")
+	}
 	for _, name := range []string{"DS", "Wii U", "3DS", "Harbor"} {
-		if err := f.Sync(context.Background(), []PublicAnnouncement{{ID: 5, Text: "## [" + name + "] News"}}); err == nil || len(sent) != 0 {
+		if err := f.Sync(context.Background(), []PublicAnnouncement{{ID: 6, Text: "## [" + name + "] News"}}); err == nil || len(sent) != 0 {
 			t.Errorf("accepted unsafe or incomplete group %s", name)
 		}
 	}
