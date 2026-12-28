@@ -425,6 +425,24 @@ Alerts use the failed checks from the public monitor. They exclude server logs
 and private incident details. The lobby board includes occupied public rooms
 and the number of responding servers. It never needs a player token.
 
+### Community interest roles
+
+Use `python3 scripts/community_interests.py` with the existing Pakka
+Fluxer origin, guild, bot ID and bot token environment. This is scoped to
+the Pakka-owned OpenPak guild. The default run checks for missing roles.
+Enable self-assignable role setup for Pakka in Fluxer's instance settings
+with zero general rollout and only the owner bot in the included user IDs.
+Keep the guild's self-assignable roles feature enabled for members.
+
+Run with `--apply` to create the missing permissionless roles and append
+the Emulators and Community projects sections. A retry reuses roles after
+a partial run. The script refuses privileged, managed, mentionable or
+duplicate matches. Keep other role edits paused during reconciliation
+because the section update replaces the full list. Confirm both sections
+in Roles and check that the original console and game selections remain.
+No subscriptions are assigned and no announcements are sent. The Updates
+mirror still suppresses mentions.
+
 ### Fluxer Calendar
 
 Leave `PAKKA_FLUXER_CALENDAR` unset to disable publication. To test, set it
