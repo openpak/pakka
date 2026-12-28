@@ -589,3 +589,16 @@ an empty database named pakka_queue_test. Export PGHOST, PGDATABASE and
 a writable TMPDIR. Run the website's scripts/fluxer-native/check-queue.sh
 then scripts/check-fluxer-reports.sh from this repository. Discard the
 cluster after the test.
+
+### Community calendar and multilingual help
+
+Set `PAKKA_COMMUNITY_CALENDAR_DIR` to a dedicated writable directory shared
+read-only with the static web server. This replaces forum publication. Pakka
+atomically refreshes calendar.json every five minutes from the public schedule
+and configured game origins. Serve it with short cache lifetimes. Consumers
+should flag data older than 15 minutes. Unset the forum target when using this mode.
+
+Run `python3 scripts/publish-help-videos.py` with requests installed and
+PAKKA_FLUXER_BOT_TOKEN supplied by the secret manager to preview missing
+guides. Pass `--publish` to post as Pakka. Each guide links all ten languages.
+After a timeout check active and archived threads before retrying.

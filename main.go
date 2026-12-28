@@ -220,7 +220,11 @@ func run() error {
 		MaxRuns:          cfg.MaxRuns,
 		Log:              log,
 	})
-	discord.StartFluxerCalendar(ctx, st, pub, log, api.FluxerCalendar)
+	if dir := os.Getenv("PAKKA_COMMUNITY_CALENDAR_DIR"); dir != "" {
+		go api.PublishCalendar(ctx, dir)
+	} else {
+		discord.StartFluxerCalendar(ctx, st, pub, log, api.FluxerCalendar)
+	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           api.Handler(),
