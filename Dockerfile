@@ -10,7 +10,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags=
 
 # Retain the verified 1.5.30 binary from the last successful multi-arch build.
 # The upstream versioned archives have been removed.
-FROM ghcr.io/openpak/pakka@sha256:4a5ccf5e0a028c87105632224d12f838a0c74d2ae45f993ccf40e5c06e2f5b22 AS agy
+FROM ghcr.io/openpak/pakka@sha256:13b0bfb5a2601aee16c26e9be0fef6dc6e00b42ef228d408693ec60492ca7d98 AS agy
 
 FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 LABEL org.opencontainers.image.source=https://github.com/openpak/pakka
