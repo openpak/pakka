@@ -440,8 +440,11 @@ a partial run. The script refuses privileged, managed, mentionable or
 duplicate matches. Keep other role edits paused during reconciliation
 because the section update replaces the full list. Confirm both sections
 in Roles and check that the original console and game selections remain.
-No subscriptions are assigned and no announcements are sent. The Updates
-mirror still suppresses mentions.
+No subscriptions are assigned and no announcements are sent. To opt in to eShop mentions
+on the Updates mirror, set `PAKKA_FLUXER_ESHOP_ROLE` to the verified
+numeric eShop role ID and `PAKKA_FLUXER_GUILD` to the matching guild.
+Set `PAKKA_FLUXER_UPDATES_SCOPE=eshop` to mirror only app updates.
+See [Fluxer Updates](publisher.md#fluxer-updates) for the polling rules.
 
 ### Fluxer Calendar
 

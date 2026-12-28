@@ -147,8 +147,19 @@ still apply at the source.
    To stop immediately use the publisher kill switch. To disable only
    Fluxer remove all three Fluxer settings and restart.
 
+With `PAKKA_FLUXER_ESHOP_ROLE` and `PAKKA_FLUXER_GUILD` configured,
+Pakka verifies the destination guild and the permissionless, self-assignable
+eShop role at baseline and before mentioning it. Only a new single app
+update or Homebrew Updates digest can mention that one ID. Corrections,
+new listings and other announcements never ping it. No role IDs come from
+the source message. A failed role check stops delivery until corrected.
+Use `PAKKA_FLUXER_UPDATES_SCOPE=eshop` to mirror only these updates.
+The restricted scope has its own cursor. Check for
+`Community Updates baseline saved` on first activation. Remove the scope
+and role variables when disabling this integration.
+
 Every minute Pakka checks the latest 100 source messages. It sends eligible
-new announcements in order with mentions disabled. Pakka can include one
+new announcements in order with mentions disabled by default. Pakka can include one
 non-spoiler JPEG or PNG from Discord’s CDN. It re-encodes images and limits
 them to 4 MiB, 4096 pixels per side and eight million pixels total. Text
 can arrive first if an image is unavailable. Pakka retries missing images

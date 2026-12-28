@@ -19,6 +19,7 @@ GROUPS = {
         "OpenPak Community": "Community app updates",
         "OpenPak Companion": "Player companion updates",
         "OpenVerse": "OpenVerse updates",
+        "eShop": "App updates on the OpenPak eShop",
     },
 }
 

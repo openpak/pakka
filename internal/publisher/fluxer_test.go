@@ -277,3 +277,88 @@ func TestFluxerCorrectionsAndImageRetry(t *testing.T) {
 		t.Fatal("receipt or audit leaked content")
 	}
 }
+
+func TestFluxerShopSubscriptions(t *testing.T) {
+	const single = "## ⬆️ eShop Update: App (1.2)\n\n**App** has been updated to **1.2** on the OpenPak eShop. Update from the eShop to play the latest version."
+	const digest = "## ⬆️ OpenPak eShop: 2 Homebrew Updates\n\nNew updates are available now on the OpenPak eShop. Update from the eShop to play the latest versions."
+	const listing = "## 🆕 New on OpenPak eShop: App (1.0)\n\nAlso check eShop updates."
+	type message struct {
+		Content  string
+		Mentions struct{ Parse, Roles, Users []string } `json:"allowed_mentions"`
+	}
+	sent := make(chan message, 8)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/channels/42":
+			fmt.Fprint(w, `{"id":"42","guild_id":"7","type":5,"permission_overwrites":[{"type":0,"id":"7","allow":"0","deny":"2048"}]}`)
+		case "GET /api/v1/guilds/7":
+			fmt.Fprint(w, `{"id":"7","roles":[{"id":"8","name":"eShop","permissions":"0"},{"id":"9","name":"eShop","permissions":"8"}],"self_assignable_role_sections":[{"roles":[{"id":"8"},{"id":"9"}]}]}`)
+		case "POST /api/v1/channels/42/messages", "PATCH /api/v1/channels/42/messages/100":
+			var msg message
+			if err := json.NewDecoder(r.Body).Decode(&msg); err != nil {
+				t.Error(err)
+			}
+			sent <- msg
+			fmt.Fprint(w, `{"channel_id":"42","id":"100"}`)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer server.Close()
+	env := map[string]string{"PAKKA_FLUXER_ESHOP_ROLE": "8", "PAKKA_FLUXER_GUILD": "7", "PAKKA_FLUXER_UPDATES_SCOPE": "eshop"}
+	svc := fluxService(t, t.TempDir())
+	config := func(k string) string {
+		if v, ok := env[k]; ok {
+			return v
+		}
+		return fluxConfig(server.URL)(k)
+	}
+	f, err := svc.NewFluxer(config, "13")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.client.Transport = server.Client().Transport
+	syncFeed := func(posts ...PublicAnnouncement) {
+		t.Helper()
+		if err := f.Sync(context.Background(), posts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	syncFeed(PublicAnnouncement{ID: 1, Text: single})
+	syncFeed(PublicAnnouncement{ID: 1, Text: single}, PublicAnnouncement{ID: 2, Text: listing}, PublicAnnouncement{ID: 3, Text: "A quoted update\n" + single})
+	if len(sent) != 0 {
+		t.Fatal("baseline or unrelated announcement was posted")
+	}
+	for i, text := range []string{single, digest} {
+		post := PublicAnnouncement{ID: uint64(i + 4), Text: text}
+		syncFeed(post)
+		syncFeed(post)
+		if len(sent) != 1 {
+			t.Fatal("expected one new update")
+		}
+		got := <-sent
+		if got.Content != text+"\n\n<@&8>" || len(got.Mentions.Parse) != 0 || len(got.Mentions.Users) != 0 || len(got.Mentions.Roles) != 1 || got.Mentions.Roles[0] != "8" {
+			t.Fatalf("bad allowlist: %+v", got)
+		}
+		post.Text += "\nCorrection"
+		syncFeed(post)
+		if len(sent) != 1 {
+			t.Fatal("expected one correction")
+		}
+		got = <-sent
+		if len(got.Mentions.Roles) != 0 || strings.Contains(got.Content, "<@") {
+			t.Fatal("correction pinged role")
+		}
+	}
+	f.eshopRole = "9"
+	if err := f.Sync(context.Background(), []PublicAnnouncement{{ID: 6, Text: single}}); err == nil || len(sent) > 0 {
+		t.Fatal("privileged role accepted")
+	}
+	for _, role := range []string{"7", "", "8><@&7"} {
+		env["PAKKA_FLUXER_ESHOP_ROLE"] = role
+		if _, err := svc.NewFluxer(config, "13"); err == nil {
+			t.Fatal("accepted invalid role")
+		}
+	}
+}
