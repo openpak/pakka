@@ -654,5 +654,8 @@ After a timeout check active and archived threads before retrying.
 With PAKKA_FLUXER_ORIGIN set to https://community.openpak.org, a valid
 PAKKA_FLUXER_BOT_ID and PAKKA_FLUXER_BOT_TOKEN, Pakka maintains one gateway
 connection even when ticket intake is disabled. Expect "Fluxer gateway ready"
-after startup. A missed heartbeat triggers reconnection with backoff capped
-at one minute. Presence alone never opens tickets or processes commands.
+after startup. If identification does not produce READY within 30 seconds,
+Pakka logs "Fluxer gateway timed out waiting for READY" and reconnects even
+if the server still acknowledges heartbeats. Check the next ready log after
+a restart. Missed heartbeats and failed identification share the reconnect
+backoff capped at one minute. Presence alone never opens tickets or processes commands.

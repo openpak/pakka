@@ -40,6 +40,10 @@ func (d *fluxDesk) session(ctx context.Context, wake chan<- struct{}, log *slog.
 		}
 		return
 	}
+	d.gatewaySession(ctx, c, wake, log, 30*time.Second)
+}
+
+func (d *fluxDesk) gatewaySession(ctx context.Context, c *websocket.Conn, wake chan<- struct{}, log *slog.Logger, readyTimeout time.Duration) {
 	defer c.Close()
 	stop := context.AfterFunc(ctx, func() { c.Close() })
 	defer stop()
@@ -86,6 +90,11 @@ func (d *fluxDesk) session(ctx context.Context, wake chan<- struct{}, log *slog.
 			}
 		}
 	}()
+	// A responsive transport can acknowledge heartbeats without completing
+	// identification. Bound that wait independently of the read deadline.
+	readyTimer := time.NewTimer(readyTimeout)
+	defer readyTimer.Stop()
+	waiting := readyTimer.C
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	var seq *int64
@@ -93,6 +102,9 @@ func (d *fluxDesk) session(ctx context.Context, wake chan<- struct{}, log *slog.
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-waiting:
+			log.Warn("Fluxer gateway timed out waiting for READY")
 			return
 		case <-ticker.C:
 			if awaiting || write(1, seq) != nil {
@@ -118,9 +130,14 @@ func (d *fluxDesk) session(ctx context.Context, wake chan<- struct{}, log *slog.
 			case 0:
 				switch e.T {
 				case "READY":
+					if waiting == nil {
+						continue
+					}
+					readyTimer.Stop()
+					waiting = nil
 					log.Info("Fluxer gateway ready")
 				case "MESSAGE_CREATE", "THREAD_CREATE":
-					if wake == nil {
+					if waiting != nil || wake == nil {
 						continue
 					}
 					var meta struct {
