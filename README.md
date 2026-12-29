@@ -425,6 +425,10 @@ Set `PAKKA_COMMUNITY_BULLETIN_TARGET=fluxer` for direct delivery to
 Community with two administrators and no Discord dependency. The default
 destination remains chat.
 
+The public schedule snapshot includes a `complete` boolean. Consumers
+that reconcile missing events as cancellations must wait for a fresh,
+complete snapshot. See `docs/deploy.md` for the shared directory.
+
 Community calendar reads use GET /v1/community/calendar with the existing
 Community ingest key in X-Internal-Key. Keep this route private. Enable
 the Splatfest and live event watchers for the corresponding sources. Only

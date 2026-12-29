@@ -622,6 +622,11 @@ atomically refreshes calendar.json every five minutes from the public schedule
 and configured game origins. Serve it with short cache lifetimes. Consumers
 should flag data older than 15 minutes. Unset the forum target when using this mode.
 
+Mount this directory read-only at `web/static/announce/community` on
+the website for `/calendar.ics`. If a configured source reports an outage,
+Pakka marks the snapshot `complete: false`. Community can still show
+available games. Subscriptions retry until the next complete snapshot.
+
 Run `python3 scripts/publish-help-videos.py` with requests installed and
 PAKKA_FLUXER_BOT_TOKEN supplied by the secret manager to preview missing
 guides. Pass `--publish` to post as Pakka. Each guide links all ten languages.

@@ -32,9 +32,10 @@ func (s *Server) PublishCalendar(ctx context.Context, dir string) {
 
 func saveSchedule(dir string, feed discord.FluxCalendarFeed) error {
 	out := struct {
-		Checked time.Time       `json:"checked"`
-		Events  []calendarEntry `json:"events"`
-	}{feed.Checked, []calendarEntry{}}
+		Checked  time.Time       `json:"checked"`
+		Complete bool            `json:"complete"`
+		Events   []calendarEntry `json:"events"`
+	}{feed.Checked, !feed.Incomplete, []calendarEntry{}}
 	seen := map[string]bool{}
 	for _, id := range feed.Cancelled {
 		seen[id] = true

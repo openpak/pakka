@@ -26,9 +26,10 @@ type FluxEvent struct {
 	Start, End                    time.Time
 }
 type FluxCalendarFeed struct {
-	Checked   time.Time
-	Events    []FluxEvent
-	Cancelled []string
+	Incomplete bool `json:"-"`
+	Checked    time.Time
+	Events     []FluxEvent
+	Cancelled  []string
 }
 type calendarPost struct {
 	Refreshed                               time.Time

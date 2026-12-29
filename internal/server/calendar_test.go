@@ -25,7 +25,7 @@ func TestCommunityCalendar(t *testing.T) {
 	challenge := liveevents.EventSummary{ID: "jump", Title: "Jump", Start: &start, End: &end, Slots: []liveevents.ChallengeSlot{{Start: start, End: mid}, {Start: mid, End: end}, {Start: now, End: mid}}}
 	kinds := map[string]liveevents.KindStatus{liveevents.KindS3Challenge: {Events: []liveevents.EventSummary{challenge}}, liveevents.KindArmsPartyCrash: {Configured: true, Label: "ARMS"}}
 	feed := projectCalendar(now, games, kinds)
-	if len(feed.Events) != 3 || len(feed.Offline) != 1 {
+	if !feed.incomplete || len(feed.Events) != 3 || len(feed.Offline) != 1 {
 		t.Fatal(feed)
 	}
 	for _, e := range feed.Events {

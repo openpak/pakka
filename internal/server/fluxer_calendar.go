@@ -20,7 +20,7 @@ import (
 func (s *Server) FluxerCalendar(ctx context.Context) discord.FluxCalendarFeed {
 	now := time.Now().UTC()
 	feed := s.calendar(ctx)
-	out := discord.FluxCalendarFeed{Checked: now, Cancelled: feed.Cancelled, Events: []discord.FluxEvent{}}
+	out := discord.FluxCalendarFeed{Incomplete: feed.incomplete, Checked: now, Cancelled: feed.Cancelled, Events: []discord.FluxEvent{}}
 	for _, e := range feed.Events {
 		if !strings.HasPrefix(e.ID, "special/") || len(e.ID) > 64 || len(e.Detail) > 512 || !e.End.After(now) {
 			continue
@@ -41,6 +41,7 @@ func (s *Server) FluxerCalendar(ctx context.Context) discord.FluxCalendarFeed {
 		}
 		events, ok := publicGameEvents(ctx, origin, source.game, now)
 		if !ok {
+			out.Incomplete = true
 			if s.log != nil {
 				s.log.Warn("Fluxer calendar source unavailable", "game", source.game)
 			}

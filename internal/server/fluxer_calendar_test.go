@@ -34,7 +34,7 @@ func TestFluxerCalendarPublicSources(t *testing.T) {
 	t.Setenv("PAKKA_FLUXER_S3_ORIGIN", srv.URL)
 	s := &Server{}
 	feed := s.FluxerCalendar(t.Context())
-	if feed.Checked.Before(now) || len(feed.Events) != 3 {
+	if feed.Incomplete || feed.Checked.Before(now) || len(feed.Events) != 3 {
 		t.Fatal(feed)
 	}
 	raw, _ := json.Marshal(feed)
@@ -53,7 +53,7 @@ func TestFluxerCalendarPublicSources(t *testing.T) {
 	// A broken cup feed must not suppress the other games or cancel anything.
 	t.Setenv("PAKKA_FLUXER_MK8D_ORIGIN", "https://user@invalid.invalid")
 	feed = s.FluxerCalendar(t.Context())
-	if len(feed.Events) != 2 || len(feed.Cancelled) != 0 {
+	if !feed.Incomplete || len(feed.Events) != 2 || len(feed.Cancelled) != 0 {
 		t.Fatal(feed)
 	}
 }

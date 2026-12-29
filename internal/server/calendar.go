@@ -26,9 +26,10 @@ type calendarEntry struct {
 	End    time.Time `json:"end"`
 }
 type calendarFeed struct {
-	Cancelled []string        `json:"cancelled,omitempty"`
-	Events    []calendarEntry `json:"events"`
-	Offline   []string        `json:"offline"`
+	incomplete bool
+	Cancelled  []string        `json:"cancelled,omitempty"`
+	Events     []calendarEntry `json:"events"`
+	Offline    []string        `json:"offline"`
 }
 
 func (s *Server) communityCalendar(w http.ResponseWriter, r *http.Request) {
@@ -102,6 +103,7 @@ func projectCalendar(now time.Time, games map[string]splatfest.GameSnapshot, kin
 	for key, game := range map[string]string{"s1": "Splatoon", "s2": "Splatoon 2", "s3": "Splatoon 3"} {
 		g := games[key]
 		if g.Configured && !g.Reachable {
+			feed.incomplete = true
 			feed.Offline = append(feed.Offline, game+" Splatfests")
 		}
 		for _, f := range g.Fests {
@@ -124,6 +126,7 @@ func projectCalendar(now time.Time, games map[string]splatfest.GameSnapshot, kin
 	}
 	for kind, src := range kinds {
 		if src.Configured && !src.Reachable {
+			feed.incomplete = true
 			feed.Offline = append(feed.Offline, src.Label)
 		}
 		for _, e := range src.Events {
