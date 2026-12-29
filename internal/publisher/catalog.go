@@ -197,7 +197,19 @@ var releaseNoise = regexp.MustCompile(`(?i)^(?:all notable changes|the format is
 
 func (c *CatalogUpdates) shopChanges(s string) string {
 	version := false
+	fence := ""
 	for _, line := range strings.Split(s, "\n") {
+		line = strings.TrimSpace(line)
+		if fence != "" {
+			if strings.HasPrefix(line, fence) {
+				fence = ""
+			}
+			continue
+		}
+		if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") {
+			fence = line[:3]
+			continue
+		}
 		line = strings.TrimSpace(strings.ReplaceAll(line, "**", ""))
 		if releaseHeading.MatchString(strings.Trim(line, "# []")) {
 			if version {
@@ -210,7 +222,7 @@ func (c *CatalogUpdates) shopChanges(s string) string {
 			continue
 		}
 		line = strings.TrimLeft(line, "- •*= ")
-		if len(line) <= 3 || releaseNoise.MatchString(line) || strings.HasSuffix(line, ":") {
+		if len(line) <= 3 || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "//") || releaseNoise.MatchString(line) || strings.HasSuffix(line, ":") {
 			continue
 		}
 		if text := c.catalogFact(eshop.ChangelogExcerpt(line), ""); text != "" {
