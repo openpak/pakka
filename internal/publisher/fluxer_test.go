@@ -292,7 +292,7 @@ func TestFluxerShopSubscriptions(t *testing.T) {
 		case "GET /api/v1/channels/42":
 			fmt.Fprint(w, `{"id":"42","guild_id":"7","type":5,"permission_overwrites":[{"type":0,"id":"7","allow":"0","deny":"2048"}]}`)
 		case "GET /api/v1/guilds/7":
-			fmt.Fprint(w, `{"id":"7","roles":[{"id":"8","name":"eShop","permissions":"0"},{"id":"9","name":"eShop","permissions":"8"}],"self_assignable_role_sections":[{"roles":[{"id":"8"},{"id":"9"}]}]}`)
+			fmt.Fprint(w, `{"id":"7","features":["SELF_ASSIGNABLE_ROLES_ENABLED"],"roles":[{"id":"8","name":"eShop","permissions":"0"},{"id":"9","name":"eShop","permissions":"8"}],"self_assignable_role_sections":[{"required_role_ids":[],"roles":[{"id":"8"},{"id":"9"}]}]}`)
 		case "POST /api/v1/channels/42/messages", "PATCH /api/v1/channels/42/messages/100":
 			var msg message
 			if err := json.NewDecoder(r.Body).Decode(&msg); err != nil {
@@ -392,7 +392,7 @@ func TestFluxerInterestScope(t *testing.T) {
 		case "GET /api/v1/channels/42":
 			fmt.Fprint(w, `{"id":"42","guild_id":"7","type":5,"permission_overwrites":[{"type":0,"id":"7","allow":"0","deny":"2048"}]}`)
 		case "GET /api/v1/guilds/7":
-			fmt.Fprint(w, `{"id":"7","roles":[{"id":"16","name":"Community Emulators","permissions":"0"},{"id":"8","name":"eShop","permissions":"0"},{"id":"11","name":"Switch","permissions":"0"},{"id":"12","name":"Animal Crossing: New Horizons","permissions":"0"},{"id":"13","name":"DS","permissions":"0"},{"id":"14","name":"Wii U","permissions":"8"},{"id":"15","name":"3DS","permissions":"0","mentionable":true}],"self_assignable_role_sections":[{"roles":[{"id":"16"},{"id":"11"},{"id":"12"},{"id":"14"},{"id":"15"},{"id":"8"}]}]}`)
+			fmt.Fprint(w, `{"id":"7","features":["SELF_ASSIGNABLE_ROLES_ENABLED"],"roles":[{"id":"16","name":"Community Emulators","permissions":"0"},{"id":"8","name":"eShop","permissions":"0"},{"id":"11","name":"Switch","permissions":"0"},{"id":"12","name":"Animal Crossing: New Horizons","permissions":"0"},{"id":"13","name":"DS","permissions":"0"},{"id":"14","name":"Wii U","permissions":"8"},{"id":"15","name":"3DS","permissions":"0","mentionable":true}],"self_assignable_role_sections":[{"required_role_ids":[],"roles":[{"id":"16"},{"id":"11"},{"id":"12"},{"id":"14"},{"id":"15"},{"id":"8"}]}]}`)
 		case "POST /api/v1/channels/42/messages", "PATCH /api/v1/channels/42/messages/100":
 			var msg message
 			if err := json.NewDecoder(r.Body).Decode(&msg); err != nil {
@@ -467,5 +467,48 @@ func TestFluxerInterestScope(t *testing.T) {
 		if err := f.Sync(context.Background(), []PublicAnnouncement{{ID: 6, Text: "## [" + name + "] News"}}); err == nil || len(sent) != 0 {
 			t.Errorf("accepted unsafe or incomplete group %s", name)
 		}
+	}
+}
+
+func TestAnnouncementRequiresOpenSubscription(t *testing.T) {
+	for _, tc := range []struct{ name, features, section string }{
+		{"disabled", "[]", `"required_role_ids":[]`},
+		{"restricted", `["SELF_ASSIGNABLE_ROLES_ENABLED"]`, `"required_role_ids":["21"]`},
+		{"unknown", `["SELF_ASSIGNABLE_ROLES_ENABLED"]`, `"required_role_ids":null`},
+		{"capped", `["SELF_ASSIGNABLE_ROLES_ENABLED"]`, `"required_role_ids":[],"max_roles":1`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.Method + " " + r.URL.Path {
+				case "GET /api/v1/channels/42":
+					fmt.Fprint(w, `{"id":"42","guild_id":"7","type":5,"permission_overwrites":[{"type":0,"id":"7","allow":"0","deny":"2048"}]}`)
+				case "GET /api/v1/guilds/7":
+					fmt.Fprintf(w, `{"id":"7","features":%s,"roles":[{"id":"11","name":"Switch","permissions":"0"},{"id":"12","name":"Animal Crossing: New Horizons","permissions":"0"}],"self_assignable_role_sections":[{"required_role_ids":[],"max_roles":null,"roles":[{"id":"11"}]},{%s,"roles":[{"id":"12"}]}]}`, tc.features, tc.section)
+				default:
+					t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+					w.WriteHeader(400)
+				}
+			}))
+			defer server.Close()
+			f, err := fluxService(t, t.TempDir()).NewFluxer(func(k string) string {
+				switch k {
+				case "PAKKA_FLUXER_ESHOP_ROLE":
+					return "8"
+				case "PAKKA_FLUXER_GUILD":
+					return "7"
+				case "PAKKA_FLUXER_UPDATES_SCOPE":
+					return "interests"
+				}
+				return fluxConfig(server.URL)(k)
+			}, "13")
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.client.Transport = server.Client().Transport
+			_, err = f.send(context.Background(), PublicAnnouncement{ID: 1, Text: "## [ACNH] Island news"}, updateReceipt{}, false)
+			if err == nil || err.Error() != "invalid Community subscription role" {
+				t.Fatalf("expected role refusal, got %v", err)
+			}
+		})
 	}
 }

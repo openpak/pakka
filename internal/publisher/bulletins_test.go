@@ -28,7 +28,7 @@ func TestFluxerStaffBulletins(t *testing.T) {
 		case "GET /api/v1/channels/42":
 			fmt.Fprint(w, `{"id":"42","guild_id":"7","type":5,"permission_overwrites":[{"type":0,"id":"7","allow":"0","deny":"2048"}]}`)
 		case "GET /api/v1/guilds/7":
-			fmt.Fprint(w, `{"id":"7","roles":[{"id":"11","name":"Switch","permissions":"0"},{"id":"12","name":"Animal Crossing: New Horizons","permissions":"0"}],"self_assignable_role_sections":[{"roles":[{"id":"11"},{"id":"12"}]}]}`)
+			fmt.Fprint(w, `{"id":"7","features":["SELF_ASSIGNABLE_ROLES_ENABLED"],"roles":[{"id":"11","name":"Switch","permissions":"0"},{"id":"12","name":"Animal Crossing: New Horizons","permissions":"0"}],"self_assignable_role_sections":[{"required_role_ids":[],"roles":[{"id":"11"},{"id":"12"}]}]}`)
 		case "POST /api/v1/channels/42/messages", "PATCH /api/v1/channels/42/messages/100":
 			var m message
 			if err := json.NewDecoder(r.Body).Decode(&m); err != nil {

@@ -5,6 +5,7 @@ package publisher
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"pakka/internal/memberroles"
@@ -34,14 +35,16 @@ func announcementInterests(text string) []string {
 }
 
 type subscriptionGuild struct {
-	ID    string
-	Roles []struct {
+	Features []string
+	ID       string
+	Roles    []struct {
 		ID, Name, Permissions       string
 		Managed, Hoist, Mentionable bool
 	}
 	Sections []struct {
 		Roles    []struct{ ID string }
 		Required []string `json:"required_role_ids"`
+		MaxRoles *int     `json:"max_roles"`
 	} `json:"self_assignable_role_sections"`
 }
 
@@ -51,12 +54,12 @@ func (f *Fluxer) subscriptionIDs(ctx context.Context, names []string) ([]string,
 		return nil, err
 	}
 	invalid := errors.New("invalid Community subscription role")
-	if guild.ID != f.guild {
+	if guild.ID != f.guild || !slices.Contains(guild.Features, "SELF_ASSIGNABLE_ROLES_ENABLED") {
 		return nil, invalid
 	}
 	optional := map[string]bool{}
 	for _, s := range guild.Sections {
-		if len(s.Required) == 0 {
+		if s.Required != nil && len(s.Required) == 0 && s.MaxRoles == nil {
 			for _, choice := range s.Roles {
 				optional[choice.ID] = true
 			}

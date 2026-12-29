@@ -31,7 +31,7 @@ func TestCatalogUpdates(t *testing.T) {
 		case "GET /api/v1/channels/42":
 			fmt.Fprint(w, `{"id":"42","guild_id":"7","type":5,"permission_overwrites":[{"type":0,"id":"7","allow":"0","deny":"2048"}]}`)
 		case "GET /api/v1/guilds/7":
-			fmt.Fprint(w, `{"id":"7","roles":[{"id":"8","name":"eShop","permissions":"0"}],"self_assignable_role_sections":[{"roles":[{"id":"8"}]}]}`)
+			fmt.Fprint(w, `{"id":"7","features":["SELF_ASSIGNABLE_ROLES_ENABLED"],"roles":[{"id":"8","name":"eShop","permissions":"0"}],"self_assignable_role_sections":[{"required_role_ids":[],"roles":[{"id":"8"}]}]}`)
 		case "POST /api/v1/channels/42/messages":
 			var m message
 			if json.NewDecoder(r.Body).Decode(&m) != nil || strings.Join(m.Allowed.Roles, ",") != "8" || m.Allowed.Parse == nil || len(m.Allowed.Parse)+len(m.Allowed.Users) != 0 || !strings.HasSuffix(m.Content, "<@&8>") || m.Nonce == "" {

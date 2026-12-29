@@ -242,7 +242,11 @@ and OpenVerse select just that project. The eShop templates remain separate.
 Unknown tags and body text cannot select an audience. The resolver checks
 every destination name against the guild and unrestricted opt-in sections,
 rejecting ambiguous, privileged, managed, hoisted or publicly mentionable
-roles. An edited source never pings members, even on first observation.
+roles. Self-assignment must be enabled. Each audience needs a section with
+an explicit empty `required_role_ids` list and no `max_roles` limit. If a
+section closes, Pakka holds the entire tagged announcement until all
+audiences qualify again. Check these settings before retrying.
+An edited source never pings members, even on first observation.
 
 Each restricted scope has its own cursor and edit receipts. Changing scope
 starts a silent baseline on first use. Check for `Community Updates baseline saved`.
