@@ -100,10 +100,15 @@ func publicGameEvents(ctx context.Context, origin, game string, now time.Time) (
 			}
 			var lines []string
 			for _, m := range slot.Modes {
-				if len(m.Stages) != 2 || len(m.Kind) > 40 || len(m.Rule) > 40 {
+				if len(m.Stages) != 2 {
 					continue
 				}
-				lines = append(lines, strings.ReplaceAll(fmt.Sprintf("%s · %s · stages %d / %d", m.Kind, m.Rule, m.Stages[0], m.Stages[1]), "_", " "))
+				kind := rotationKinds[m.Kind]
+				rule := rotationRules[strings.ToLower(m.Rule)]
+				if kind == "" || rule == "" {
+					continue
+				}
+				lines = append(lines, fmt.Sprintf("%s · %s · %s / %s", kind, rule, rotationStage(m.Stages[0]), rotationStage(m.Stages[1])))
 				if len(lines) == 7 {
 					break
 				}
@@ -138,4 +143,58 @@ func publicGameEvents(ctx context.Context, origin, game string, now time.Time) (
 		events = append(events, e)
 	}
 	return events, true
+}
+
+// Match OpenSplat's Splatoon 3 versus labels (splatnet/locales/en_US.json).
+// The schedule's "league" queue appears under Challenge in OpenSplat.
+var rotationKinds = map[string]string{
+	"regular":        "Regular Battle",
+	"bankara_series": "Anarchy (Series)",
+	"bankara_open":   "Anarchy (Open)",
+	"x":              "X Battle",
+	"league":         "Challenge",
+}
+
+var rotationRules = map[string]string{
+	"turf_war":      "Turf War",
+	"splat_zones":   "Splat Zones",
+	"tower_control": "Tower Control",
+	"rainmaker":     "Rainmaker",
+	"clam_blitz":    "Clam Blitz",
+}
+
+var rotationStages = map[int]string{
+	1:  "Scorch Gorge",
+	2:  "Eeltail Alley",
+	3:  "Hagglefish Market",
+	4:  "Undertow Spillway",
+	5:  "Um’ami Ruins",
+	6:  "Mincemeat Metalworks",
+	7:  "Brinewater Springs",
+	8:  "Barnacle & Dime",
+	9:  "Flounder Heights",
+	10: "Hammerhead Bridge",
+	11: "Museum d’Alfonsino",
+	12: "Mahi-Mahi Resort",
+	13: "Inkblot Art Academy",
+	14: "Sturgeon Shipyard",
+	15: "MakoMart",
+	16: "Wahoo World",
+	17: "Humpback Pump Track",
+	18: "Manta Maria",
+	19: "Crableg Capital",
+	20: "Shipshape Cargo Co.",
+	21: "Robo ROM-en",
+	22: "Bluefin Depot",
+	23: "Marlin Airport",
+	24: "Lemuria Hub",
+	25: "Grand Splatlands Bowl",
+	26: "Urchin Underpass",
+}
+
+func rotationStage(id int) string {
+	if name := rotationStages[id]; name != "" {
+		return name
+	}
+	return fmt.Sprintf("Stage #%d", id)
 }

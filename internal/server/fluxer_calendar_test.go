@@ -22,7 +22,13 @@ func TestFluxerCalendarPublicSources(t *testing.T) {
 		case "/api/v1/tournaments?official=true&limit=20":
 			fmt.Fprintf(w, `{"items":[{"id":21,"official":true,"name":"Cup","community_code":"123412341234","team_scores":[5,7],"owner":"not-public","start":%q,"end":%q},{"id":22,"name":"not-public","start":%q,"end":%q}]}`, start, end, start, end)
 		case "/api/v1/schedule.json":
-			fmt.Fprintf(w, `{"game":"s3","vs":[{"start":%q,"end":%q,"modes":[{"kind":"regular","rule_name":"Turf_War","stages":[1,2]},{"kind":"not-public","stages":[3]}]}]}`, start, end)
+			fmt.Fprintf(w, `{"game":"s3","vs":[{"start":%q,"end":%q,"modes":[{"kind":"regular","rule_name":"Turf_War","stages":[1,2]},{"kind":"bankara_series","rule_name":"splat_zones","stages":[16,13]},
+{"kind":"bankara_open","rule_name":"rainmaker","stages":[19,5]},
+{"kind":"x","rule_name":"tower_control","stages":[23,7]},
+{"kind":"league","rule_name":"clam_blitz","stages":[26,99]},
+{"kind":"not-public","rule_name":"rainmaker","stages":[1,2]},
+{"kind":"regular","rule_name":"not-public","stages":[1,2]},
+{"kind":"regular","rule_name":"turf_war","stages":[3]}]}]}`, start, end)
 		default:
 			t.Error("unexpected request")
 			http.NotFound(w, r)
@@ -47,7 +53,12 @@ func TestFluxerCalendarPublicSources(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	if e := feed.Events[2]; e.ID != fmt.Sprintf("s3/%d", now.Unix()) || !strings.Contains(e.Detail, "Turf War") {
+	want := `Regular Battle · Turf War · Scorch Gorge / Eeltail Alley
+Anarchy (Series) · Splat Zones · Wahoo World / Inkblot Art Academy
+Anarchy (Open) · Rainmaker · Crableg Capital / Um’ami Ruins
+X Battle · Tower Control · Marlin Airport / Brinewater Springs
+Challenge · Clam Blitz · Urchin Underpass / Stage #99`
+	if e := feed.Events[2]; e.ID != fmt.Sprintf("s3/%d", now.Unix()) || e.Detail != want || !e.Start.Equal(now) || !e.End.Equal(now.Add(time.Hour)) {
 		t.Fatal(e)
 	}
 	// A broken cup feed must not suppress the other games or cancel anything.

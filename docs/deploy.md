@@ -631,6 +631,12 @@ atomically refreshes calendar.json every five minutes from the public schedule
 and configured game origins. Serve it with short cache lifetimes. Consumers
 should flag data older than 15 minutes. Unset the forum target when using this mode.
 
+Splatoon 3 versus slots use OpenSplat's English queue, rule and stage labels.
+Keep the tables in `internal/server/fluxer_calendar.go` aligned with
+`splatnet/locales/en_US.json` and the public schedule. Unknown stage IDs
+retain a numbered label. Unknown queues and rules are omitted. Rotation IDs
+remain `s3/<start-unix-seconds>` for event links and calendar subscriptions.
+
 Mount this directory read-only at `web/static/announce/community` on
 the website for `/calendar.ics`. If a configured source reports an outage,
 Pakka marks the snapshot `complete: false`. Community can still show
