@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"pakka/internal/store"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -54,6 +55,7 @@ type Service struct {
 	// FetchImage loads an image from our own assets; replaceable in tests.
 	FetchImage func(ctx context.Context, url string) (string, error)
 	newsMu     sync.Mutex
+	bulletins  *bulletinPublisher
 }
 
 // New builds the service. ov and news may be nil when unconfigured; actions
@@ -159,6 +161,9 @@ func (s *Service) validate(a *Action) error {
 		if a.Category != CatAnnounce || !bulletinKey.MatchString(a.Bulletin) || a.Revision < 1 || a.Revision > 1000000 || strings.TrimSpace(a.Title) == "" || strings.TrimSpace(a.Body) == "" || len(a.Title) > 180 || len(a.Body) > 4000 || a.Template != "" || a.SendAsNews || a.Discuss || a.ImageURL != "" {
 			return ErrBadAction
 		}
+		if s.bulletins != nil && !s.bulletins.validText(*a) {
+			return ErrBadAction
+		}
 		a.EventID = fmt.Sprintf("community:%s:%d", a.Bulletin, a.Revision)
 	case ToolPost:
 		if a.Template == "" && strings.TrimSpace(a.Body) == "" {
@@ -252,7 +257,8 @@ func (s *Service) Submit(ctx context.Context, actor Actor, a Action, now bool) (
 		if now || actor.Kind != KindStaff || !strings.HasPrefix(actor.Name, "staff:web:") || !actor.Scopes[ScopeChatPublish] {
 			return Outcome{}, s.deny(actor, a, ErrForbidden)
 		}
-		if s.cfg.ChatURL == "" || s.cfg.ChatKey == "" {
+		a.BulletinTarget = s.bulletinTarget()
+		if !s.BulletinsEnabled() {
 			return Outcome{}, ErrNotConfigured
 		}
 	}
@@ -329,6 +335,12 @@ func (s *Service) ApproveEdited(ctx context.Context, reviewer Actor, id string, 
 	if s.Killed() {
 		return Draft{}, s.deny(reviewer, a, ErrKilled)
 	}
+	if a.Tool == ToolChat && (!s.BulletinsEnabled() || a.BulletinTarget != s.bulletinTarget()) {
+		return Draft{}, s.deny(reviewer, a, ErrNotConfigured)
+	}
+	if a.Tool == ToolChat && s.bulletins != nil && (s.validate(&a) != nil || d.Preview != s.preview(a)) {
+		return Draft{}, ErrBadAction
+	}
 	if edit.Revision != nil && *edit.Revision != d.Revision {
 		return Draft{}, ErrNotPending
 	}
@@ -342,6 +354,9 @@ func (s *Service) ApproveEdited(ctx context.Context, reviewer Actor, id string, 
 		}
 		if edit.Description != "" {
 			edited.Description = edit.Description
+		}
+		if a.Tool == ToolChat && s.bulletins != nil && !slices.Equal(s.bulletins.audience(a), s.bulletins.audience(edited)) {
+			return Draft{}, ErrBadAction
 		}
 		if err := s.validate(&edited); err != nil {
 			return Draft{}, err
@@ -677,6 +692,9 @@ func (s *Service) execCommunity(ctx context.Context, a Action) (Result, error) {
 func (s *Service) preview(a Action) string {
 	switch a.Tool {
 	case ToolChat:
+		if a.BulletinTarget != "" && s.BulletinsEnabled() && s.bulletins != nil {
+			return fmt.Sprintf("Pakka Updates · %s · %s · revision %d · roles %v\n%s", a.BulletinTarget, a.Bulletin, a.Revision, s.bulletins.audience(a), bulletinText(a))
+		}
 		return fmt.Sprintf("Pakka Updates · %s · revision %d · %s\n%s", a.Bulletin, a.Revision, a.Title, a.Body)
 	case ToolPost:
 		text, err := postText(a)

@@ -120,7 +120,7 @@ func (s *Server) pubStatus(w http.ResponseWriter, _ *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	out := map[string]any{
-		"community_enabled": cfg.ChatURL != "" && cfg.ChatKey != "" && cfg.Categories[publisher.CatAnnounce],
+		"community_enabled": s.publisher.BulletinsEnabled() && cfg.Categories[publisher.CatAnnounce],
 		"killed":            s.publisher.Killed(), "configured": cfg.Enabled(), "categories_on": on,
 		"auto_categories": []string{publisher.CatNewsMirror, publisher.CatSplatfest, publisher.CatLiveEvent, publisher.CatTournament, publisher.CatCourse},
 		"queue":           s.publisher.Queue().Counts(), "tools": publisher.Registry(),

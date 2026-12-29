@@ -14,8 +14,11 @@ import (
 var bulletinKey = regexp.MustCompile("^[a-z0-9][a-z0-9-]{2,63}$")
 
 func (s *Service) publishChat(ctx context.Context, a Action) (Result, error) {
-	if s.cfg.ChatURL == "" || s.cfg.ChatKey == "" {
+	if a.BulletinTarget != s.bulletinTarget() || !s.BulletinsEnabled() {
 		return Result{}, ErrNotConfigured
+	}
+	if s.bulletins != nil {
+		return s.bulletins.publish(ctx, a)
 	}
 	payload, err := json.Marshal(map[string]any{"key": a.Bulletin, "revision": a.Revision, "title": a.Title, "body": a.Body})
 	if err != nil {

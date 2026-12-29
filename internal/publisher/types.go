@@ -362,10 +362,11 @@ func (p *SplatfestPlan) Validate() error {
 
 // Action is one thing Pakka may do. It is also what the queue stores.
 type Action struct {
-	Bulletin string `json:"bulletin,omitempty"`
-	Revision int    `json:"revision,omitempty"`
-	Tool     string `json:"tool"`
-	Category string `json:"category"`
+	Bulletin       string `json:"bulletin,omitempty"`
+	BulletinTarget string `json:"bulletin_target,omitempty"`
+	Revision       int    `json:"revision,omitempty"`
+	Tool           string `json:"tool"`
+	Category       string `json:"category"`
 	// EventID makes the action idempotent end to end. Empty = assigned.
 	EventID string `json:"event_id,omitempty"`
 

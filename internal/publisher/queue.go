@@ -85,6 +85,10 @@ func (q *Queue) Add(a Action, preview, by string) (Draft, error) {
 	if a.EventID != "" {
 		for _, d := range q.drafts {
 			if d.Action.EventID == a.EventID && d.Status != StatusRejected && d.Status != StatusFailed {
+				if (a.BulletinTarget != "" || d.Action.BulletinTarget != "") &&
+					(a.BulletinTarget != d.Action.BulletinTarget || a.Title != d.Action.Title || a.Body != d.Action.Body || a.Tool != d.Action.Tool) {
+					return Draft{}, ErrBadAction
+				}
 				return *d, nil
 			}
 		}

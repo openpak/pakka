@@ -55,6 +55,10 @@ type Fluxer struct {
 }
 
 func (s *Service) NewFluxer(getenv func(string) string, source string) (*Fluxer, error) {
+	return s.newFluxer(getenv, source, false)
+}
+
+func (s *Service) newFluxer(getenv func(string) string, source string, bulletin bool) (*Fluxer, error) {
 	origin := strings.TrimRight(strings.TrimSpace(getenv("PAKKA_FLUXER_ORIGIN")), "/")
 	channel := strings.TrimSpace(getenv("PAKKA_FLUXER_UPDATES_CHANNEL"))
 	token := strings.TrimSpace(getenv("PAKKA_FLUXER_BOT_TOKEN"))
@@ -69,7 +73,7 @@ func (s *Service) NewFluxer(getenv func(string) string, source string) (*Fluxer,
 	}
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || origin != "https://"+u.Host ||
-		!validSnowflake(channel) || !validSnowflake(source) || token == "" || strings.ContainsAny(token, " \t\r\n") || s.cfg.Store == nil {
+		!validSnowflake(channel) || (!bulletin && !validSnowflake(source)) || token == "" || strings.ContainsAny(token, " \t\r\n") || s.cfg.Store == nil {
 		return nil, errors.New("Fluxer requires an HTTPS origin, bot token, updates and source channel IDs and durable storage")
 	}
 	keyInput := origin + "/" + channel + "/" + source
@@ -221,6 +225,17 @@ func (f *Fluxer) Sync(ctx context.Context, posts []PublicAnnouncement) error {
 }
 
 func (f *Fluxer) send(ctx context.Context, p PublicAnnouncement, old updateReceipt, edit bool) (updateReceipt, error) {
+	var names []string
+	if !edit && !p.Edited && f.eshopRole != "" && isEshopUpdate(p.Text) {
+		names = []string{"eShop"}
+	} else if !edit && !p.Edited && f.scope == "interests" {
+		names = announcementInterests(p.Text)
+	}
+	return f.deliver(ctx, p, old, edit, names, fmt.Sprintf("%s:%d", f.channel, p.ID), nil)
+}
+
+// The bulletin sender reserves its revision only after the destination and payload pass validation.
+func (f *Fluxer) deliver(ctx context.Context, p PublicAnnouncement, old updateReceipt, edit bool, names []string, nonceKey string, reserve func() error) (updateReceipt, error) {
 	if strings.TrimSpace(p.Text) == "" || utf8.RuneCountInString(p.Text) > 4000 || strings.Contains(p.Text, "<@") || strings.Contains(p.Text, "<#") || edit && !validSnowflake(old.Message) {
 		return old, errors.New("invalid Fluxer announcement")
 	}
@@ -230,12 +245,6 @@ func (f *Fluxer) send(ctx context.Context, p PublicAnnouncement, old updateRecei
 	method, path := http.MethodPost, "/messages"
 	allowed := map[string]any{"parse": []string{}, "replied_user": false}
 	content := p.Text
-	var names []string
-	if !edit && !p.Edited && f.eshopRole != "" && isEshopUpdate(content) {
-		names = []string{"eShop"}
-	} else if !edit && !p.Edited && f.scope == "interests" {
-		names = announcementInterests(content)
-	}
 	if len(names) > 0 {
 		ids, err := f.subscriptionIDs(ctx, names)
 		if err != nil {
@@ -251,7 +260,7 @@ func (f *Fluxer) send(ctx context.Context, p PublicAnnouncement, old updateRecei
 	if edit {
 		method, path = http.MethodPatch, path+"/"+old.Message
 	} else {
-		hash := sha256.Sum256([]byte(fmt.Sprintf("%s:%d", f.channel, p.ID)))
+		hash := sha256.Sum256([]byte(nonceKey))
 		payload["nonce"] = fmt.Sprintf("%x", hash[:12])
 	}
 	var art []byte
@@ -304,6 +313,11 @@ func (f *Fluxer) send(ctx context.Context, p PublicAnnouncement, old updateRecei
 		Channel     string                      `json:"channel_id"`
 		Attachments []struct{ Filename string } `json:"attachments"`
 	}
+	if reserve != nil {
+		if err := reserve(); err != nil {
+			return old, err
+		}
+	}
 	err = f.request(ctx, method, path, mime, body, &receipt)
 	// Only retry a definitively rejected upload as text. Retain the same
 	// nonce and leave the attachment pending for the next reconciliation.
@@ -352,7 +366,7 @@ func (f *Fluxer) checkDestination(ctx context.Context) error {
 		return err
 	}
 	const sendMessages = 1 << 11
-	if (f.eshopRole == "" || ch.Guild == f.guild) && ch.ID == f.channel && validSnowflake(ch.Guild) && ch.Type != nil && (*ch.Type == 0 || *ch.Type == 5) {
+	if (f.guild == "" || ch.Guild == f.guild) && ch.ID == f.channel && validSnowflake(ch.Guild) && ch.Type != nil && (*ch.Type == 0 || *ch.Type == 5) {
 		for _, p := range ch.Overwrites {
 			if p.Type == 0 && p.ID == ch.Guild && p.Deny&sendMessages != 0 && p.Allow&sendMessages == 0 {
 				return nil

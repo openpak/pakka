@@ -421,6 +421,9 @@ It does not publish to any channel or issue automatic penalties.
 
 The optional [Community publisher](docs/publisher.md#community-updates) sends
 reviewed bulletins to Pakka Updates from the website staff queue.
+Set `PAKKA_COMMUNITY_BULLETIN_TARGET=fluxer` for direct delivery to
+Community with two administrators and no Discord dependency. The default
+destination remains chat.
 
 Community calendar reads use GET /v1/community/calendar with the existing
 Community ingest key in X-Internal-Key. Keep this route private. Enable

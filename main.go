@@ -444,6 +444,11 @@ func startPublisher(ctx context.Context, cfg config.Config, health *ops.Monitor,
 		log.Error("publisher disabled: cannot start", "err", err)
 		return nil, nil
 	}
+	if err := svc.ConfigureBulletins(os.Getenv); err != nil {
+		log.Error("Community bulletin publishing disabled", "err", err)
+	} else if svc.BulletinsEnabled() && os.Getenv("PAKKA_COMMUNITY_BULLETIN_TARGET") == "fluxer" {
+		log.Info("Community bulletin destination ready", "target", "fluxer")
+	}
 	svc.OnMirrorFailure = health.MirrorFailure
 	if b != nil && cfg.EshopAnnounceChannel != "" && !pcfg.Kill && pcfg.Categories[publisher.CatAnnounce] {
 		fluxer, err := svc.NewFluxer(os.Getenv, cfg.EshopAnnounceChannel)

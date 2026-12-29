@@ -103,16 +103,40 @@ replacement for confirmed missing delivery, preserving the event ID.
 ### Community Updates
 
 With the existing OpenVerse publisher and admin API enabled, add
-`announcement` to PAKKA_PUBLISH_CATEGORIES, set PAKKA_COMMUNITY_URL
+`announcement` to PAKKA_PUBLISH_CATEGORIES. For the default chat destination set PAKKA_COMMUNITY_URL
 to the internal chat origin and match PAKKA_COMMUNITY_PUBLISH_KEY to
 CHAT_COMMUNITY_PUBLISH_KEY. Use a separate secret from all read keys.
 
 A website administrator proposes a `community.publish` draft. A different
 administrator reviews the destination, publication key, revision, title and
 message before approving. Start at revision 1. Use the same key and the
-next revision for corrections. A lost response can be retried unchanged.
+next revision for corrections. For chat, retry a lost response unchanged.
 The kill switch stops publication. Discord commands and model proposals
 cannot publish these drafts.
+
+For direct delivery without Discord, set `PAKKA_COMMUNITY_BULLETIN_TARGET=fluxer`,
+`PAKKA_FLUXER_ORIGIN`, `PAKKA_FLUXER_BOT_TOKEN`, `PAKKA_FLUXER_GUILD` and
+`PAKKA_FLUXER_UPDATES_CHANNEL`. Use the permissions below and a single
+publisher with persistent file or PostgreSQL storage. Invalid configuration
+disables bulletins. Reject obsolete pending drafts before switching destinations
+and start with fresh keys. Never submit the same story through the Discord
+mirror and this queue.
+
+Check the submitted destination and audience before approval. With the
+`interests` scope below, an approved heading such as `[ACNH] Island weekend`
+can notify subscribers on revision 1. The body cannot select roles. The eShop
+digest is separate. Changing the audience requires a fresh draft. Keep the
+rendered heading, text and role mentions within 4,000 characters. Corrections
+update the same message silently.
+
+If a create request times out or returns no confirmed message ID, Pakka
+blocks further sends for that key. Stop the writer, back up the store and
+compare the channel history with the approved text and pending digest in
+the corresponding `fluxer-bulletin-*` document. Confirm the message ID,
+revision and digest before recording delivery and clearing Pending. Clear a
+reservation without recording delivery only after confirming no post exists.
+If uncertain, leave the reservation in place. Retry a lost correction with
+identical content and revision.
 
 For the public archive, set PAKKA_COMMUNITY_FEED_DIR to a dedicated writable directory with a reviewed baseline.json (items in newest-first order, plus optional rules) and existing images. Mount only that directory read-only on the website as COMMUNITY_NEWS_DIR. Run one writer. Every minute Pakka checks the latest 100 posts in PAKKA_DISCORD_ANNOUNCE_CHANNEL, which must be a public, non-NSFW announcement channel. It refreshes news.json atomically with its own standard text posts newer than the baseline, including one supported JPEG or PNG attachment. Mentions, webhooks, other authors and private channels are excluded. Advance the reviewed baseline before 100 more posts accumulate to retain older entries. An unavailable source leaves the last feed intact.
 
