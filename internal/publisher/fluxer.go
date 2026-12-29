@@ -58,7 +58,7 @@ func (s *Service) NewFluxer(getenv func(string) string, source string) (*Fluxer,
 	return s.newFluxer(getenv, source, false)
 }
 
-func (s *Service) newFluxer(getenv func(string) string, source string, bulletin bool) (*Fluxer, error) {
+func (s *Service) newFluxer(getenv func(string) string, source string, native bool) (*Fluxer, error) {
 	origin := strings.TrimRight(strings.TrimSpace(getenv("PAKKA_FLUXER_ORIGIN")), "/")
 	channel := strings.TrimSpace(getenv("PAKKA_FLUXER_UPDATES_CHANNEL"))
 	token := strings.TrimSpace(getenv("PAKKA_FLUXER_BOT_TOKEN"))
@@ -73,7 +73,7 @@ func (s *Service) newFluxer(getenv func(string) string, source string, bulletin 
 	}
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || origin != "https://"+u.Host ||
-		!validSnowflake(channel) || (!bulletin && !validSnowflake(source)) || token == "" || strings.ContainsAny(token, " \t\r\n") || s.cfg.Store == nil {
+		!validSnowflake(channel) || (!native && !validSnowflake(source)) || token == "" || strings.ContainsAny(token, " \t\r\n") || s.cfg.Store == nil {
 		return nil, errors.New("Fluxer requires an HTTPS origin, bot token, updates and source channel IDs and durable storage")
 	}
 	keyInput := origin + "/" + channel + "/" + source
@@ -149,6 +149,14 @@ func (f *Fluxer) Sync(ctx context.Context, posts []PublicAnnouncement) error {
 				continue
 			}
 			previous = p.ID
+			// Remember skipped Discord copies across restarts and rollback.
+			// Still reconcile edits to messages mirrored before the switch.
+			if !edit && f.service.catalogUpdates && isEshopUpdate(p.Text) {
+				if err := f.cursor.Save(p.ID); err != nil {
+					return err
+				}
+				continue
+			}
 			old, known := receipts[p.ID]
 			if edit && !known {
 				continue

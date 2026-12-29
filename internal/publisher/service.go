@@ -53,9 +53,10 @@ type Service struct {
 	// Notify tells staff about a new draft or a failed publish; may be nil.
 	Notify func(msg string)
 	// FetchImage loads an image from our own assets; replaceable in tests.
-	FetchImage func(ctx context.Context, url string) (string, error)
-	newsMu     sync.Mutex
-	bulletins  *bulletinPublisher
+	FetchImage     func(ctx context.Context, url string) (string, error)
+	newsMu         sync.Mutex
+	bulletins      *bulletinPublisher
+	catalogUpdates bool
 }
 
 // New builds the service. ov and news may be nil when unconfigured; actions

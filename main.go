@@ -450,6 +450,16 @@ func startPublisher(ctx context.Context, cfg config.Config, health *ops.Monitor,
 		log.Info("Community bulletin destination ready", "target", "fluxer")
 	}
 	svc.OnMirrorFailure = health.MirrorFailure
+	if !pcfg.Kill && pcfg.Categories[publisher.CatAnnounce] {
+		extras := discord.RedactExtras(cfg)
+		feed, err := svc.NewCatalogUpdates(os.Getenv, cfg.EshopAPIBase, func(text string) string { return discord.RedactWith(text, extras) })
+		if err != nil {
+			log.Error("Community eShop updates disabled", "err", err)
+		} else if feed != nil {
+			catalog := eshop.NewStoreClient(cfg.EshopAPIBase, cfg.EshopInternalKey, max(cfg.CheckTimeout, 30*time.Second))
+			go feed.Run(ctx, catalog, cfg.EshopInterval)
+		}
+	}
 	if b != nil && cfg.EshopAnnounceChannel != "" && !pcfg.Kill && pcfg.Categories[publisher.CatAnnounce] {
 		fluxer, err := svc.NewFluxer(os.Getenv, cfg.EshopAnnounceChannel)
 		if err != nil {

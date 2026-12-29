@@ -451,6 +451,11 @@ The optional [native Fluxer Updates mirror](docs/publisher.md#fluxer-updates)
 sends new public Pakka announcements with an optional image to a read-only
 channel. The bot applies corrections to recent posts. It starts with a silent baseline and is disabled by default.
 
+For [direct eShop notifications](docs/publisher.md#catalog-updates),
+select `PAKKA_FLUXER_ESHOP_SOURCE=catalog`. This read-only poller
+can run without a Discord bot. It sends approved update templates
+to eShop subscribers and suppresses duplicate Discord copies.
+
 [Fluxer bug tickets](docs/deploy.md#fluxer-bug-tickets) guide a player through
 five questions in English, Spanish or Portuguese in a private thread.
 Send `!help` there for setup and connection guides without advancing the report.

@@ -142,6 +142,36 @@ For the public archive, set PAKKA_COMMUNITY_FEED_DIR to a dedicated writable dir
 
 This only reflects already published announcements. The publisher must be enabled with the announcement category and kill switch off. The separate approval process above still applies to original Community bulletins.
 
+### Catalog updates
+
+The default eShop source is the Discord mirror below. To follow the store
+directly set `PAKKA_FLUXER_ESHOP_SOURCE=catalog` on one publisher with
+persistent storage. Enable the OpenVerse publisher and announcement
+category. Configure the Fluxer destination, token, guild and self-assignable
+eShop role below. Set `PAKKA_ESHOP_API_BASE` and `PAKKA_ESHOP_INTERNAL_KEY`.
+The poller reads `GET /internal/store/titles` at startup and every
+`PAKKA_ESHOP_INTERVAL` (default one hour). It never requests a store sync.
+The publisher kill switch and category gate apply.
+
+Confirm `Community eShop catalog baseline saved` on first use. Empty or
+ambiguous catalogs cannot initialize it. Newly published titles establish
+a baseline without a ping. Only increases above the highest published
+version observed for a title trigger an update. Multiple increases in a
+poll use one digest. Only sanitized display names and version labels enter
+the template. The mirror skips new eShop update copies and still reconciles
+previously mirrored posts. Other approved topics keep their own routing.
+
+A definite rejection leaves the previous versions available for retry.
+If confirmation is lost, stop the writer, back up the store and compare
+the `fluxer.eshop` audit event and Updates history with the
+`fluxer-catalog-*` document. If delivery is confirmed, replace Versions
+with Proposed and set Message to the confirmed ID. If absence is confirmed,
+retain the old versions. Only then clear Pending and Proposed. Leave
+unresolved reservations intact. When switching sources, allow the mirror
+to catch up first. Before returning to catalog mode after using Discord,
+archive the inactive catalog document and start a fresh silent baseline
+to prevent replay of updates announced during the intervening period.
+
 ### Fluxer Updates
 
 This optional mirror uses Fluxer's native bot API. It is off by default. It

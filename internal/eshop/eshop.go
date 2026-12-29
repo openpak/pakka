@@ -746,3 +746,19 @@ func (w *Watcher) Unavailable(name string) bool {
 	}
 	return false
 }
+
+// UpdateAnnouncement uses the public update templates for a batch of
+// verified version increases. New listings have a separate announcement.
+func UpdateAnnouncement(titles []Title) string {
+	switch len(titles) {
+	case 0:
+		return ""
+	case 1:
+		return announceUpdate(titles[0])
+	}
+	updates := make([]landedUpdate, len(titles))
+	for i, t := range titles {
+		updates[i].title = t
+	}
+	return announceDigest(updates)
+}

@@ -127,12 +127,8 @@ func (b *bulletinPublisher) publish(ctx context.Context, a Action) (Result, erro
 	if err != nil {
 		// Only definite rejections release the reservation. A repeat PATCH of
 		// identical content is safe when we already know the destination ID.
-		var status fluxerRejection
-		if reserved && last.Pending == "" && errors.As(err, &status) {
-			switch int(status) {
-			case 400, 401, 403, 404, 413, 415, 422, 429:
-				err = errors.Join(err, doc.Save(last))
-			}
+		if reserved && last.Pending == "" && definiteRejection(err) {
+			err = errors.Join(err, doc.Save(last))
 		}
 		return Result{}, err
 	}
@@ -140,4 +136,15 @@ func (b *bulletinPublisher) publish(ctx context.Context, a Action) (Result, erro
 		return Result{}, err
 	}
 	return result(receipt.Message), nil
+}
+
+func definiteRejection(err error) bool {
+	var status fluxerRejection
+	if errors.As(err, &status) {
+		switch int(status) {
+		case 400, 401, 403, 404, 413, 415, 422, 429:
+			return true
+		}
+	}
+	return false
 }
