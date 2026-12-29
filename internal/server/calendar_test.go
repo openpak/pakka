@@ -52,3 +52,25 @@ func TestCalendarCancellation(t *testing.T) {
 		t.Fatal(result)
 	}
 }
+
+func TestCalendarChallengeOnlyShowsPlayableSlots(t *testing.T) {
+	start := time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC)
+	end := start.Add(24 * time.Hour)
+	firstEnd := start.Add(time.Hour)
+	second := start.Add(8 * time.Hour)
+	secondEnd := second.Add(time.Hour)
+	challenge := liveevents.EventSummary{ID: "jump", Title: "Jump", Start: &start, End: &end}
+	feed := func(at time.Time) []calendarEntry {
+		return projectCalendar(at, nil, map[string]liveevents.KindStatus{liveevents.KindS3Challenge: {Events: []liveevents.EventSummary{challenge}}}).Events
+	}
+	if rows := feed(start); len(rows) != 0 {
+		t.Fatal("unscheduled challenge", rows)
+	}
+	challenge.Slots = []liveevents.ChallengeSlot{{Start: start, End: firstEnd}, {Start: second, End: secondEnd}}
+	if rows := feed(firstEnd); len(rows) != 1 || rows[0].Title != "Challenge · Jump" || !rows[0].Start.Equal(second) || !rows[0].End.Equal(secondEnd) {
+		t.Fatal("gap between slots", rows)
+	}
+	if rows := feed(secondEnd); len(rows) != 0 {
+		t.Fatal("after final slot", rows)
+	}
+}

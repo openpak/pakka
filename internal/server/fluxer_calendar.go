@@ -146,13 +146,13 @@ func publicGameEvents(ctx context.Context, origin, game string, now time.Time) (
 }
 
 // Match OpenSplat's Splatoon 3 versus labels (splatnet/locales/en_US.json).
-// The schedule's "league" queue appears under Challenge in OpenSplat.
+// OpenSplat hides the synthetic "league" row. Only separately scheduled
+// Challenge slots from projectCalendar represent playable events.
 var rotationKinds = map[string]string{
 	"regular":        "Regular Battle",
 	"bankara_series": "Anarchy (Series)",
 	"bankara_open":   "Anarchy (Open)",
 	"x":              "X Battle",
-	"league":         "Challenge",
 }
 
 var rotationRules = map[string]string{

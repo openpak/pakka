@@ -634,7 +634,9 @@ should flag data older than 15 minutes. Unset the forum target when using this m
 Splatoon 3 versus slots use OpenSplat's English queue, rule and stage labels.
 Keep the tables in `internal/server/fluxer_calendar.go` aligned with
 `splatnet/locales/en_US.json` and the public schedule. Unknown stage IDs
-retain a numbered label. Unknown queues and rules are omitted. Rotation IDs
+retain a numbered label. Mirror OpenSplat’s visibleModes filter by excluding
+the raw league row. Only publish Challenges from scheduled live event slots.
+Unknown queues and rules are omitted. Rotation IDs
 remain `s3/<start-unix-seconds>` for event links and calendar subscriptions.
 
 Mount this directory read-only at `web/static/announce/community` on

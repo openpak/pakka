@@ -24,7 +24,7 @@ func TestFluxerCalendarPublicSources(t *testing.T) {
 		case "/api/v1/schedule.json":
 			fmt.Fprintf(w, `{"game":"s3","vs":[{"start":%q,"end":%q,"modes":[{"kind":"regular","rule_name":"Turf_War","stages":[1,2]},{"kind":"bankara_series","rule_name":"splat_zones","stages":[16,13]},
 {"kind":"bankara_open","rule_name":"rainmaker","stages":[19,5]},
-{"kind":"x","rule_name":"tower_control","stages":[23,7]},
+{"kind":"x","rule_name":"tower_control","stages":[23,99]},
 {"kind":"league","rule_name":"clam_blitz","stages":[26,99]},
 {"kind":"not-public","rule_name":"rainmaker","stages":[1,2]},
 {"kind":"regular","rule_name":"not-public","stages":[1,2]},
@@ -56,8 +56,7 @@ func TestFluxerCalendarPublicSources(t *testing.T) {
 	want := `Regular Battle · Turf War · Scorch Gorge / Eeltail Alley
 Anarchy (Series) · Splat Zones · Wahoo World / Inkblot Art Academy
 Anarchy (Open) · Rainmaker · Crableg Capital / Um’ami Ruins
-X Battle · Tower Control · Marlin Airport / Brinewater Springs
-Challenge · Clam Blitz · Urchin Underpass / Stage #99`
+X Battle · Tower Control · Marlin Airport / Stage #99`
 	if e := feed.Events[2]; e.ID != fmt.Sprintf("s3/%d", now.Unix()) || e.Detail != want || !e.Start.Equal(now) || !e.End.Equal(now.Add(time.Hour)) {
 		t.Fatal(e)
 	}
@@ -75,7 +74,7 @@ func TestFluxerCalendarRefusesRedirectAndExpiredSlots(t *testing.T) {
 		case "/api/v1/tournaments":
 			http.Redirect(w, r, "/other", 302)
 		case "/api/v1/schedule.json":
-			fmt.Fprint(w, `{"game":"s3","vs":[{"start":"2020-03-04T00:00:00Z","end":"2020-03-04T01:00:00Z","modes":[{"stages":[1,2]}]}]}`)
+			fmt.Fprint(w, `{"game":"s3","vs":[{"start":"2020-03-04T00:00:00Z","end":"2020-03-04T01:00:00Z","modes":[{"kind":"regular","rule_name":"turf_war","stages":[1,2]}]}]}`)
 		default:
 			t.Error("followed redirect")
 		}
@@ -84,7 +83,13 @@ func TestFluxerCalendarRefusesRedirectAndExpiredSlots(t *testing.T) {
 	if _, ok := publicGameEvents(t.Context(), srv.URL, "Mario Kart 8 · Wii U", time.Now()); ok {
 		t.Fatal("accepted redirect")
 	}
-	if events, ok := publicGameEvents(t.Context(), srv.URL, "Splatoon 3", time.Now()); !ok || len(events) != 0 {
-		t.Fatal(events)
+	end := time.Date(2020, 3, 4, 1, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		now  time.Time
+		want int
+	}{{end.Add(-time.Second), 1}, {end, 0}, {end.Add(time.Second), 0}} {
+		if events, ok := publicGameEvents(t.Context(), srv.URL, "Splatoon 3", tc.now); !ok || len(events) != tc.want {
+			t.Fatalf("at %v got %v, want %d slots", tc.now, events, tc.want)
+		}
 	}
 }

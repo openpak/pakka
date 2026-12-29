@@ -146,15 +146,17 @@ func projectCalendar(now time.Time, games map[string]splatfest.GameSnapshot, kin
 			case liveevents.KindS3BigRun, liveevents.KindS3EggstraWork:
 			case liveevents.KindS3Challenge:
 				title = "Challenge · " + e.Title
-				if len(e.Slots) > 0 {
-					for _, slot := range e.Slots {
-						if e.Start == nil || e.End == nil || slot.Start.Before(*e.Start) || slot.End.After(*e.End) {
-							continue
-						}
-						add(kind, fmt.Sprintf("%s/%d", e.ID, slot.Start.Unix()), game, title, "", &slot.Start, &slot.End)
-					}
+				// The event window includes breaks. Only its slots are playable.
+				if e.ID == "" || e.Start == nil || e.End == nil {
 					continue
 				}
+				for _, slot := range e.Slots {
+					if slot.Start.Before(*e.Start) || slot.End.After(*e.End) {
+						continue
+					}
+					add(kind, fmt.Sprintf("%s/%d", e.ID, slot.Start.Unix()), game, title, "", &slot.Start, &slot.End)
+				}
+				continue
 			case liveevents.KindArmsPartyCrash:
 				game, title = "ARMS", "Party Crash · "+e.Title
 			case liveevents.KindSVTeraRaid:
