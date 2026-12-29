@@ -668,8 +668,8 @@ func TestChangelogExcerptSanitizesHeadingsHexIDsAndJargon(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		if got := changelogExcerpt(tc.in); got != tc.want {
-			t.Errorf("%s: changelogExcerpt(%q) = %q, want %q", tc.name, tc.in, got, tc.want)
+		if got := ChangelogExcerpt(tc.in); got != tc.want {
+			t.Errorf("%s: ChangelogExcerpt(%q) = %q, want %q", tc.name, tc.in, got, tc.want)
 		}
 	}
 
@@ -688,5 +688,17 @@ func TestTicketCatalogAvailability(t *testing.T) {
 	w.lastPoll = time.Now().Add(-2 * time.Hour)
 	if w.Unavailable("example") {
 		t.Fatal("stale catalog")
+	}
+}
+
+func TestCommunityDigestLinks(t *testing.T) {
+	titles := make([]Title, 100)
+	for i := range titles {
+		titles[i] = Title{TitleID: " 01FE123456789000 ", Name: "Synth", VersionLabel: "2.3", Changelog: "Added a piano."}
+	}
+	post := UpdateAnnouncement(titles)
+	if !strings.Contains(post, "[Synth](https://openpak.org/eshop?app=878cf648c550bad0e672a4f5) → **2.3** — Added a piano.") ||
+		!strings.Contains(post, "more.") || !strings.HasSuffix(post, "[Browse the Switch catalogue](https://openpak.org/eshop)") || len(post) > 2000 {
+		t.Fatal("broken catalogue digest")
 	}
 }

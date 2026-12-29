@@ -68,7 +68,7 @@ func TestCatalogUpdates(t *testing.T) {
 	}
 	c := start()
 	ctx := t.Context()
-	items := testCatalog{{Published: true, TitleID: "a", Version: 1, Name: "Alpha", Changelog: "unreviewed"}, {Published: false, TitleID: "b", Version: 1, Name: "Beta"}}
+	items := testCatalog{{Published: true, TitleID: "01FE123456789000", Version: 1, Name: "Alpha", Changelog: "# unreviewed\n- Improved controls."}, {Published: false, TitleID: "b", Version: 1, Name: "Beta"}}
 	poll := func(want bool, count int) {
 		t.Helper()
 		err := c.poll(ctx, items)
@@ -87,7 +87,10 @@ func TestCatalogUpdates(t *testing.T) {
 	items[0].Version = 2
 	poll(true, 1)
 	one := <-sent
-	if !isEshopUpdate(one.Content) || !strings.Contains(one.Content, "Alpha") || strings.Contains(one.Content, "unreviewed") {
+	if !strings.Contains(one.Content, "Improved controls.") || !strings.Contains(one.Content, "Switch") ||
+		!strings.Contains(one.Content, "https://openpak.org/eshop?app=878cf648c550bad0e672a4f5") ||
+		strings.Contains(strings.ToLower(one.Content), "01fe123456789000") ||
+		!isEshopUpdate(one.Content) || !strings.Contains(one.Content, "Alpha") || strings.Contains(one.Content, "unreviewed") {
 		t.Fatal("unexpected single announcement")
 	}
 	c = start()
@@ -101,6 +104,7 @@ func TestCatalogUpdates(t *testing.T) {
 	items[0].Name = "private-field"
 	items[1].Name = "@everyone"
 	items[1].VersionLabel = "https://invalid"
+	items[1].Changelog = "Visit https://invalid @everyone"
 	status.Store(429)
 	poll(false, 1)
 	rejected := <-sent
@@ -108,7 +112,9 @@ func TestCatalogUpdates(t *testing.T) {
 	c = start()
 	poll(true, 1)
 	digest := <-sent
-	if !strings.Contains(digest.Content, "2 Homebrew Updates") || strings.Contains(digest.Content, "@everyone") || strings.Contains(digest.Content, "https") || strings.Contains(digest.Content, "private-field") || digest.Nonce != rejected.Nonce || digest.Content != rejected.Content {
+	if !strings.Contains(digest.Content, "2 Homebrew Updates") || strings.Contains(digest.Content, "@everyone") || strings.Contains(digest.Content, "invalid") ||
+		strings.Count(digest.Content, "https://openpak.org/eshop?app=") != 2 ||
+		!strings.Contains(digest.Content, "Improved controls.") || strings.Contains(digest.Content, "private-field") || digest.Nonce != rejected.Nonce || digest.Content != rejected.Content {
 		t.Fatal("unsafe or unstable digest")
 	}
 	mirror := func(s *Service) {
@@ -148,5 +154,23 @@ func TestCatalogOptIn(t *testing.T) {
 		if c != nil || (err != nil) != (source == "typo" || source == "catalog") {
 			t.Fatal(source)
 		}
+	}
+}
+
+func TestUnsafeCatalogFacts(t *testing.T) {
+	c := CatalogUpdates{redact: func(s string) string { return s }}
+	for _, text := range []string{"see outside.invalid", "token=example", "look at /srv/config", "one\u202etwo", "01fe123456789000", "@here", "[click](url)"} {
+		if c.catalogFact(text, "") != "" {
+			t.Error("unsafe metadata accepted")
+		}
+	}
+}
+
+func TestShopChanges(t *testing.T) {
+	excerpt := (&CatalogUpdates{redact: func(s string) string { return s }}).shopChanges
+	const preamble = "# Changelog\nAll notable changes to this project will be documented in this file.\n## v2.1.0\nAdded:\nbrowse = true\n"
+	if excerpt(preamble+"- **Improved** startup.") != "Improved startup." ||
+		excerpt(preamble+"v1.0.0\nOld change.") != "" {
+		t.Error("expected only the current release note")
 	}
 }

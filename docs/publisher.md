@@ -157,8 +157,12 @@ Confirm `Community eShop catalog baseline saved` on first use. Empty or
 ambiguous catalogs cannot initialize it. Newly published titles establish
 a baseline without a ping. Only increases above the highest published
 version observed for a title trigger an update. Multiple increases in a
-poll use one digest. Only sanitized display names and version labels enter
-the template. The mirror skips new eShop update copies and still reconciles
+poll use one digest. The Switch update template uses filtered names, version labels
+and a short player-facing change excerpt when available. It links each
+visible entry to `https://openpak.org/eshop?app=<slug>` using the first 24
+hex digits of SHA-256 of the trimmed lowercase title ID. A digest ends with
+a link to the full catalogue even when the list is shortened. Check the
+website's `/eshop` route before enabling this source. The mirror skips new eShop update copies and still reconciles
 previously mirrored posts. Other approved topics keep their own routing.
 
 A definite rejection leaves the previous versions available for retry.

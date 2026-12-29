@@ -455,6 +455,8 @@ For [direct eShop notifications](docs/publisher.md#catalog-updates),
 select `PAKKA_FLUXER_ESHOP_SOURCE=catalog`. This read-only poller
 can run without a Discord bot. It sends approved update templates
 to eShop subscribers and suppresses duplicate Discord copies.
+Each listed Switch app links to its OpenPak catalogue entry and includes
+a filtered change note when available.
 
 [Fluxer bug tickets](docs/deploy.md#fluxer-bug-tickets) guide a player through
 five questions in English, Spanish or Portuguese in a private thread.

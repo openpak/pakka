@@ -13,6 +13,7 @@ package eshop
 import (
 	"context"
 	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -563,7 +564,7 @@ func announceUpdate(t Title) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "## ⬆️ eShop Update: %s (%s)\n\n**%s** has been updated to **%s** on the OpenPak eShop. Update from the eShop to play the latest version.",
 		t.Name, label, t.Name, label)
-	if excerpt := changelogExcerpt(t.Changelog); excerpt != "" {
+	if excerpt := ChangelogExcerpt(t.Changelog); excerpt != "" {
 		fmt.Fprintf(&sb, "\n\n### What's new\n> %s", excerpt)
 	}
 	return sb.String()
@@ -609,7 +610,7 @@ func announceNew(t Title) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "## 🆕 New on OpenPak eShop: %s (%s)\n\n**%s** (**%s**) is now available on the OpenPak eShop. Find it in the eShop and give it a try.",
 		t.Name, label, t.Name, label)
-	if excerpt := changelogExcerpt(t.Changelog); excerpt != "" {
+	if excerpt := ChangelogExcerpt(t.Changelog); excerpt != "" {
 		fmt.Fprintf(&sb, "\n\n### Overview\n> %s", excerpt)
 	}
 	return sb.String()
@@ -634,10 +635,10 @@ var (
 	changelogRuleRe     = regexp.MustCompile(`^[-*_=\s]{3,}$`)
 )
 
-// changelogExcerpt takes the first player-facing line of the changelog,
+// ChangelogExcerpt takes the first player-facing line of the changelog,
 // skipping markdown headings, rules, raw hex title IDs, and internal jargon so
 // broken snippets like "### Added" are never posted to public channels.
-func changelogExcerpt(body string) string {
+func ChangelogExcerpt(body string) string {
 	body = strings.ReplaceAll(body, "\r\n", "\n")
 	for _, raw := range strings.Split(body, "\n") {
 		line := strings.TrimSpace(raw)
@@ -747,18 +748,32 @@ func (w *Watcher) Unavailable(name string) bool {
 	return false
 }
 
-// UpdateAnnouncement uses the public update templates for a batch of
-// verified version increases. New listings have a separate announcement.
+const switchCatalog = "https://openpak.org/eshop"
+
+// Keep the slug in sync with the website's /eshop handler.
+func appLink(id string) string {
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(id))))
+	return fmt.Sprintf("%s?app=%x", switchCatalog, sum[:12])
+}
+
+// UpdateAnnouncement renders Community updates from filtered catalogue facts.
+// Existing Discord templates keep their original wording and size limits.
 func UpdateAnnouncement(titles []Title) string {
 	switch len(titles) {
 	case 0:
 		return ""
 	case 1:
-		return announceUpdate(titles[0])
+		t := titles[0]
+		return announceUpdate(t) + "\n\n[View this Switch app](" + appLink(t.TitleID) + ")"
 	}
-	updates := make([]landedUpdate, len(titles))
-	for i, t := range titles {
-		updates[i].title = t
+	head := fmt.Sprintf("## ⬆️ OpenPak eShop: %d Homebrew Updates\n\nNew updates are available now on the OpenPak eShop. Open the eShop on your Switch to update these apps.", len(titles))
+	lines := make([]string, 0, len(titles))
+	for _, t := range titles {
+		line := fmt.Sprintf("[%s](%s) → **%s**", t.Name, appLink(t.TitleID), displayLabel(t.VersionLabel))
+		if t.Changelog != "" {
+			line += " — " + t.Changelog
+		}
+		lines = append(lines, line)
 	}
-	return announceDigest(updates)
+	return cappedList(head, lines) + "\n\n[Browse the Switch catalogue](" + switchCatalog + ")"
 }
