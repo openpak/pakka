@@ -123,6 +123,7 @@ type fluxBoards struct {
 	site      *tickets.Client
 	developer string
 	channels  map[string]string
+	messages  map[string]string
 }
 
 func (b *fluxBoards) checkChannel(ctx context.Context, name, id string) error {
@@ -131,7 +132,8 @@ func (b *fluxBoards) checkChannel(ctx context.Context, name, id string) error {
 		return err
 	}
 	invalid := errors.New("dashboard channel policy mismatch")
-	if c.Guild != b.desk.guild || c.ID != id || c.Name != name || c.Type != 0 {
+	matches := c.Name == name || (name == "status" && c.Name == "📡・status")
+	if c.Guild != b.desk.guild || c.ID != id || !matches || c.Type != 0 {
 		return invalid
 	}
 	required := uint64(2048)
@@ -142,13 +144,15 @@ func (b *fluxBoards) checkChannel(ctx context.Context, name, id string) error {
 	for _, p := range c.Permissions {
 		allow, ea := strconv.ParseUint(p.Allow, 10, 64)
 		deny, ed := strconv.ParseUint(p.Deny, 10, 64)
-		if ea != nil || ed != nil {
+		if ea != nil || ed != nil || !snowID(p.ID) || (p.Type != 0 && p.Type != 1) {
 			return invalid
 		}
 		if p.ID == b.desk.guild {
-			locked = deny&required != 0 && allow&required == 0
+			locked = p.Type == 0 && deny&required != 0 && allow&required == 0
 		}
-		if name == "alerts" && allow&1024 != 0 && p.ID != b.desk.botID && p.ID != b.developer && p.ID != b.desk.admin {
+		staff := p.Type == 0 && (p.ID == b.developer || p.ID == b.desk.admin)
+		bot := p.Type == 1 && p.ID == b.desk.botID
+		if name == "alerts" && allow&1024 != 0 && !staff && !bot {
 			return invalid
 		}
 	}
@@ -165,9 +169,25 @@ func (b *fluxBoards) publish(ctx context.Context, name, body string, now time.Ti
 	if err := b.checkChannel(ctx, name, id); err != nil {
 		return err
 	}
-	msgs, err := b.desk.messages(ctx, id, "")
-	if err != nil {
-		return err
+	var msgs []fluxMessage
+	expected := b.messages[name]
+	if expected != "" {
+		// A configured card is edit-only. Deletion or loss of access must never
+		// turn a scheduled refresh into a new post.
+		var m fluxMessage
+		if err := b.desk.call(ctx, "GET", "/channels/"+id+"/messages/"+expected, nil, &m); err != nil {
+			return err
+		}
+		if m.ID != expected {
+			return errors.New("dashboard message mismatch")
+		}
+		msgs = []fluxMessage{m}
+	} else {
+		var err error
+		msgs, err = b.desk.messages(ctx, id, "")
+		if err != nil {
+			return err
+		}
 	}
 	prefix := "## " + map[string]string{"status": "OpenPak network", "lobbies": "Game lobbies", "alerts": "Active alerts"}[name] + "\n"
 	content := prefix + body + "\n\nChecked " + now.UTC().Format("02 Jan 2006 · 15:04 UTC")
@@ -221,7 +241,7 @@ func (b *fluxBoards) refresh(ctx context.Context, log *slog.Logger) {
 func StartFluxerBoards(ctx context.Context, site *tickets.Client, log *slog.Logger) {
 	env := os.Getenv
 	d := &fluxDesk{origin: env("PAKKA_FLUXER_ORIGIN"), token: env("PAKKA_FLUXER_BOT_TOKEN"), guild: env("PAKKA_FLUXER_GUILD"), admin: env("PAKKA_FLUXER_ADMIN_ROLE"), botID: env("PAKKA_FLUXER_BOT_ID"), http: &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
-	b := &fluxBoards{desk: d, site: site, developer: env("PAKKA_FLUXER_DEV_ROLE"), channels: map[string]string{}}
+	b := &fluxBoards{desk: d, site: site, developer: env("PAKKA_FLUXER_DEV_ROLE"), channels: map[string]string{}, messages: map[string]string{}}
 	for _, name := range []string{"status", "alerts", "lobbies"} {
 		id := env("PAKKA_FLUXER_" + strings.ToUpper(name))
 		if id == "" {
@@ -231,6 +251,12 @@ func StartFluxerBoards(ctx context.Context, site *tickets.Client, log *slog.Logg
 			log.Error("Invalid Fluxer dashboard configuration", "channel", name)
 			continue
 		}
+		message := env("PAKKA_FLUXER_" + strings.ToUpper(name) + "_MESSAGE")
+		if message != "" && !snowID(message) {
+			log.Error("Invalid Fluxer dashboard message", "channel", name)
+			continue
+		}
+		b.messages[name] = message
 		b.channels[name] = id
 	}
 	if len(b.channels) == 0 {

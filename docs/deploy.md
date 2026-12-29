@@ -422,6 +422,15 @@ Remove stale cards after disabling a dashboard.
 | `PAKKA_FLUXER_LOBBIES` | `#lobbies` with the same denial. Set `PAKKA_TICKETS_WEBSITE_URL` and `PAKKA_TICKETS_WEBSITE_KEY` or their Discord gate fallbacks. The private website must serve `GET /internal/community/lobby-board`. |
 | `PAKKA_FLUXER_ALERTS` | `#alerts` with an explicit everyone View Channel denial. Set `PAKKA_FLUXER_DEV_ROLE` and `PAKKA_FLUXER_ADMIN_ROLE`. Only these roles and the bot may have explicit view grants. |
 
+For an existing installation set `PAKKA_FLUXER_STATUS_MESSAGE`,
+`PAKKA_FLUXER_LOBBIES_MESSAGE` and `PAKKA_FLUXER_ALERTS_MESSAGE` to
+the original Pakka message IDs on the enabled channels. Each configured
+message is edit-only. Missing cards, a different author, an unexpected
+heading or changed channel permissions stop that refresh. Status accepts
+the exact channel names `status` and `📡・status`. Only the configured
+developer and admin roles and Pakka’s own member overwrite may explicitly
+grant access to Alerts.
+
 Check the UTC time on each post. Missing health data is reported as unknown.
 Alerts use the failed checks from the public monitor. They exclude server logs
 and private incident details. The lobby board includes occupied public rooms

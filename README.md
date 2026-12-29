@@ -425,6 +425,10 @@ Set `PAKKA_COMMUNITY_BULLETIN_TARGET=fluxer` for direct delivery to
 Community with two administrators and no Discord dependency. The default
 destination remains chat.
 
+The Community Status, Lobbies and Alerts dashboards can refresh existing
+cards by ID without creating a replacement. See the Fluxer dashboards
+section of `docs/deploy.md` for permissions and configuration.
+
 The public schedule snapshot includes a `complete` boolean. Consumers
 that reconcile missing events as cancellations must wait for a fresh,
 complete snapshot. See `docs/deploy.md` for the shared directory.

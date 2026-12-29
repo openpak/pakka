@@ -108,3 +108,55 @@ func TestFluxerBoardAccessAndRefresh(t *testing.T) {
 		t.Fatal("modified wrong author")
 	}
 }
+
+func TestDashboardExistingMessageOnly(t *testing.T) {
+	name := "📡・status"
+	kind := 0
+	author := "50"
+	writes := 0
+	missing := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/channels/10":
+			fmt.Fprintf(w, `{"id":"10","guild_id":"20","type":0,"name":%q,"permission_overwrites":[{"id":"20","type":%d,"deny":"2048","allow":"0"}]}`, name, kind)
+		case "GET /api/v1/channels/10/messages/40":
+			if missing {
+				w.WriteHeader(404)
+				return
+			}
+			fmt.Fprintf(w, `{"id":"40","author":{"id":%q,"bot":true},"content":"## OpenPak network\nold"}`, author)
+		case "PATCH /api/v1/channels/10/messages/40":
+			writes++
+		default:
+			t.Error(r.Method, r.URL.Path)
+			w.WriteHeader(400)
+		}
+	}))
+	defer srv.Close()
+	run := func() error {
+		b := fluxBoards{desk: &fluxDesk{origin: srv.URL, botID: "50", guild: "20", http: srv.Client()}, channels: map[string]string{"status": "10"}, messages: map[string]string{"status": "40"}}
+		return b.publish(t.Context(), "status", "sample", time.Now())
+	}
+	if err := run(); err != nil || writes != 1 {
+		t.Fatal(err, writes)
+	}
+	missing = true
+	if run() == nil {
+		t.Fatal("missing card accepted")
+	}
+	missing = false
+	author = "51"
+	if run() == nil {
+		t.Fatal("wrong author accepted")
+	}
+	author = "50"
+	kind = 1
+	if run() == nil {
+		t.Fatal("member overwrite accepted as role")
+	}
+	kind = 0
+	name = "other-status"
+	if run() == nil || writes != 1 {
+		t.Fatal("wrote another card", writes)
+	}
+}
