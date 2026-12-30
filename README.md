@@ -436,8 +436,9 @@ complete snapshot. See `docs/deploy.md` for the shared directory.
 Community calendar reads use GET /v1/community/calendar with the existing
 Community ingest key in X-Internal-Key. Keep this route private. Enable
 the Splatfest and live event watchers for the corresponding sources. Only
-scheduled times, opaque identifiers, labels and halftime details go to chat.
-Each Challenge slot has its own entry. An unavailable source is reported
+scheduled times, opaque identifiers, public labels and event details go to chat.
+Each playable Challenge slot lists the reported rule and stage pair when
+available. Changing these details preserves the slot ID. An unavailable source is reported
 separately. No publisher credentials or participant lists go to the client.
 
 ### Community ticket assistance

@@ -1,6 +1,8 @@
 package server
 
 import (
+	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -72,5 +74,51 @@ func TestCalendarChallengeOnlyShowsPlayableSlots(t *testing.T) {
 	}
 	if rows := feed(secondEnd); len(rows) != 0 {
 		t.Fatal("after final slot", rows)
+	}
+}
+
+func TestChallengeCalendarFromGameService(t *testing.T) {
+	now := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+	const template = `{"challenges":[{"id":"jump","title":"High Jump!","phase":"upcoming","start":"2026-12-30T01:00:00Z","end":"2026-12-30T08:00:00Z","slots":[{"start":"2026-12-30T01:00:00Z","end":"2026-12-30T03:00:00Z"},{"start":"2026-12-30T06:00:00Z","end":"2026-12-30T08:00:00Z"}],%s"url":"https://ignored.invalid","event_type_id":"internal"}]}`
+	for _, test := range []struct{ fields, want string }{
+		{`"rule":1,"stages":[16,5],`, "Splat Zones · Wahoo World / Um’ami Ruins"},
+		{`"rule":0,"stages":[7,15],`, "Turf War · Brinewater Springs / MakoMart"},
+		{`"rule":5,"stages":[7,15],`, "Brinewater Springs / MakoMart"},
+		{`"stages":[7,15],`, "Brinewater Springs / MakoMart"},
+		{`"rule":2,"stages":[1,1],`, "Tower Control"},
+		{`"rule":3,"stages":[1],`, "Rainmaker"},
+		{`"rule":4,"stages":[-1,15],`, "Clam Blitz"},
+		{"", ""},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/api/v1/events.json" {
+				t.Error(r.URL.Path)
+			}
+			fmt.Fprintf(w, template, test.fields)
+		}))
+		kinds, err := liveevents.NewS3Client(srv.URL, "").Status(t.Context())
+		srv.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := projectCalendar(now, nil, kinds).Events
+		if len(rows) != 2 {
+			t.Fatal(rows)
+		}
+		for _, row := range rows {
+			expected := calendarKey(liveevents.KindS3Challenge, fmt.Sprintf("jump/%d", row.Start.Unix()))
+			if row.Detail != test.want || row.ID != expected || row.Title != "Challenge · High Jump!" {
+				t.Errorf("%s: %+v", test.fields, row)
+			}
+		}
+	}
+}
+
+func TestCalendarGenericFestTitle(t *testing.T) {
+	now := time.Now().UTC()
+	end := now.Add(time.Hour)
+	games := map[string]splatfest.GameSnapshot{"s3": {Fests: []splatfest.FestStatus{{ID: "3", Title: "Splatoon 3 Splatfest", Start: &now, End: &end}}}}
+	if rows := projectCalendar(now, games, nil).Events; len(rows) != 1 || rows[0].Title != "Splatfest" {
+		t.Fatal(rows)
 	}
 }

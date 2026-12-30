@@ -639,6 +639,13 @@ the raw league row. Only publish Challenges from scheduled live event slots.
 Unknown queues and rules are omitted. Rotation IDs
 remain `s3/<start-unix-seconds>` for event links and calendar subscriptions.
 
+For Challenges, GET /api/v1/events.json supplies the numeric rule and two
+stage IDs. Keep challengeDetail in internal/server/calendar.go aligned with
+the game service’s ruleNames. Rule 0 is Turf War. A missing or unknown rule
+leaves the stage pair visible. Invalid pairs are omitted. Each playable slot
+retains its own ID as details change. Run
+`GOWORK=off go test ./internal/server -run 'Challenge|Calendar'`.
+
 Mount this directory read-only at `web/static/announce/community` on
 the website for `/calendar.ics`. If a configured source reports an outage,
 Pakka marks the snapshot `complete: false`. Community can still show

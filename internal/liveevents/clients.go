@@ -244,6 +244,8 @@ func stringOr(v any, fallback string) string {
 }
 
 type s3EventItem struct {
+	Rule         *int            `json:"rule"`
+	Stages       []int           `json:"stages"`
 	Slots        []ChallengeSlot `json:"slots"`
 	ID           string          `json:"id"`
 	Title        string          `json:"title"`
@@ -275,16 +277,18 @@ func (c *S3Client) Status(ctx context.Context) (map[string]KindStatus, error) {
 				extra = nil
 			}
 			out = append(out, EventSummary{
-				Kind:         kind,
-				Slots:        it.Slots,
-				ID:           it.ID,
-				Title:        it.Title,
-				Phase:        it.Phase,
-				Start:        &st,
-				End:          &en,
-				Participants: it.Participants,
-				TopScore:     it.TopScore,
-				Extra:        extra,
+				Kind:            kind,
+				Slots:           it.Slots,
+				ChallengeRule:   it.Rule,
+				ChallengeStages: it.Stages,
+				ID:              it.ID,
+				Title:           it.Title,
+				Phase:           it.Phase,
+				Start:           &st,
+				End:             &en,
+				Participants:    it.Participants,
+				TopScore:        it.TopScore,
+				Extra:           extra,
 			})
 		}
 		return out

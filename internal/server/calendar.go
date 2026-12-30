@@ -114,7 +114,7 @@ func projectCalendar(now time.Time, games map[string]splatfest.GameSnapshot, kin
 				continue
 			}
 			title := "Splatfest"
-			if f.Title != "" && f.Title != "alpha vs bravo vs charlie" && !strings.HasPrefix(f.Title, "Splatfest") {
+			if f.Title != "" && f.Title != game+" Splatfest" && f.Title != "alpha vs bravo vs charlie" && !strings.HasPrefix(f.Title, "Splatfest") {
 				title += " · " + f.Title
 			}
 			detail := ""
@@ -150,11 +150,12 @@ func projectCalendar(now time.Time, games map[string]splatfest.GameSnapshot, kin
 				if e.ID == "" || e.Start == nil || e.End == nil {
 					continue
 				}
+				detail := challengeDetail(e)
 				for _, slot := range e.Slots {
 					if slot.Start.Before(*e.Start) || slot.End.After(*e.End) {
 						continue
 					}
-					add(kind, fmt.Sprintf("%s/%d", e.ID, slot.Start.Unix()), game, title, "", &slot.Start, &slot.End)
+					add(kind, fmt.Sprintf("%s/%d", e.ID, slot.Start.Unix()), game, title, detail, &slot.Start, &slot.End)
 				}
 				continue
 			case liveevents.KindArmsPartyCrash:
@@ -175,4 +176,17 @@ func projectCalendar(now time.Time, games map[string]splatfest.GameSnapshot, kin
 	slices.SortFunc(feed.Events, func(a, b calendarEntry) int { return strings.Compare(a.ID, b.ID) })
 	slices.Sort(feed.Offline)
 	return feed
+}
+
+// The events feed uses numeric rules. A missing rule is different from Turf War (0).
+func challengeDetail(e liveevents.EventSummary) string {
+	rules := [...]string{"turf_war", "splat_zones", "tower_control", "rainmaker", "clam_blitz"}
+	var parts []string
+	if rule := e.ChallengeRule; rule != nil && *rule >= 0 && *rule < len(rules) {
+		parts = append(parts, rotationRules[rules[*rule]])
+	}
+	if pair := e.ChallengeStages; len(pair) == 2 && pair[0] != pair[1] && pair[0] > 0 && pair[1] > 0 {
+		parts = append(parts, rotationStage(pair[0])+" / "+rotationStage(pair[1]))
+	}
+	return strings.Join(parts, " · ")
 }

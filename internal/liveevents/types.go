@@ -102,17 +102,19 @@ type ChallengeSlot struct{ Start, End time.Time }
 
 // EventSummary normalizes status for one active, upcoming, or concluded event.
 type EventSummary struct {
-	Slots        []ChallengeSlot   `json:"-"`
-	Kind         string            `json:"kind"`
-	ID           string            `json:"id"`
-	Title        string            `json:"title,omitempty"`
-	Phase        string            `json:"phase"`
-	Start        *time.Time        `json:"start,omitempty"`
-	End          *time.Time        `json:"end,omitempty"`
-	Participants int64             `json:"participants,omitempty"`
-	TopScore     int64             `json:"top_score,omitempty"`
-	Leader       string            `json:"leader,omitempty"`
-	Extra        map[string]string `json:"extra,omitempty"`
+	ChallengeRule   *int              `json:"-"`
+	ChallengeStages []int             `json:"-"`
+	Slots           []ChallengeSlot   `json:"-"`
+	Kind            string            `json:"kind"`
+	ID              string            `json:"id"`
+	Title           string            `json:"title,omitempty"`
+	Phase           string            `json:"phase"`
+	Start           *time.Time        `json:"start,omitempty"`
+	End             *time.Time        `json:"end,omitempty"`
+	Participants    int64             `json:"participants,omitempty"`
+	TopScore        int64             `json:"top_score,omitempty"`
+	Leader          string            `json:"leader,omitempty"`
+	Extra           map[string]string `json:"extra,omitempty"`
 }
 
 // KindStatus summarizes backend configuration, reachability, and events for one kind.
