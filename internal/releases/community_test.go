@@ -47,7 +47,7 @@ func TestParseCommunityApps(t *testing.T) {
 	if len(defs) != 5 {
 		t.Fatalf("defaults = %d, want 5", len(defs))
 	}
-	if defs[4].Key() != sdToolKey || defs[0].Key() != "codeberg:ltchipotle/lemonx.binaries" || defs[1].Key() != "github:kkiiya/ryujinx-openpak" || defs[2].Key() != "github:shulinbao/eden-harbor" || defs[3].Key() != "github:tiderunner/openpak-home" {
+	if defs[4].Key() != sdToolKey || defs[0].Key() != "codeberg:ltchipotle/lemonx.binaries" || defs[1].Key() != "github:kkiiya/openjinx" || defs[2].Key() != "github:shulinbao/eden-harbor" || defs[3].Key() != "github:tiderunner/openpak-home" {
 		t.Fatalf("unexpected default keys: %+v", defs)
 	}
 	for _, off := range []string{"off", "none", "false", "disabled", " OFF "} {
@@ -55,15 +55,15 @@ func TestParseCommunityApps(t *testing.T) {
 			t.Fatalf("ParseCommunityApps(%q) = %+v, want empty", off, got)
 		}
 	}
-	custom := ParseCommunityApps("https://codeberg.org/ltchipotle/LemoNX.Binaries/releases, https://github.com/KKiiya/Ryujinx-OpenPak, https://github.com/shulinbao/eden-harbor, github:someone/tool|My Tool|Handy utility")
+	custom := ParseCommunityApps("https://codeberg.org/ltchipotle/LemoNX.Binaries/releases, https://github.com/KKiiya/OpenJinx, https://github.com/shulinbao/eden-harbor, github:someone/tool|My Tool|Handy utility, https://github.com/KKiiya/Ryujinx-OpenPak")
 	if len(custom) != 4 {
 		t.Fatalf("custom = %+v", custom)
 	}
 	if custom[0].Name != "LemoNX" || custom[0].Author != "ltchipotle" {
 		t.Fatalf("expected default metadata inheritance for LemoNX: %+v", custom[0])
 	}
-	if custom[1].Name != "Ryujinx-OpenPak" || custom[1].Forge != "github" {
-		t.Fatalf("expected default metadata inheritance for Ryujinx-OpenPak: %+v", custom[1])
+	if custom[1].Name != "OpenJinx" || custom[1].Repo != "KKiiya/OpenJinx" || custom[1].Forge != "github" {
+		t.Fatalf("expected default metadata inheritance for OpenJinx: %+v", custom[1])
 	}
 	if custom[2].Name != "Eden Harbor" || custom[2].Author != "shulinbao" || custom[2].Forge != "github" {
 		t.Fatalf("expected default metadata inheritance for Eden Harbor: %+v", custom[2])
@@ -76,18 +76,18 @@ func TestParseCommunityApps(t *testing.T) {
 func TestCommunityWatchBaselineAndAnnounce(t *testing.T) {
 	apps := DefaultCommunityApps()
 	lemonKey := apps[0].Key()
-	ryuKey := apps[1].Key()
+	openjinxKey := apps[1].Key()
 	edenKey := apps[2].Key()
 	homeKey := apps[3].Key()
 
 	fetcher := &fakeCommunityFetcher{
 		rels: map[string]CommunityRelease{
-			lemonKey: {Tag: "2026.12.06-284", Name: "LemoNX 2026.12.8 (316)", HTMLURL: "https://codeberg.org/ltchipotle/LemoNX.Binaries/releases/tag/2026.12.06-284", Body: "# LemoNX\n\nBuild 316 improves interpreter speed."},
-			ryuKey:   {Tag: "v1.1.6", Name: "OpenPak v1.1.6", HTMLURL: "https://github.com/KKiiya/Ryujinx-OpenPak/releases/tag/v1.1.6"},
-			edenKey:  {Tag: "v0.3-alpha", Name: "Eden Harbor 0.3 alpha", HTMLURL: "https://github.com/shulinbao/eden-harbor/releases/tag/v0.3-alpha"},
-			homeKey:  {Tag: "v1.10.0", Name: "OpenPak HOME 1.10.0", HTMLURL: "https://github.com/tiderunner/OpenPak-Home/releases/tag/v1.10.0"},
+			lemonKey:    {Tag: "2026.12.06-284", Name: "LemoNX 2026.12.8 (316)", HTMLURL: "https://codeberg.org/ltchipotle/LemoNX.Binaries/releases/tag/2026.12.06-284", Body: "# LemoNX\n\nBuild 316 improves interpreter speed."},
+			openjinxKey: {Tag: "v1.2.4", Name: "OpenJinx v1.2.4", HTMLURL: "https://github.com/KKiiya/OpenJinx/releases/tag/v1.2.4"},
+			edenKey:     {Tag: "v0.3-alpha", Name: "Eden Harbor 0.3 alpha", HTMLURL: "https://github.com/shulinbao/eden-harbor/releases/tag/v0.3-alpha"},
+			homeKey:     {Tag: "v1.10.0", Name: "OpenPak HOME 1.10.0", HTMLURL: "https://github.com/tiderunner/OpenPak-Home/releases/tag/v1.10.0"},
 		},
-		has: map[string]bool{lemonKey: true, ryuKey: true, edenKey: true, homeKey: true},
+		has: map[string]bool{lemonKey: true, openjinxKey: true, edenKey: true, homeKey: true},
 	}
 	pub := &failingAnnouncer{}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -107,17 +107,17 @@ func TestCommunityWatchBaselineAndAnnounce(t *testing.T) {
 		t.Fatalf("steady state announced: %v", pub.posts)
 	}
 
-	// LemoNX updates in-place (same tag, newer build name) + Ryujinx-OpenPak publishes new tag.
+	// LemoNX updates in-place (same tag, newer build name) + OpenJinx publishes new tag.
 	fetcher.rels[lemonKey] = CommunityRelease{
 		Tag:     "2026.12.06-284",
 		Name:    "LemoNX 2026.12.10 (330)",
 		HTMLURL: "https://codeberg.org/ltchipotle/LemoNX.Binaries/releases/tag/2026.12.06-284",
 		Body:    "# LemoNX 2026.12.10 (330)\n\n- Faster shader loading and better controller layouts.",
 	}
-	fetcher.rels[ryuKey] = CommunityRelease{
-		Tag:     "v1.1.7",
-		Name:    "OpenPak v1.1.7",
-		HTMLURL: "https://github.com/KKiiya/Ryujinx-OpenPak/releases/tag/v1.1.7",
+	fetcher.rels[openjinxKey] = CommunityRelease{
+		Tag:     "v1.2.5",
+		Name:    "OpenJinx v1.2.5",
+		HTMLURL: "https://github.com/KKiiya/OpenJinx/releases/tag/v1.2.5",
 		Body:    "### Changes\n- Improved stability when joining lobbies.",
 	}
 
@@ -132,15 +132,17 @@ func TestCommunityWatchBaselineAndAnnounce(t *testing.T) {
 	if len(pub.posts) != 2 {
 		t.Fatalf("posts = %d, want 2: %v", len(pub.posts), pub.posts)
 	}
-	if !strings.Contains(pub.posts[0], "LemoNX (2026.12.10 (330))") ||
+	if !strings.Contains(pub.posts[0], "## [Community Emulators] LemoNX 2026.12.10 (330)") ||
+		!strings.Contains(pub.posts[0], "**LemoNX 2026.12.10 (330)** by **ltchipotle** is now available — Nintendo Switch emulator for iPhone, iPad and Mac.") ||
 		!strings.Contains(pub.posts[0], "Faster shader loading") ||
-		!strings.Contains(pub.posts[0], "https://codeberg.org/ltchipotle/LemoNX.Binaries/releases/tag/2026.12.06-284") {
+		!strings.Contains(pub.posts[0], "\n\nDownload: https://codeberg.org/ltchipotle/LemoNX.Binaries/releases/tag/2026.12.06-284\nCommunity downloads: "+communityDownloadsURL) {
 		t.Errorf("unexpected LemoNX post: %s", pub.posts[0])
 	}
-	if !strings.Contains(pub.posts[1], "Switch emulator for Windows, Linux and macOS (v1.1.7)") ||
+	if !strings.Contains(pub.posts[1], "## [Community Emulators] OpenJinx v1.2.5") ||
+		!strings.Contains(pub.posts[1], "**OpenJinx v1.2.5** by **KKiiya** is now available — Nintendo Switch emulator for Windows, Linux and macOS.") ||
 		!strings.Contains(pub.posts[1], "Improved stability when joining lobbies.") ||
-		legacyProject.MatchString(pub.posts[1]) {
-		t.Errorf("unexpected Ryujinx-OpenPak post: %s", pub.posts[1])
+		!strings.Contains(pub.posts[1], "\n\nDownload: https://github.com/KKiiya/OpenJinx/releases/tag/v1.2.5\nCommunity downloads: "+communityDownloadsURL) {
+		t.Errorf("unexpected OpenJinx post: %s", pub.posts[1])
 	}
 	for _, post := range pub.posts {
 		if strings.Contains(post, "<@") || strings.Contains(post, "<#") {
@@ -161,7 +163,7 @@ func TestCommunityWatchBaselineAndAnnounce(t *testing.T) {
 
 func TestForgeClientGitHubAndCodeberg(t *testing.T) {
 	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/repos/KKiiya/Ryujinx-OpenPak/releases/latest" {
+		if r.URL.Path != "/repos/KKiiya/OpenJinx/releases/latest" {
 			http.NotFound(w, r)
 			return
 		}
@@ -169,10 +171,10 @@ func TestForgeClientGitHubAndCodeberg(t *testing.T) {
 			t.Errorf("missing bearer auth: %q", r.Header.Get("Authorization"))
 		}
 		_ = json.NewEncoder(w).Encode(forgeReleaseJSON{
-			TagName:     "v1.1.6",
-			Name:        "OpenPak v1.1.6",
-			PublishedAt: "2026-12-25T23:42:30Z",
-			HTMLURL:     "https://github.com/KKiiya/Ryujinx-OpenPak/releases/tag/v1.1.6",
+			TagName:     "v1.2.5",
+			Name:        "OpenJinx v1.2.5",
+			PublishedAt: "2026-12-31T17:20:30Z",
+			HTMLURL:     "https://github.com/KKiiya/OpenJinx/releases/tag/v1.2.5",
 			Body:        "Stability fixes.",
 		})
 	}))
@@ -208,7 +210,7 @@ func TestForgeClientGitHubAndCodeberg(t *testing.T) {
 		t.Fatalf("codeberg = %+v ok=%v err=%v", cbRel, ok, err)
 	}
 	ghRel, ok, err := fc.LatestCommunity(ctx, apps[1])
-	if err != nil || !ok || ghRel.Tag != "v1.1.6" {
+	if err != nil || !ok || ghRel.Tag != "v1.2.5" {
 		t.Fatalf("github = %+v ok=%v err=%v", ghRel, ok, err)
 	}
 	_, ok, err = fc.LatestCommunity(ctx, apps[2])
@@ -292,5 +294,61 @@ func TestCommunityReleaseAudience(t *testing.T) {
 	copycat := CommunityApp{Forge: "github", Repo: "other/LemoNX.Binaries", Name: "[Community Emulators] LemoNX", Summary: "Switch emulator"}
 	if strings.HasPrefix(formatCommunityAnnouncement(copycat, release), prefix) {
 		t.Fatal("unreviewed project selected the emulator audience")
+	}
+}
+
+func TestFormatCommunityAnnouncements(t *testing.T) {
+	apps := DefaultCommunityApps()
+
+	edenPost := formatCommunityAnnouncement(apps[2], CommunityRelease{
+		Tag:     "v0.3-alpha",
+		Name:    "Eden Harbor 0.3 alpha",
+		HTMLURL: "https://github.com/shulinbao/eden-harbor/releases/tag/v0.3-alpha",
+		Body:    "- Improved dual-screen companion performance in Eden Harbor.",
+	})
+	for _, want := range []string{
+		"## [Community Emulators] Eden Harbor 0.3 alpha",
+		"**Eden Harbor 0.3 alpha** by **shulinbao** is now available — Nintendo Switch emulator for Android with OpenPak online play and dual-screen companion support.",
+		"> Improved dual-screen companion performance in Eden Harbor.",
+		"\n\nDownload: https://github.com/shulinbao/eden-harbor/releases/tag/v0.3-alpha\nCommunity downloads: " + communityDownloadsURL,
+	} {
+		if !strings.Contains(edenPost, want) {
+			t.Errorf("Eden Harbor post missing %q:\n%s", want, edenPost)
+		}
+	}
+
+	homePost := formatCommunityAnnouncement(apps[3], CommunityRelease{
+		Tag:     "v1.10.0",
+		Name:    "OpenPak HOME 1.10.0",
+		HTMLURL: "https://github.com/tiderunner/OpenPak-Home/releases/tag/v1.10.0",
+		Body:    "- Added updated Community icons.",
+	})
+	for _, want := range []string{
+		"## ⬆️ Community App: OpenPak HOME v1.10.0",
+		"**OpenPak HOME v1.10.0** by **tiderunner** is now available — Switch 2 style HOME menu homebrew app for Nintendo Switch.",
+		"> Added updated Community icons.",
+		"\n\nDownload: https://github.com/tiderunner/OpenPak-Home/releases/tag/v1.10.0\nCommunity downloads: " + communityDownloadsURL,
+	} {
+		if !strings.Contains(homePost, want) {
+			t.Errorf("OpenPak HOME post missing %q:\n%s", want, homePost)
+		}
+	}
+
+	// Missing direct download URL still keeps a blank line before Community downloads.
+	noLink := formatCommunityAnnouncement(CommunityApp{
+		Forge:   "github",
+		Repo:    "someone/tool",
+		Name:    "My Tool",
+		Summary: "Handy utility.",
+		Author:  "someone",
+	}, CommunityRelease{
+		Tag:  "v1.0.0",
+		Body: "Initial release.",
+	})
+	if !strings.Contains(noLink, "**My Tool v1.0.0** by **someone** is now available — Handy utility.") {
+		t.Errorf("unexpected summary punctuation in post:\n%s", noLink)
+	}
+	if !strings.Contains(noLink, "> Initial release.\n\nCommunity downloads: "+communityDownloadsURL) {
+		t.Errorf("missing blank line before Community downloads:\n%s", noLink)
 	}
 }

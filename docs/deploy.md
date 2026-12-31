@@ -139,7 +139,7 @@ For [player chat](chat.md), share `PAKKA_CHAT_KEY` with the website, set `PAKKA_
 | `PAKKA_COMMUNITY_BULLETIN_TARGET` | Destination for [staff-reviewed bulletins](publisher.md#community-updates). Use `chat` (default) or `fluxer`. The latter requires one writer, persistent storage, Fluxer origin, guild, Updates channel and bot token. |
 | `PAKKA_COMMUNITY_URL`, `PAKKA_COMMUNITY_PUBLISH_KEY` | `chat` internal base URL and `X-Publish-Key` used for Community Updates announcements, calendar sync, and multi-language Help Forum entry sync/publishing |
 | `PAKKA_HELP_FORUM_SYNC`, `PAKKA_HELP_FORUM_AUTO_ADD`, `PAKKA_HELP_FORUM_SYNC_INTERVAL`, `PAKKA_GUIDES_MEDIA_URL` | Community Help Forum catalog seeding across all 11 help languages (default `true` when `PAKKA_COMMUNITY_URL`/`_PUBLISH_KEY` are set, interval `15m`), automatic multi-language publishing of newly reported triage problems (`default true`), and Video Guides media base URL (`https://openpak.org/media/guides`) |
-| `PAKKA_COMMUNITY_RELEASES`, `PAKKA_COMMUNITY_RELEASES_INTERVAL` | Community-built emulator and app release announcer (GitHub + Codeberg) posting new releases to `PAKKA_DISCORD_ANNOUNCE_CHANNEL`. Empty watches built-in defaults (`LemoNX`, `Ryujinx-OpenPak`, `Eden Harbor`, `OpenPak HOME`, `openpak/sd-tool`); set `off` to disable; default interval `1h` |
+| `PAKKA_COMMUNITY_RELEASES`, `PAKKA_COMMUNITY_RELEASES_INTERVAL` | Community-built emulator and app release announcer (GitHub + Codeberg) posting new releases to `PAKKA_DISCORD_ANNOUNCE_CHANNEL`. Empty watches built-in defaults (`LemoNX`, `OpenJinx`, `Eden Harbor`, `OpenPak HOME`, `openpak/sd-tool`); set `off` to disable; default interval `1h` |
 
 Never commit credentials, player logs or account data.
 

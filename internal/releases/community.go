@@ -61,11 +61,11 @@ var defaultCommunityApps = []CommunityApp{
 	},
 	{
 		Forge:       "github",
-		Repo:        "KKiiya/Ryujinx-OpenPak",
-		Name:        "Ryujinx-OpenPak",
+		Repo:        "KKiiya/OpenJinx",
+		Name:        "OpenJinx",
 		Summary:     "Nintendo Switch emulator for Windows, Linux and macOS",
 		Author:      "KKiiya",
-		ReleasesURL: "https://github.com/KKiiya/Ryujinx-OpenPak/releases/latest",
+		ReleasesURL: "https://github.com/KKiiya/OpenJinx/releases/latest",
 	},
 	{
 		Forge:       "github",
@@ -109,9 +109,12 @@ func ParseCommunityApps(raw string) []CommunityApp {
 	case "off", "none", "false", "disabled":
 		return nil
 	}
-	defaultsByKey := make(map[string]CommunityApp, len(defaultCommunityApps))
+	defaultsByKey := make(map[string]CommunityApp, len(defaultCommunityApps)+1)
 	for _, d := range defaultCommunityApps {
 		defaultsByKey[d.Key()] = d
+		if d.Key() == "github:kkiiya/openjinx" {
+			defaultsByKey["github:kkiiya/ryujinx-openpak"] = d
+		}
 	}
 	seen := map[string]bool{}
 	var out []CommunityApp
@@ -504,14 +507,13 @@ func communityVersion(app CommunityApp, rel CommunityRelease) string {
 	return "new release"
 }
 
-// Only reviewed repositories select the collection. Use player-facing
-// platform labels for third-party builds with legacy project names.
+// Only reviewed repositories select the Community Emulators audience.
 func emulatorReleaseTitle(app CommunityApp) string {
 	switch app.Key() {
-	case "github:kkiiya/ryujinx-openpak":
-		return "Switch emulator for Windows, Linux and macOS"
+	case "github:kkiiya/openjinx", "github:kkiiya/ryujinx-openpak":
+		return "OpenJinx"
 	case "github:shulinbao/eden-harbor":
-		return "Switch emulator for Android"
+		return "Eden Harbor"
 	case "codeberg:ltchipotle/lemonx.binaries":
 		return "LemoNX"
 	}
@@ -524,32 +526,40 @@ func formatCommunityAnnouncement(app CommunityApp, rel CommunityRelease) string 
 	}
 	version := sanitizeAnnouncementText(communityVersion(app, rel))
 	name := sanitizeAnnouncementText(app.Name)
-	summary := sanitizeAnnouncementText(app.Summary)
+	summary := strings.TrimRight(sanitizeAnnouncementText(app.Summary), ".")
 	author := sanitizeAnnouncementText(app.Author)
 
 	var sb strings.Builder
+	displayName := name
 	if title := emulatorReleaseTitle(app); title != "" {
-		fmt.Fprintf(&sb, "## [Community Emulators] %s", title)
-		if version != "" && !legacyProject.MatchString(version) {
-			fmt.Fprintf(&sb, " (%s)", version)
-		}
-		if author != "" && !legacyProject.MatchString(author) {
-			fmt.Fprintf(&sb, "\n\nA new build from **%s** is available.", author)
+		displayName = title
+		fmt.Fprintf(&sb, "## [Community Emulators] %s", displayName)
+		if version != "" && version != "new release" {
+			fmt.Fprintf(&sb, " %s", version)
 		}
 	} else {
-		var detail string
-		switch {
-		case summary != "" && author != "":
-			detail = fmt.Sprintf(" (community-built %s, by %s)", summary, author)
-		case summary != "":
-			detail = fmt.Sprintf(" (community-built %s)", summary)
-		case author != "":
-			detail = fmt.Sprintf(" (community-built by %s)", author)
-		default:
-			detail = " (community-built)"
+		if displayName == "" {
+			displayName = sanitizeAnnouncementText(app.Repo)
 		}
-		fmt.Fprintf(&sb, "## ⬆️ Community Release: %s (%s)\n\nA new release of **%s**%s is available.", name, version, name, detail)
+		fmt.Fprintf(&sb, "## ⬆️ Community App: %s", displayName)
+		if version != "" && version != "new release" {
+			fmt.Fprintf(&sb, " %s", version)
+		}
 	}
+
+	if version != "" && version != "new release" {
+		fmt.Fprintf(&sb, "\n\n**%s %s**", displayName, version)
+	} else {
+		fmt.Fprintf(&sb, "\n\nA new release of **%s**", displayName)
+	}
+	if author != "" {
+		fmt.Fprintf(&sb, " by **%s**", author)
+	}
+	sb.WriteString(" is now available")
+	if summary != "" {
+		fmt.Fprintf(&sb, " — %s", summary)
+	}
+	sb.WriteString(".")
 
 	if excerpt := communityExcerpt(rel.Body); excerpt != "" {
 		fmt.Fprintf(&sb, "\n\n### What's new\n> %s", excerpt)
@@ -559,15 +569,15 @@ func formatCommunityAnnouncement(app CommunityApp, rel CommunityRelease) string 
 	if dlURL == "" {
 		dlURL = app.ReleasesURL
 	}
-	if dlURL != "" && !legacyProject.MatchString(dlURL) {
-		fmt.Fprintf(&sb, "\n\nDownload: %s", dlURL)
+	if dlURL != "" {
+		fmt.Fprintf(&sb, "\n\nDownload: %s\nCommunity downloads: %s", dlURL, communityDownloadsURL)
+	} else {
+		fmt.Fprintf(&sb, "\n\nCommunity downloads: %s", communityDownloadsURL)
 	}
-	fmt.Fprintf(&sb, "\nCommunity downloads: %s", communityDownloadsURL)
 	return sb.String()
 }
 
 var (
-	legacyProject         = regexp.MustCompile(`(?i)\b(ryujinx|citron|cemu|dolphin|eden)\b`)
 	communityHexTitleRe   = regexp.MustCompile(`(?i)\b(?:0100|000500|000400|01fe)[0-9a-f]{10,12}\b`)
 	communityJargonRe     = regexp.MustCompile(`(?i)\b(?:nex|npln|bcat|boss|datastore|playlog|switch-nexd|nx-baas|bcatserve|nn-account|shop-core|4tu)\b`)
 	communityMDLinkRe     = regexp.MustCompile(`\[([^\]]+)\]\((https?://[^)]+)\)`)
@@ -608,7 +618,7 @@ func communityExcerpt(body string) string {
 		if strings.HasPrefix(lower, "**full changelog**") || strings.HasPrefix(lower, "full changelog") {
 			continue
 		}
-		if legacyProject.MatchString(line) || communityHexTitleRe.MatchString(line) || communityJargonRe.MatchString(line) {
+		if communityHexTitleRe.MatchString(line) || communityJargonRe.MatchString(line) {
 			continue
 		}
 		runes := []rune(line)
