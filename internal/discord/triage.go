@@ -443,6 +443,7 @@ func filterImageAttachments(atts []TriageAttachment) []TriageAttachment {
 // support ticket) stored for staff follow-up (opening a T3 Code thread or
 // dismissing).
 type TriageBugReport struct {
+	StaffAdminOnly    bool               `json:"staff_admin_only,omitempty"`
 	ID                string             `json:"id"`
 	Source            string             `json:"source,omitempty"` // discord | ticket
 	Status            string             `json:"status"`           // open | opened | dismissed
@@ -687,6 +688,8 @@ type TriageOptions struct {
 // alerts, diagnostics), replies inline, and lets staff launch T3 Code
 // investigation threads for verified bugs.
 type TriageMonitor struct {
+	conversations          map[string]conversation
+	historyUnavailable     bool
 	status                 func(context.Context, Incoming, string)
 	ticketFast, ticketHigh investigate.Model
 
@@ -842,6 +845,7 @@ func NewTriageMonitor(opts TriageOptions) *TriageMonitor {
 		ticketQueue:   make(chan TicketTriageInput, defaultTriageQueue),
 	}
 	tm.loadBugs()
+	tm.loadStaffThreads()
 	return tm
 }
 
@@ -2102,6 +2106,9 @@ func (t *TriageMonitor) sendTicketFollowup(ctx context.Context, existing TriageB
 	if res.ThreadID != "" || res.ThreadURL != "" {
 		t.RecordT3Thread(existing.ID, res.ThreadID, res.ThreadURL, res.DeliveryID)
 	}
+	if err := t.saveTurns(conversation{StaffThread: StaffThread{ID: existing.ID}}, StaffTurn{From: "Staff", Text: firstNonEmpty(note, "Additional attachments sent")}); err != nil {
+		t.log.Warn("follow-up history save failed", "err", err)
+	}
 	t.log.Info("ticket T3 follow-up sent", "ticket", in.TicketID, "report_id", existing.ID, "followup_id", f.FollowupID, "actor", actorID)
 	return fmt.Sprintf("Sent follow-up to T3 Code thread for **ticket #%d** (`%s`).", in.TicketID, existing.ID), true
 }
@@ -2217,6 +2224,10 @@ func (t *TriageMonitor) RecordT3Thread(reportID, threadID, threadURL, deliveryID
 		changed = true
 	}
 	if changed {
+		if rep.Source == "activity" && rep.Status == "pending" && (threadID != "" || threadURL != "") {
+			rep.Status = "opened"
+			rep.ActedAt = time.Now().UTC()
+		}
 		t.bugs[reportID] = rep
 		t.persistBugsLocked()
 	}
@@ -2231,7 +2242,7 @@ func (t *TriageMonitor) RecordT3Thread(reportID, threadID, threadURL, deliveryID
 // a T3 investigation thread into the ticket's private #tickets forum thread (or
 // the bug report's staff #alerts channel). It never messages players directly.
 func (t *TriageMonitor) PostT3Followup(reportID, message string) (TriageBugReport, error) {
-	if t == nil || t.replier == nil {
+	if t == nil {
 		return TriageBugReport{}, fmt.Errorf("triage replier unavailable")
 	}
 	reportID = strings.TrimSpace(reportID)
@@ -2244,6 +2255,15 @@ func (t *TriageMonitor) PostT3Followup(reportID, message string) (TriageBugRepor
 	t.mu.Unlock()
 	if !ok {
 		return TriageBugReport{}, ErrTriageReportNotFound
+	}
+	if err := t.saveTurns(conversation{StaffThread: StaffThread{ID: rep.ID}}, StaffTurn{From: "T3 Code", Text: message}); err != nil {
+		return rep, err
+	}
+	if rep.Source == "activity" || rep.Source == "fluxer" || strings.HasPrefix(rep.ID, "support-") {
+		return rep, nil
+	}
+	if t.replier == nil {
+		return rep, fmt.Errorf("triage replier unavailable")
 	}
 	target := ""
 	if rep.Source == "ticket" && rep.ChannelID != "" {

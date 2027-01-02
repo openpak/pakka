@@ -1378,6 +1378,7 @@ func (tb *TicketBridge) AssistTicketDetail(ctx context.Context, id int64, actor,
 		images := tb.triage.collectTicketImages(ctx, in)
 		out, err := tb.triage.evaluateTicket(ctx, in, images)
 		if err == nil && strings.TrimSpace(out.SuggestedReply) != "" {
+			tb.triage.RecordDraft(id, t.Subject, out.StaffSummary, out.SuggestedReply)
 			return TicketAssistResult{Result: strings.TrimSpace(out.SuggestedReply), StaffSummary: strings.TrimSpace(out.StaffSummary)}, true
 		}
 	case "t3":

@@ -49,7 +49,7 @@ func (d *fluxDesk) supportCommand(ctx context.Context, args []string, m fluxMess
 	}
 	n, _ := strconv.ParseInt(id[1:], 10, 64)
 	r := TriageBugReport{ID: "support-" + id[1:], Source: "ticket", TicketID: n, TicketSubject: "OpenPak support", StaffSummary: body, CreatedAt: time.Now()}
-	if d.trigger.OpenThread(ctx, r, m.Author.ID) != nil {
+	if d.openStaffThread(ctx, r, m.Author.ID) != nil {
 		return ack("Handoff unconfirmed. Check T3.")
 	}
 	d.state.Forward[id] = "sent"

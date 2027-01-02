@@ -103,3 +103,23 @@ the viewer's staff permissions before display. Replace summaries on
 refresh. Their timestamp is snapshot time and the first pending receipt
 can change after a resolution. The feed includes an overflow notice
 above 50 groups and responds with HTTP 503 for expired snapshots.
+
+## Staff investigations and private conversations
+
+The website calls `POST /v1/staff/threads` using the ticket ingest bearer. The
+website supplies current permissions and actor for each request. Actions are
+`list` (summaries), `view` (one retained thread), `ask` (private advice with up
+to 12 previous turns and no tools) and `investigate` (an approved activity
+summary with a stable delivery key). The existing signed webhook and callback
+routes handle thread receipts and staff updates. Activity callbacks stay in
+Staff. Verify a repeated request produces a single delivery before enabling it.
+The triage monitor and persistent store must be configured. Set up the channel
+model for questions and the investigation webhook for delivery.
+
+The staff-conversations document holds the last 80 sanitized turns in each
+of the 500 most recently updated conversations. Ticket drafts require ticket
+access. Personal questions are visible only to their author. Investigation
+receipts use the retained triage reports. The view includes recorded staff
+follow-ups and curated callbacks, excluding player chat, raw diagnostics,
+attachments and private model internals. External conversation history from
+before capture began is available only through the original thread.

@@ -78,6 +78,7 @@ type fluxDesk struct {
 	doc                                        store.Doc
 	state                                      ticketState
 	trigger                                    T3Trigger
+	triage                                     *TriageMonitor
 }
 
 var errDeskMissing = errors.New("ticket resource missing")
@@ -414,7 +415,7 @@ func (d *fluxDesk) execute(ctx context.Context, m fluxMessage, dest, bound strin
 			return err
 		}
 		r := TriageBugReport{ID: "fluxer-" + id, Source: "fluxer", TicketCategory: "bug", TicketSubject: "Fluxer bug report", StaffSummary: body, CreatedAt: time.Now()}
-		if d.trigger.OpenThread(ctx, r, m.Author.ID) != nil {
+		if d.openStaffThread(ctx, r, m.Author.ID) != nil {
 			return ack("Handoff unconfirmed. Check T3 before taking further action.")
 		}
 		t.Forwarded = "sent"
@@ -511,6 +512,9 @@ func StartFluxerTickets(ctx context.Context, st *store.Store, trigger T3Trigger,
 	if !snowID(d.botID) || !snowID(d.forum) {
 		log.Error("missing Fluxer bot or forum identifier")
 		return
+	}
+	if bridge != nil {
+		d.triage = bridge.triage
 	}
 	d.support = newFluxSupport(client)
 	if d.support != nil {
