@@ -1,7 +1,9 @@
 package discord
 
 import (
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -51,7 +53,12 @@ func (d warningDelivery) Ban(c moderation.Case, reason string) error {
 	return d.session.GuildBanCreateWithReason(c.GuildID, c.AuthorID, reason, 0)
 }
 func (d warningDelivery) Unban(c moderation.Case) error {
-	return d.session.GuildBanDelete(c.GuildID, c.AuthorID)
+	err := d.session.GuildBanDelete(c.GuildID, c.AuthorID)
+	var restErr *discordgo.RESTError
+	if errors.As(err, &restErr) && restErr.Response != nil && restErr.Response.StatusCode == http.StatusNotFound {
+		return nil
+	}
+	return err
 }
 func (d warningDelivery) IsStaff(c moderation.Case) bool {
 	return d.isStaff != nil && d.isStaff(c.GuildID, c.AuthorID)

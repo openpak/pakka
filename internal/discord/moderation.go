@@ -2,6 +2,7 @@ package discord
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -621,37 +622,84 @@ func (b *Bot) cmdMod(in Incoming, args []string) string {
 	}
 }
 
+var (
+	// ErrModInvalid indicates a malformed or disallowed moderation action.
+	ErrModInvalid = errors.New("invalid moderation action")
+	// ErrModConflict indicates the moderation case state or moderator gate rejected the action.
+	ErrModConflict = errors.New("moderation conflict")
+	// ErrModUnavailable indicates Discord moderation execution is unavailable.
+	ErrModUnavailable = errors.New("moderation executor unavailable")
+)
+
+// ResolveRoomName looks up a human-readable Discord channel name from gateway state.
+func (b *Bot) ResolveRoomName(source, roomID string) string {
+	if b == nil || source != "discord" || roomID == "" || b.session == nil || b.session.State == nil {
+		return ""
+	}
+	ch, err := b.session.State.Channel(roomID)
+	if err != nil || ch == nil {
+		return ""
+	}
+	return strings.TrimSpace(ch.Name)
+}
+
+// ParseModDuration parses durations like "1h", "24h", or "7d".
+func ParseModDuration(s string) (time.Duration, bool) {
+	return parseModDuration(s)
+}
+
 func (b *Bot) execModAction(id, action string, dur time.Duration, modID, reason string) string {
+	_, msg, err := b.ActModeration(id, action, dur, modID, reason)
+	if err != nil {
+		if msg != "" {
+			return msg
+		}
+		return err.Error()
+	}
+	return msg
+}
+
+// ActModeration executes a human moderator action on a case (shared by Discord
+// commands, review-card buttons, and the authenticated Staff HTTP API).
+func (b *Bot) ActModeration(id, action string, dur time.Duration, modID, reason string) (moderation.Case, string, error) {
+	if b == nil || b.mod == nil {
+		return moderation.Case{}, "moderation is not configured", ErrModUnavailable
+	}
 	b.modAction.Lock()
 	defer b.modAction.Unlock()
 	c, ok := b.mod.Get(id)
 	if !ok {
-		return fmt.Sprintf("unknown case `%s`", id)
+		return moderation.Case{}, fmt.Sprintf("unknown case `%s`", id), moderation.ErrNotFound
 	}
 	if action == "ban" && c.Source != "discord" {
-		return "External chat requires staff action in its own service."
+		return c, "External chat requires staff action in its own service.", ErrModInvalid
 	}
 	if action == "warn" || action == "reverse" || (action == "ban" && c.Status == moderation.StatusOpen && c.FirstApprover == "") {
-		if action == "ban" {
-			action = "approve"
+		reviewAction := action
+		if reviewAction == "ban" {
+			reviewAction = "approve"
 		}
-		updated, err := b.mod.Review(id, action, modID)
+		updated, err := b.mod.Review(id, reviewAction, modID)
 		if err != nil {
-			return err.Error()
+			if errors.Is(err, moderation.ErrNotFound) {
+				return c, err.Error(), moderation.ErrNotFound
+			}
+			return c, err.Error(), fmt.Errorf("%w: %s", ErrModConflict, err.Error())
 		}
 		if b.modExec != nil && updated.ReviewMessageID != "" {
 			b.updateReview(updated)
 		}
-		if action == "approve" {
-			return "Ban requested. A second moderator must confirm."
+		if reviewAction == "approve" {
+			return updated, "Ban requested. A second moderator must confirm.", nil
 		}
-		return updated.ResolutionNote
+		return updated, updated.ResolutionNote, nil
 	}
 	if action == "ban" && c.FirstApprover == modID {
-		return "A different moderator must confirm this ban."
+		return c, "A different moderator must confirm this ban.", fmt.Errorf("%w: a different moderator must confirm this ban", ErrModConflict)
 	}
 	if c.Status != moderation.StatusOpen {
-		return fmt.Sprintf("case `%s` is already `%s`", c.ID, c.Status)
+		msg := fmt.Sprintf("case `%s` is already `%s`", c.ID, c.Status)
+		return c, msg, fmt.Errorf("%w: %s", moderation.ErrAlreadyResolved, msg)
 	}
 	reason = strings.TrimSpace(reason)
 	auditReason := fmt.Sprintf("Pakka mod %s by %s", c.ID, modID)
@@ -667,13 +715,21 @@ func (b *Bot) execModAction(id, action string, dur time.Duration, modID, reason 
 		note = reason
 	case "silence":
 		if c.Source != "discord" || c.GuildID == "" || c.AuthorID == "" {
-			return fmt.Sprintf("case `%s` is from `%s` (not a Discord guild member); apply action in the OpenPak admin panel and dismiss here", c.ID, c.Source)
+			msg := fmt.Sprintf("case `%s` is from `%s` (not a Discord guild member); apply action in the OpenPak admin panel and dismiss here", c.ID, c.Source)
+			return c, msg, ErrModInvalid
 		}
 		if b.modExec == nil {
-			return "Discord moderation executor unavailable"
+			return c, "Discord moderation executor unavailable", ErrModUnavailable
+		}
+		if dur <= 0 {
+			dur = time.Hour
+		}
+		if dur > 28*24*time.Hour {
+			dur = 28 * 24 * time.Hour
 		}
 		if err := b.modExec.Timeout(c.GuildID, c.AuthorID, time.Now().UTC().Add(dur)); err != nil {
-			return fmt.Sprintf("silence failed for `%s`: %s", c.ID, err)
+			msg := fmt.Sprintf("silence failed for `%s`: %s", c.ID, err)
+			return c, msg, fmt.Errorf("%w: %v", ErrModUnavailable, err)
 		}
 		status = moderation.StatusSilenced
 		note = fmt.Sprintf("silenced for %s", dur)
@@ -682,40 +738,45 @@ func (b *Bot) execModAction(id, action string, dur time.Duration, modID, reason 
 		}
 	case "kick":
 		if c.Source != "discord" || c.GuildID == "" || c.AuthorID == "" {
-			return fmt.Sprintf("case `%s` is from `%s` (not a Discord guild member); apply action in the OpenPak admin panel and dismiss here", c.ID, c.Source)
+			msg := fmt.Sprintf("case `%s` is from `%s` (not a Discord guild member); apply action in the OpenPak admin panel and dismiss here", c.ID, c.Source)
+			return c, msg, ErrModInvalid
 		}
 		if b.modExec == nil {
-			return "Discord moderation executor unavailable"
+			return c, "Discord moderation executor unavailable", ErrModUnavailable
 		}
 		if err := b.modExec.Kick(c.GuildID, c.AuthorID, auditReason); err != nil {
-			return fmt.Sprintf("kick failed for `%s`: %s", c.ID, err)
+			msg := fmt.Sprintf("kick failed for `%s`: %s", c.ID, err)
+			return c, msg, fmt.Errorf("%w: %v", ErrModUnavailable, err)
 		}
 		status = moderation.StatusKicked
 		note = reason
 	case "ban":
 		if c.Source != "discord" || c.GuildID == "" || c.AuthorID == "" {
-			return fmt.Sprintf("case `%s` is from `%s` (not a Discord guild member); apply action in the OpenPak admin panel and dismiss here", c.ID, c.Source)
+			msg := fmt.Sprintf("case `%s` is from `%s` (not a Discord guild member); apply action in the OpenPak admin panel and dismiss here", c.ID, c.Source)
+			return c, msg, ErrModInvalid
 		}
 		if b.modExec == nil {
-			return "Discord moderation executor unavailable"
+			return c, "Discord moderation executor unavailable", ErrModUnavailable
 		}
 		if err := b.modExec.Ban(c.GuildID, c.AuthorID, auditReason); err != nil {
-			return fmt.Sprintf("ban failed for `%s`: %s", c.ID, err)
+			msg := fmt.Sprintf("ban failed for `%s`: %s", c.ID, err)
+			return c, msg, fmt.Errorf("%w: %v", ErrModUnavailable, err)
 		}
 		status = moderation.StatusBanned
 		note = reason
 	default:
-		return "unknown moderation action"
+		return c, "unknown moderation action", ErrModInvalid
 	}
 
 	resolved, err := b.mod.Resolve(c.ID, status, modID, note)
 	if err != nil {
-		return fmt.Sprintf("could not resolve `%s`: %s", c.ID, err)
+		msg := fmt.Sprintf("could not resolve `%s`: %s", c.ID, err)
+		return c, msg, err
 	}
 	if b.modExec != nil && resolved.ReviewChannelID != "" && resolved.ReviewMessageID != "" {
 		b.updateReview(resolved)
 	}
-	return fmt.Sprintf("case `%s` marked **%s**", resolved.ID, resolved.Status)
+	return resolved, fmt.Sprintf("case `%s` marked **%s**", resolved.ID, resolved.Status), nil
 }
 
 func parseModDuration(s string) (time.Duration, bool) {

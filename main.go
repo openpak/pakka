@@ -189,6 +189,10 @@ func run() error {
 		exceptional = investigate.ClientModel{Client: decisionClient.WithModel("gemini-4-carbon-high", "high").For("Staff investigation", true)}
 		log.Info("adaptive profiles enabled")
 	}
+	var modActor server.ModActor
+	if bot != nil {
+		modActor = bot
+	}
 	api := server.New(server.Options{
 		FairPlay:         fpHandler,
 		Metrics:          health,
@@ -206,6 +210,7 @@ func run() error {
 		Writer:           writer,
 		Chat:             chatSvc,
 		Moderation:       modSvc,
+		ModActor:         modActor,
 		ModIngestKey:     cfg.ModIngestKey,
 		Tickets:          ticketBridge,
 		TicketResolver:   ticketResolver,

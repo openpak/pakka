@@ -33,6 +33,7 @@ Live-check targets come only from the environment, never from requests. Fixture
 scenarios: `all-pass`, `local-misconfig`, `service-outage`.
 
 - `GET /v1/staff/activity` uses the ticket bridge bearer key and returns private, uncached JSON entries with id, at, stream and message. Only the Community staff backend should fetch this feed. It applies current channel permissions before returning any entry.
+- `GET /v1/staff/moderation/cases` and `POST /v1/staff/moderation/cases/{id}/action` use the ticket bridge bearer key (`Cache-Control: private, no-store`) to let the Staff backend list Pakka chat/Discord moderation cases (open reviews, warnings, timeouts, kicks, bans, dismissals, and reversals with summary counts and resolved Discord channel names) and execute audited staff actions (`dismiss`, `warn`, `silence`, `kick`, `ban` with two-moderator approval, and `reverse` / Discord unban).
 
 ## Discord
 

@@ -48,6 +48,7 @@ type Options struct {
 	Writer                 publisher.Writer        // drafts the weekly highlights; nil = plain list
 	Chat                   *chat.Service
 	Moderation             *moderation.Service // nil = moderation message ingest off
+	ModActor               ModActor            // nil = staff moderation action HTTP endpoint returns 503
 	ModIngestKey           string
 	Tickets                *discord.TicketBridge // nil = unified ticket events off
 	TicketResolver         *tickets.Client
@@ -80,6 +81,7 @@ type Server struct {
 	writer                 publisher.Writer
 	chat                   *chat.Service
 	moderation             *moderation.Service
+	modActor               ModActor
 	modIngestKey           string
 	tickets                *discord.TicketBridge
 	ticketResolver         *tickets.Client
@@ -115,6 +117,7 @@ func New(opts Options) *Server {
 		writer:           opts.Writer,
 		chat:             opts.Chat,
 		moderation:       opts.Moderation,
+		modActor:         opts.ModActor,
 		modIngestKey:     opts.ModIngestKey,
 		tickets:          opts.Tickets,
 		ticketResolver:   opts.TicketResolver,
@@ -169,6 +172,8 @@ func (s *Server) Handler() http.Handler {
 	}
 	mux.HandleFunc("GET /v1/staff/activity", staffActivity)
 	mux.HandleFunc("GET /v1/staff/reports", staffActivity)
+	mux.HandleFunc("GET /v1/staff/moderation/cases", s.listStaffModCases)
+	mux.HandleFunc("POST /v1/staff/moderation/cases/{id}/action", s.actStaffModCase)
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /readyz", s.healthz)
 	mux.HandleFunc("POST /v1/runs", s.createRun)
