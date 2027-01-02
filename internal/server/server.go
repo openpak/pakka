@@ -186,6 +186,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/tickets/suggest", s.suggestTicket)
 	mux.HandleFunc("POST /v1/tickets/assist", s.assistTicket)
 	mux.HandleFunc("POST /v1/community/draft", s.channelDraft)
+	mux.HandleFunc("POST /v1/staff/threads", s.staffThreads)
 	mux.HandleFunc("POST /v1/triage/reports/{id}/thread", s.recordTriageT3Thread)
 	mux.HandleFunc("POST /v1/triage/reports/{id}/followup", s.postTriageT3Followup)
 	s.registerPublisher(mux)
